@@ -18,6 +18,8 @@
 //   --wiki-limit N               only fetch summaries for the N most popular titles still missing one
 //   --ext-limit N                extended data (staff, studios, reviews...) for the N most popular movies missing it
 //   --tmdb-limit N               with --tmdb-images: store cover links for the N most popular titles missing one
+//   --wiki-posters               store poster links from Wikipedia film infoboxes (no key); --wp-limit N caps a run
+//   --remove-wiki-posters        remove all of those links again
 //   --relist                     fetch the movie list again instead of using the cached one
 //   --refresh                    re-fetch details for movies already in the catalog
 
@@ -29,6 +31,7 @@ import { listShows, ingestShows } from './tvmaze.mjs';
 import { freePosters, tmdbArtwork } from './posters.mjs';
 import { refineGenres } from './genres.mjs';
 import { extendedMovies } from './extended.mjs';
+import { wikipediaPosters, removeWikipediaPosters } from './wikiposters.mjs';
 import { log, USER_AGENT } from './http.mjs';
 
 const args = process.argv.slice(2);
@@ -38,7 +41,7 @@ const opt = (name, def) => {
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? Number(args[i + 1]) : def;
 };
 
-const only = ['movies', 'shows', 'wikipedia', 'posters', 'tmdb-images', 'extended'].filter(flag);
+const only = ['movies', 'shows', 'wikipedia', 'posters', 'tmdb-images', 'extended', 'wiki-posters', 'remove-wiki-posters'].filter(flag);
 const run = (step) => only.length === 0 || only.includes(step);
 const nextYear = new Date().getFullYear() + 1;
 
@@ -74,6 +77,9 @@ if (run('shows')) {
 
 if (run('wikipedia') || run('movies')) await enrichFromWikipedia(db, { limit: opt('wiki-limit', Infinity) });
 if (run('posters') || run('movies')) await freePosters(db);
+// Opt-in: poster links from Wikipedia infoboxes (free API, no key; most posters are non-free images, see wikiposters.mjs).
+if (flag('wiki-posters')) await wikipediaPosters(db, { limit: opt('wp-limit', -1) });
+if (flag('remove-wiki-posters')) removeWikipediaPosters(db);
 // Opt-in: extra title-page data (staff, studios, critic scores, streaming links) from Wikidata.
 if (flag('extended')) await extendedMovies(db, { limit: opt('ext-limit', Infinity), refresh: flag('refresh') });
 // Opt-in: TMDB artwork needs your own key and runs only when TMDB_API_KEY is set.
