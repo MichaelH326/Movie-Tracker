@@ -23,8 +23,10 @@ function commonsFile(url) {
   return decodeURIComponent(i >= 0 ? parts[i + 3] : parts[parts.length - 1]);
 }
 
-export async function enrichFromWikipedia(db, { concurrency = 4 } = {}) {
-  const rows = db.prepare("SELECT id, enwiki FROM titles WHERE enwiki IS NOT NULL AND overview IS NULL ORDER BY popularity DESC").all();
+// Most popular first, so an interrupted or limited run still covers what people browse. Resumable: only
+// titles without an overview are fetched.
+export async function enrichFromWikipedia(db, { concurrency = 4, limit = Infinity } = {}) {
+  const rows = db.prepare("SELECT id, enwiki FROM titles WHERE enwiki IS NOT NULL AND overview IS NULL ORDER BY popularity DESC").all().slice(0, limit);
   log(`wikipedia: ${rows.length} titles to enrich`);
   const found = []; // { id, overview, url, image, file }
   let next = 0, done = 0;
@@ -41,7 +43,8 @@ export async function enrichFromWikipedia(db, { concurrency = 4 } = {}) {
       } catch (err) {
         log(`  wikipedia: skipped ${r.enwiki} (${err.message.slice(0, 60)})`);
       }
-      if (++done % 1000 === 0) { log(`wikipedia: ${done}/${rows.length}`); flush(); }
+      if (++done % 200 === 0) flush();
+      if (done % 1000 === 0) log(`wikipedia: ${done}/${rows.length}`);
     }
   }
 

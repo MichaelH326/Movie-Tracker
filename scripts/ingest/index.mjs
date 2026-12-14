@@ -15,6 +15,7 @@
 //   --min-weight N               TVmaze popularity cutoff 0–100 (default 70)
 //   --show-details N             fetch episodes and cast for the top N shows (default 1500)
 //   --index-pages N              stop the TVmaze index walk after N pages (default: all)
+//   --wiki-limit N               only fetch summaries for the N most popular titles still missing one
 //   --relist                     fetch the movie list again instead of using the cached one
 //   --refresh                    re-fetch details for movies already in the catalog
 
@@ -67,7 +68,7 @@ if (run('shows')) {
   await ingestShows(db, shows, { detailLimit: opt('show-details', 1500) });
 }
 
-if (run('wikipedia') || run('movies')) await enrichFromWikipedia(db);
+if (run('wikipedia') || run('movies')) await enrichFromWikipedia(db, { limit: opt('wiki-limit', Infinity) });
 if (run('posters') || run('movies')) await freePosters(db);
 // Opt-in: TMDB artwork needs your own key and runs only when TMDB_API_KEY is set.
 if (process.env.TMDB_API_KEY && (run('tmdb-images') || only.length === 0)) await tmdbArtwork(db, process.env.TMDB_API_KEY);

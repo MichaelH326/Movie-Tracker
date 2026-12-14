@@ -13,17 +13,25 @@ const PACE = {
   'api.themoviedb.org': 50,     // TMDB: ~50 requests/s allowed; stay well under
 };
 const last = new Map();
+const gaps = new Map(); // current, adaptive gap per host
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Adaptive pacing: a 429 makes the host's gap 1.5x longer (up to 3 s) and every success eases it back toward the
+// configured minimum. On a shared IP this settles at whatever rate the server is happy with, instead of
+// hammering it and then backing off request by request.
+const gapOf = (host) => gaps.get(host) ?? PACE[host] ?? 250;
+function slower(host) { gaps.set(host, Math.min(3000, gapOf(host) * 1.5)); }
+function faster(host) { gaps.set(host, Math.max(PACE[host] ?? 250, gapOf(host) * 0.8)); }
+
 async function pace(host) {
-  const gap = PACE[host] ?? 250;
-  const wait = (last.get(host) || 0) + gap - Date.now();
+  const wait = (last.get(host) || 0) + gapOf(host) - Date.now();
   last.set(host, Date.now() + Math.max(0, wait));
   if (wait > 0) await sleep(wait);
 }
 
 export async function getJSON(url, { method = 'GET', body, headers = {}, retries = 5, paceKey } = {}) {
   const host = paceKey || new URL(url).hostname;
+  let throttled = 0;
   for (let attempt = 0; ; attempt++) {
     await pace(host);
     let res;
@@ -35,14 +43,23 @@ export async function getJSON(url, { method = 'GET', body, headers = {}, retries
       });
     } catch (err) {
       if (attempt >= retries) throw err;
-      await sleep(2000 * 2 ** attempt);
+      await sleep(2000 * 2 ** Math.min(attempt, 4));
       continue;
     }
-    if (res.ok) return res.json();
-    if (res.status === 404) return null;
-    if ((res.status === 429 || res.status >= 500) && attempt < retries) {
+    if (res.ok) { faster(host); return res.json(); }
+    if (res.status === 404) { faster(host); await res.arrayBuffer().catch(() => {}); return null; }
+    await res.arrayBuffer().catch(() => {});
+    if (res.status === 429 && throttled < 12) {
+      // Throttling isn't a failure: slow the whole host down and try again; doesn't use up retries.
+      throttled++;
+      attempt--;
+      slower(host);
       const ra = Number(res.headers.get('retry-after'));
-      await sleep(ra > 0 ? ra * 1000 : 2000 * 2 ** attempt);
+      await sleep(ra > 0 ? Math.min(ra, 30) * 1000 : gapOf(host));
+      continue;
+    }
+    if (res.status >= 500 && attempt < retries) {
+      await sleep(2000 * 2 ** Math.min(attempt, 4));
       continue;
     }
     throw new Error(`${res.status} ${res.statusText} for ${url.slice(0, 160)}`);
