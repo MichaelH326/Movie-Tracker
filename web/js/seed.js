@@ -1,0 +1,61 @@
+// Built-in demo catalog so the app works with no API key and offline.
+// Add a TMDB key in Settings for the full database, posters, cast and recommendations.
+
+const m = (slug, title, year, runtime, genres, director, overview) => ({
+  id: `movie:s-${slug}`, type: 'movie', title, year, runtime, genres, director, overview,
+});
+const s = (slug, title, year, seasons, episodes, epRuntime, genres, creator, overview) => ({
+  id: `tv:s-${slug}`, type: 'tv', title, year, seasons, episodes, runtime: epRuntime, genres, director: creator, overview,
+});
+
+export const SEED = [
+  m('godfather', 'The Godfather', 1972, 175, ['Crime', 'Drama'], 'Francis Ford Coppola', 'The aging patriarch of a New York crime family hands control of his empire to his reluctant youngest son.'),
+  m('shawshank', 'The Shawshank Redemption', 1994, 142, ['Drama'], 'Frank Darabont', 'A banker sentenced to life in prison forms an unlikely friendship and holds on to hope over two decades.'),
+  m('pulp-fiction', 'Pulp Fiction', 1994, 154, ['Crime', 'Thriller'], 'Quentin Tarantino', 'Hitmen, a boxer, a gangster’s wife and a pair of diner robbers cross paths in interlocking Los Angeles stories.'),
+  m('dark-knight', 'The Dark Knight', 2008, 152, ['Action', 'Crime', 'Drama'], 'Christopher Nolan', 'Batman faces the Joker, a criminal mastermind who wants to plunge Gotham into anarchy.'),
+  m('spirited-away', 'Spirited Away', 2001, 125, ['Animation', 'Fantasy', 'Family'], 'Hayao Miyazaki', 'A young girl wanders into a world of spirits and must work in a bathhouse to free her parents.'),
+  m('parasite', 'Parasite', 2019, 133, ['Comedy', 'Thriller', 'Drama'], 'Bong Joon Ho', 'A poor family schemes its way into the employ of a wealthy household, until things spiral out of control.'),
+  m('inception', 'Inception', 2010, 148, ['Action', 'Science Fiction', 'Adventure'], 'Christopher Nolan', 'A thief who steals secrets from dreams is offered a chance to plant an idea instead.'),
+  m('interstellar', 'Interstellar', 2014, 169, ['Adventure', 'Drama', 'Science Fiction'], 'Christopher Nolan', 'With Earth failing, a team of explorers travels through a wormhole in search of a new home for humanity.'),
+  m('fury-road', 'Mad Max: Fury Road', 2015, 120, ['Action', 'Adventure', 'Science Fiction'], 'George Miller', 'In a desert wasteland, Furiosa and Max flee a tyrant across the sand in a war rig.'),
+  m('eeaao', 'Everything Everywhere All at Once', 2022, 139, ['Action', 'Adventure', 'Science Fiction'], 'Daniel Kwan, Daniel Scheinert', 'A laundromat owner discovers she must connect with versions of herself across the multiverse.'),
+  m('oppenheimer', 'Oppenheimer', 2023, 180, ['Drama', 'History'], 'Christopher Nolan', 'The story of J. Robert Oppenheimer and the development of the atomic bomb.'),
+  m('dune-2', 'Dune: Part Two', 2024, 166, ['Science Fiction', 'Adventure'], 'Denis Villeneuve', 'Paul Atreides unites with the Fremen while seeking revenge against those who destroyed his family.'),
+  m('arrival', 'Arrival', 2016, 116, ['Drama', 'Science Fiction', 'Mystery'], 'Denis Villeneuve', 'A linguist is recruited to communicate with mysterious visitors after twelve spacecraft land on Earth.'),
+  m('br2049', 'Blade Runner 2049', 2017, 164, ['Science Fiction', 'Drama'], 'Denis Villeneuve', 'A young blade runner uncovers a secret that leads him to track down a former blade runner missing for thirty years.'),
+  m('prisoners', 'Prisoners', 2013, 153, ['Drama', 'Thriller', 'Crime'], 'Denis Villeneuve', 'When his daughter goes missing, a father takes matters into his own hands as the police pursue leads.'),
+  m('whiplash', 'Whiplash', 2014, 106, ['Drama', 'Music'], 'Damien Chazelle', 'A young drummer at a top conservatory is pushed to his limits by a ruthless instructor.'),
+  m('la-la-land', 'La La Land', 2016, 128, ['Comedy', 'Drama', 'Romance', 'Music'], 'Damien Chazelle', 'A jazz pianist and an aspiring actress fall in love while chasing their dreams in Los Angeles.'),
+  m('get-out', 'Get Out', 2017, 104, ['Mystery', 'Thriller', 'Horror'], 'Jordan Peele', 'A young man visits his girlfriend’s family estate and uncovers a disturbing secret.'),
+  m('grand-budapest', 'The Grand Budapest Hotel', 2014, 99, ['Comedy', 'Drama'], 'Wes Anderson', 'A legendary concierge and his lobby boy are caught up in the theft of a priceless painting.'),
+  m('moonlight', 'Moonlight', 2016, 111, ['Drama'], 'Barry Jenkins', 'Three chapters in the life of a young man growing up in Miami as he finds his place in the world.'),
+  m('spider-verse', 'Spider-Man: Into the Spider-Verse', 2018, 117, ['Animation', 'Action', 'Adventure'], 'Bob Persichetti, Peter Ramsey, Rodney Rothman', 'Teenager Miles Morales becomes Spider-Man and meets spider-people from other dimensions.'),
+  m('coco', 'Coco', 2017, 105, ['Animation', 'Family', 'Fantasy'], 'Lee Unkrich', 'An aspiring musician journeys into the Land of the Dead to uncover his family’s history.'),
+  m('your-name', 'Your Name.', 2016, 106, ['Animation', 'Romance', 'Drama'], 'Makoto Shinkai', 'Two teenagers who have never met discover they are mysteriously swapping bodies.'),
+  m('seven-samurai', 'Seven Samurai', 1954, 207, ['Action', 'Drama'], 'Akira Kurosawa', 'A village of farmers hires seven masterless samurai to defend them from bandits.'),
+  m('alien', 'Alien', 1979, 117, ['Horror', 'Science Fiction'], 'Ridley Scott', 'The crew of a commercial spacecraft encounters a deadly lifeform after answering a distress call.'),
+  m('the-thing', 'The Thing', 1982, 109, ['Horror', 'Science Fiction', 'Mystery'], 'John Carpenter', 'Researchers in Antarctica are hunted by a shape-shifting alien that can imitate anyone.'),
+  m('matrix', 'The Matrix', 1999, 136, ['Action', 'Science Fiction'], 'Lana Wachowski, Lilly Wachowski', 'A hacker learns that reality is a simulation and joins a rebellion against its machine controllers.'),
+  m('goodfellas', 'Goodfellas', 1990, 145, ['Crime', 'Drama'], 'Martin Scorsese', 'The rise and fall of Henry Hill and his life in the mob over three decades.'),
+  m('heat', 'Heat', 1995, 170, ['Crime', 'Drama', 'Action'], 'Michael Mann', 'A seasoned detective hunts a meticulous professional thief planning one last score.'),
+  m('no-country', 'No Country for Old Men', 2007, 122, ['Crime', 'Drama', 'Thriller'], 'Joel Coen, Ethan Coen', 'A hunter stumbles on a drug deal gone wrong and takes the money, setting a killer on his trail.'),
+  m('jaws', 'Jaws', 1975, 124, ['Horror', 'Thriller', 'Adventure'], 'Steven Spielberg', 'A police chief, a scientist and a fisherman hunt a great white shark terrorizing a beach town.'),
+  m('bttf', 'Back to the Future', 1985, 116, ['Adventure', 'Comedy', 'Science Fiction'], 'Robert Zemeckis', 'A teenager is sent thirty years into the past in a time-traveling DeLorean.'),
+  m('social-network', 'The Social Network', 2010, 120, ['Drama'], 'David Fincher', 'The founding of Facebook and the lawsuits that followed.'),
+  m('amelie', 'Amélie', 2001, 122, ['Comedy', 'Romance'], 'Jean-Pierre Jeunet', 'A shy Parisian waitress decides to quietly change the lives of the people around her.'),
+  m('portrait', 'Portrait of a Lady on Fire', 2019, 121, ['Drama', 'Romance'], 'Céline Sciamma', 'On an isolated island in 18th-century France, a painter is commissioned to paint a reluctant bride.'),
+  m('past-lives', 'Past Lives', 2023, 106, ['Drama', 'Romance'], 'Celine Song', 'Two childhood friends reconnect decades later, confronting love, fate and the choices that shape a life.'),
+
+  s('breaking-bad', 'Breaking Bad', 2008, 5, 62, 47, ['Crime', 'Drama'], 'Vince Gilligan', 'A chemistry teacher diagnosed with cancer turns to making methamphetamine to secure his family’s future.'),
+  s('better-call-saul', 'Better Call Saul', 2015, 6, 63, 46, ['Crime', 'Drama'], 'Vince Gilligan, Peter Gould', 'Small-time lawyer Jimmy McGill’s transformation into Saul Goodman.'),
+  s('sopranos', 'The Sopranos', 1999, 6, 86, 55, ['Crime', 'Drama'], 'David Chase', 'A New Jersey mob boss balances family life, therapy and the demands of his crime organization.'),
+  s('the-wire', 'The Wire', 2002, 5, 60, 59, ['Crime', 'Drama'], 'David Simon', 'Baltimore’s drug trade seen through the eyes of dealers, police, politicians and the press.'),
+  s('succession', 'Succession', 2018, 4, 39, 60, ['Drama', 'Comedy'], 'Jesse Armstrong', 'The Roy family fights for control of a global media empire as their father’s health declines.'),
+  s('severance', 'Severance', 2022, 2, 19, 50, ['Drama', 'Mystery', 'Science Fiction'], 'Dan Erickson', 'Office workers have their memories surgically divided between work and personal lives.'),
+  s('fleabag', 'Fleabag', 2016, 2, 12, 27, ['Comedy', 'Drama'], 'Phoebe Waller-Bridge', 'A sharp, grieving young woman navigates life and love in London.'),
+  s('chernobyl', 'Chernobyl', 2019, 1, 5, 65, ['Drama', 'History'], 'Craig Mazin', 'The 1986 nuclear disaster and the people who sacrificed to save Europe from catastrophe.'),
+  s('arcane', 'Arcane', 2021, 2, 18, 40, ['Animation', 'Action', 'Drama'], 'Christian Linke, Alex Yee', 'Two sisters end up on opposite sides of a war between the city of Piltover and the undercity of Zaun.'),
+  s('dark', 'Dark', 2017, 3, 26, 55, ['Mystery', 'Drama', 'Science Fiction'], 'Baran bo Odar, Jantje Friese', 'A child’s disappearance exposes the secrets and time-twisting connections between four families.'),
+  s('mr-robot', 'Mr. Robot', 2015, 4, 45, 49, ['Drama', 'Thriller', 'Crime'], 'Sam Esmail', 'A cybersecurity engineer with social anxiety is recruited by an underground hacker group.'),
+  s('twin-peaks', 'Twin Peaks', 1990, 2, 30, 47, ['Mystery', 'Drama', 'Crime'], 'Mark Frost, David Lynch', 'An FBI agent investigates the murder of a homecoming queen in a strange Pacific Northwest town.'),
+];

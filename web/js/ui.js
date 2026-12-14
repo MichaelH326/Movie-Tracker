@@ -1,0 +1,269 @@
+// Small DOM helpers and shared components (poster, card, entry editor, toasts).
+
+import {
+  STATUSES, STATUS_ORDER, statusLabel, getEntry, saveEntry, removeEntry, getSettings,
+  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress,
+} from './store.js';
+
+/** h('div.card#id', {onclick}, ...children) */
+export function h(tag, attrs, ...children) {
+  const [, name = 'div', rest = ''] = tag.match(/^([a-z0-9-]*)(.*)$/i);
+  const el = document.createElement(name || 'div');
+  for (const part of rest.match(/[.#][^.#]+/g) || []) {
+    if (part[0] === '.') el.classList.add(part.slice(1));
+    else el.id = part.slice(1);
+  }
+  if (attrs !== null && attrs !== undefined && (typeof attrs !== 'object' || attrs instanceof Node || Array.isArray(attrs))) {
+    children.unshift(attrs);
+    attrs = null;
+  }
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'style' && typeof v === 'object') {
+      for (const [prop, val] of Object.entries(v)) {
+        if (prop.startsWith('--')) el.style.setProperty(prop, val);
+        else el.style[prop] = val;
+      }
+    }
+    else if (k === 'dataset') Object.assign(el.dataset, v);
+    else if (k in el && k !== 'list' && k !== 'form') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  append(el, children);
+  return el;
+}
+
+function append(el, children) {
+  for (const c of children.flat(Infinity)) {
+    if (c === null || c === undefined || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+}
+
+export const icon = (name) => {
+  const paths = {
+    plus: 'M12 5v14M5 12h14',
+    check: 'M5 12.5l4.5 4.5L19 7.5',
+    search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4.2-4.2',
+    edit: 'M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4',
+    heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
+    x: 'M6 6l12 12M18 6L6 18',
+    grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+    rows: 'M4 6h16M4 12h16M4 18h16',
+    play: 'M8 5v14l11-7z',
+    ext: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  };
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', paths[name] || '');
+  svg.append(p);
+  return svg;
+};
+
+// A stable tint per title so placeholder posters are distinguishable without images.
+function hue(str) {
+  let x = 0;
+  for (const ch of str) x = (x * 31 + ch.charCodeAt(0)) >>> 0;
+  return x % 360;
+}
+
+export function poster(media, size = '') {
+  const wrap = h(`div.poster${size ? '.poster-' + size : ''}`);
+  if (media.poster) {
+    wrap.append(h('img', { src: media.poster, alt: '', loading: 'lazy', decoding: 'async' }));
+  } else {
+    wrap.classList.add('poster-blank');
+    wrap.style.setProperty('--h', hue(media.title || '?'));
+    wrap.append(h('span.poster-title', media.title), h('span.poster-year', media.year || ''));
+  }
+  return wrap;
+}
+
+export const titleHref = (media) => `#/title/${media.id}`;
+
+export function metaLine(media) {
+  const bits = [];
+  if (media.year) bits.push(media.year);
+  if (media.type === 'tv') {
+    if (media.episodes) bits.push(`${media.episodes} eps`);
+  } else if (media.runtime) bits.push(runtime(media.runtime));
+  if (getSettings().showsEnabled) bits.push(media.type === 'tv' ? 'Show' : 'Movie');
+  return bits.join(' · ');
+}
+
+export const runtime = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`);
+
+/** Poster card used in browse grids and rows. Shows list status and a quick-add button. */
+export function card(media) {
+  const entry = getEntry(media.id);
+  const quick = h('button.card-quick', {
+    title: entry ? 'Edit entry' : 'Add to Plan to watch',
+    'aria-label': entry ? `Edit ${media.title}` : `Add ${media.title} to Plan to watch`,
+    onclick: (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (getEntry(media.id)) openEditor(media);
+      else {
+        saveEntry(media, { status: 'planning' });
+        toast(`Added “${media.title}” to Plan to watch`);
+      }
+    },
+  }, icon(entry ? 'edit' : 'plus'));
+
+  return h('a.card', { href: titleHref(media) },
+    h('div.card-art', poster(media), quick,
+      entry && h('span.card-status', { style: { '--c': STATUSES[entry.status].color } }, statusLabel(entry.status, media.type)),
+      media.rating ? h('span.card-rating', (media.rating / 10).toFixed(1)) : null),
+    h('div.card-title', media.title),
+    h('div.card-meta', metaLine(media)));
+}
+
+export function cardGrid(items, empty = 'Nothing here yet.') {
+  if (!items.length) return h('p.empty', empty);
+  return h('div.grid', items.map(card));
+}
+
+export function shelf(title, items, moreHref) {
+  return h('section.shelf',
+    h('header.shelf-head', h('h2', title), moreHref && h('a.more', { href: moreHref }, 'See all')),
+    items.length ? h('div.shelf-row', items.map(card)) : h('p.empty', 'Nothing here yet.'));
+}
+
+export function loading() {
+  return h('div.loading', { role: 'status' }, h('span.spinner'), 'Loading');
+}
+
+export function errorBox(err) {
+  return h('div.error-box', h('strong', 'Couldn’t load this.'), h('p', err.message || String(err)), h('a', { href: '#/settings' }, 'Check settings'));
+}
+
+// ---------- toast ----------
+
+export function toast(msg) {
+  let host = document.querySelector('.toasts');
+  if (!host) document.body.append((host = h('div.toasts', { role: 'status', 'aria-live': 'polite' })));
+  const t = h('div.toast', msg);
+  host.append(t);
+  while (host.children.length > 2) host.firstChild.remove();
+  setTimeout(() => t.classList.add('out'), 2600);
+  setTimeout(() => t.remove(), 3000);
+}
+
+// ---------- entry editor ----------
+
+export function scoreInput(value100, onChange) {
+  const fmt = getSettings().scoreFormat;
+  const f = SCORE_FORMATS[fmt];
+  if (fmt === 'star5') {
+    const current = toDisplayScore(value100, fmt);
+    const wrap = h('div.stars', { role: 'radiogroup', 'aria-label': 'Score' });
+    for (let i = 1; i <= 5; i++) {
+      wrap.append(h(`button.star${i <= current ? '.on' : ''}`, {
+        type: 'button', role: 'radio', 'aria-checked': String(i === current), 'aria-label': `${i} star${i > 1 ? 's' : ''}`,
+        onclick: () => {
+          const next = i === current ? 0 : i;
+          onChange(fromDisplayScore(next, fmt));
+          [...wrap.children].forEach((b, j) => { b.classList.toggle('on', j < next); b.setAttribute('aria-checked', String(j + 1 === next)); });
+        },
+      }, '★'));
+    }
+    return wrap;
+  }
+  const input = h('input.score-input', {
+    type: 'number', min: 0, max: f.max, step: f.step, inputMode: 'decimal',
+    value: value100 ? toDisplayScore(value100, fmt) : '', placeholder: `0–${f.max}`,
+    oninput: () => {
+      const v = Math.max(0, Math.min(f.max, Number(input.value) || 0));
+      onChange(fromDisplayScore(v, fmt));
+    },
+  });
+  return h('div.score-wrap', input, h('span.score-max', `/ ${f.max}`));
+}
+
+/** The full editor (status, score, progress, dates, rewatches, notes). Used inline and in a dialog. */
+export function entryEditor(media, { onDone } = {}) {
+  const existing = getEntry(media.id);
+  const draft = existing
+    ? { ...existing }
+    : { status: media.type === 'tv' ? 'watching' : 'completed', score: 0, progress: 0, rewatches: 0, startedAt: '', finishedAt: '', notes: '', favorite: false };
+  const total = media.type === 'tv' ? media.episodes : 0;
+
+  const statusSel = h('select', { onchange: () => { draft.status = statusSel.value; } },
+    STATUS_ORDER.map((s) => h('option', { value: s, selected: draft.status === s }, statusLabel(s, media.type))));
+
+  const progressInput = h('input', { type: 'number', min: 0, max: total || undefined, value: draft.progress || 0, oninput: () => { draft.progress = Number(progressInput.value) || 0; } });
+  const field = (label, control, cls = '') => h(`label.field${cls}`, h('span.field-label', label), control);
+  const dateInput = (key) => h('input', { type: 'date', value: draft[key] || '', oninput: (e) => { draft[key] = e.target.value; } });
+
+  const fav = h(`button.fav${draft.favorite ? '.on' : ''}`, {
+    type: 'button', 'aria-pressed': String(draft.favorite), title: 'Favorite',
+    onclick: () => { draft.favorite = !draft.favorite; fav.classList.toggle('on', draft.favorite); fav.setAttribute('aria-pressed', String(draft.favorite)); },
+  }, icon('heart'), 'Favorite');
+
+  const form = h('form.editor', {
+    onsubmit: (e) => {
+      e.preventDefault();
+      saveEntry(media, draft);
+      toast(existing ? 'Saved' : `Added “${media.title}”`);
+      onDone?.('saved');
+    },
+  },
+    h('div.editor-grid',
+      field('Status', statusSel),
+      field('Score', scoreInput(draft.score, (v) => { draft.score = v; })),
+      media.type === 'tv' && field('Episodes', h('div.progress-wrap', progressInput, h('span.score-max', total ? `/ ${total}` : ''),
+        h('button.btn-ghost.small', { type: 'button', onclick: () => { progressInput.value = Math.min(total || Infinity, Number(progressInput.value || 0) + 1); draft.progress = Number(progressInput.value); } }, '+1'))),
+      field('Started', dateInput('startedAt')),
+      field('Finished', dateInput('finishedAt')),
+      field(media.type === 'tv' ? 'Rewatches' : 'Rewatch count', h('input', { type: 'number', min: 0, value: draft.rewatches || 0, oninput: (e) => { draft.rewatches = Number(e.target.value) || 0; } })),
+      field('Notes', h('textarea', { rows: 3, value: draft.notes || '', placeholder: 'Private notes', oninput: (e) => { draft.notes = e.target.value; } }), '.wide'),
+    ),
+    h('div.editor-actions',
+      fav,
+      h('span.spacer'),
+      existing && h('button.btn-ghost.danger', { type: 'button', onclick: () => { removeEntry(media.id); toast('Removed from list'); onDone?.('removed'); } }, 'Remove'),
+      h('button.btn', { type: 'submit' }, existing ? 'Save' : 'Add to list')));
+  return form;
+}
+
+export function openEditor(media) {
+  const dlg = h('dialog.modal', { 'aria-label': `Edit ${media.title}` });
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.append(
+    h('header.modal-head', poster(media, 'xs'), h('div', h('h2', media.title), h('div.muted', metaLine(media))),
+      h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: close }, icon('x'))),
+    entryEditor(media, { onDone: close }));
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
+  dlg.addEventListener('cancel', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+/** Compact status chip-row used on the detail page for one-click status changes. */
+export function quickStatus(media) {
+  const entry = getEntry(media.id);
+  return h('div.quick-status', STATUS_ORDER.filter((s) => media.type === 'tv' || s !== 'paused').map((s) =>
+    h(`button.chip${entry?.status === s ? '.on' : ''}`, {
+      type: 'button', style: { '--c': STATUSES[s].color },
+      onclick: () => { saveEntry(media, { status: s }); toast(statusLabel(s, media.type)); },
+    }, statusLabel(s, media.type))));
+}
+
+export function progressBar(entry) {
+  const total = entry.media.episodes;
+  const pct = total ? Math.round((entry.progress / total) * 100) : 0;
+  return h('div.bar', { title: `${entry.progress}/${total || '?'}` }, h('span', { style: { width: pct + '%' } }));
+}
+
+export function plusOne(entry) {
+  return h('button.plus-one', {
+    type: 'button', title: 'Watched next episode', 'aria-label': `Mark next episode of ${entry.media.title} watched`,
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); bumpProgress(entry.id, 1); },
+  }, `${entry.progress}/${entry.media.episodes || '?'}`, h('span.plus', '+'));
+}
+
+export { formatScore, statusLabel };

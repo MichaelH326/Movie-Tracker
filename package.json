@@ -1,0 +1,13 @@
+{
+  "name": "reeltrack",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A clean, local-first movie (and optional TV) tracker: web app, installable PWA and browser extension.",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs web",
+    "build:ext": "node scripts/build-extension.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "license": "MIT"
+}

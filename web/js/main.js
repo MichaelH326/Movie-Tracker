@@ -1,0 +1,137 @@
+import { subscribe, getSettings } from './store.js';
+import { h, icon, loading, errorBox } from './ui.js';
+import { findByImdb } from './api.js';
+import home from './views/home.js';
+import browse from './views/browse.js';
+import search from './views/search.js';
+import detail from './views/detail.js';
+import library from './views/library.js';
+import stats from './views/stats.js';
+import settings from './views/settings.js';
+
+const routes = [
+  [/^\/?$/, home, 'home'],
+  [/^\/browse$/, browse, 'browse'],
+  [/^\/search$/, search, 'search'],
+  [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, 'browse'],
+  [/^\/list$/, library, 'list'],
+  [/^\/stats$/, stats, 'stats'],
+  [/^\/settings$/, settings, 'settings'],
+  [/^\/imdb\/(tt\d+)$/, async ({ params: [imdb] }) => {
+    const media = await findByImdb(imdb);
+    location.replace(`#/title/${media.id}`);
+    return loading();
+  }, ''],
+];
+
+const NAV = [
+  ['home', '#/', 'Home'],
+  ['browse', '#/browse', 'Browse'],
+  ['list', '#/list', 'Library'],
+  ['stats', '#/stats', 'Stats'],
+  ['settings', '#/settings', 'Settings'],
+];
+
+function parseHash() {
+  const raw = location.hash.replace(/^#/, '') || '/';
+  const [path, qs = ''] = raw.split('?');
+  return { path, query: Object.fromEntries(new URLSearchParams(qs)) };
+}
+
+const app = document.getElementById('app');
+let main, navEls = {}, searchInput, renderToken = 0;
+
+function shell() {
+  searchInput = h('input', {
+    type: 'search', placeholder: 'Search movies…', 'aria-label': 'Search',
+    onkeydown: (e) => { if (e.key === 'Enter') go(); },
+    oninput: debounce(() => go(true), 350),
+  });
+  function go(replace) {
+    const q = searchInput.value.trim();
+    if (!q) return;
+    const target = `#/search?q=${encodeURIComponent(q)}`;
+    if (replace && location.hash.startsWith('#/search')) history.replaceState(null, '', target), render();
+    else location.hash = target;
+  }
+
+  const nav = h('nav.nav', { 'aria-label': 'Main' }, NAV.map(([key, href, label]) => (navEls[key] = h('a', { href }, label))));
+  main = h('main.main', { id: 'main', tabIndex: -1 });
+  app.replaceChildren(
+    h('a.skip', { href: '#main', onclick: (e) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
+    h('header.topbar',
+      h('a.brand', { href: '#/' }, h('span.brand-mark', { 'aria-hidden': 'true' }), 'Reeltrack'),
+      nav,
+      h('label.search', icon('search'), searchInput)),
+    main,
+    h('nav.tabbar', { 'aria-label': 'Main' }, NAV.map(([key, href, label]) => h('a', { href, dataset: { key } }, label))));
+}
+
+function applySettings() {
+  const s = getSettings();
+  document.documentElement.dataset.theme = s.theme;
+  document.documentElement.dataset.shows = s.showsEnabled ? 'on' : 'off';
+  searchInput.placeholder = s.showsEnabled ? 'Search movies & shows…' : 'Search movies…';
+}
+
+async function render({ keepScroll = false } = {}) {
+  const token = ++renderToken;
+  const { path, query } = parseHash();
+  let view = null, params = [], navKey = '';
+  for (const [re, fn, key] of routes) {
+    const m = path.match(re);
+    if (m) { view = fn; params = m.slice(1); navKey = key; break; }
+  }
+
+  for (const [k, el] of Object.entries(navEls)) el.classList.toggle('active', k === navKey);
+  document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.key === navKey));
+  if (navKey !== 'search' && document.activeElement !== searchInput) searchInput.value = navKey === 'search' ? query.q || '' : '';
+  if (path === '/search') searchInput.value = query.q || '';
+
+  if (!view) { main.replaceChildren(h('div.page', h('h1', 'Not found'), h('a', { href: '#/' }, 'Go home'))); return; }
+
+  const scrollY = window.scrollY;
+  // Only show a spinner when loading is actually slow, so re-renders don't flash.
+  const spin = setTimeout(() => { if (token === renderToken && !keepScroll) main.replaceChildren(loading()); }, 150);
+  let node;
+  try {
+    node = await view({ params, query });
+  } catch (err) {
+    console.error(err);
+    node = h('div.page', errorBox(err));
+  }
+  clearTimeout(spin);
+  if (token !== renderToken) return;
+  main.replaceChildren(node);
+  window.scrollTo(0, keepScroll ? scrollY : 0);
+}
+
+function debounce(fn, ms) {
+  let t;
+  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+}
+
+shell();
+applySettings();
+window.addEventListener('hashchange', () => render());
+// Library changes (here, in another tab, or in the extension popup) refresh the current view in place.
+// Skip re-rendering while a dialog is open or the user is typing in a form field.
+subscribe(debounce(() => {
+  applySettings();
+  if (document.querySelector('dialog[open]')) return;
+  const active = document.activeElement;
+  if (active && main.contains(active) && /INPUT|TEXTAREA|SELECT/.test(active.tagName) && active.type !== 'checkbox') return;
+  render({ keepScroll: true });
+}, 30));
+render();
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) {
+    e.preventDefault();
+    searchInput.focus();
+  }
+});
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http') && location.hostname !== 'localhost') {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
