@@ -25,6 +25,7 @@ import { dirname, join } from 'node:path';
 import { enrichFromWikipedia } from './wikipedia.mjs';
 import { listShows, ingestShows } from './tvmaze.mjs';
 import { freePosters, tmdbArtwork } from './posters.mjs';
+import { refineGenres } from './genres.mjs';
 import { log, USER_AGENT } from './http.mjs';
 
 const args = process.argv.slice(2);
@@ -74,6 +75,7 @@ if (run('posters') || run('movies')) await freePosters(db);
 if (process.env.TMDB_API_KEY && (run('tmdb-images') || only.length === 0)) await tmdbArtwork(db, process.env.TMDB_API_KEY);
 else if (flag('tmdb-images')) log('tmdb: set TMDB_API_KEY to fetch TMDB artwork');
 
+log(`genres: refined for ${refineGenres(db)} movies`);
 log('rebuilding search index');
 rebuildSearch(db);
 setMeta(db, 'built_at', new Date().toISOString());

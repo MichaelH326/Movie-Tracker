@@ -7,7 +7,8 @@ import { sparql, chunk, log } from './http.mjs';
 import { normalizeGenres } from './genres.mjs';
 import { upsertTitle, recordSource, transaction } from '../../server/db.mjs';
 
-const FILM_CLASSES = 'wd:Q11424 wd:Q24869 wd:Q29168811 wd:Q202866'; // film, feature film, animated feature, animated film
+// film, feature film, animated feature film, animated film, anime film, documentary film, silent film
+const FILM_CLASSES = 'wd:Q11424 wd:Q24869 wd:Q29168811 wd:Q202866 wd:Q20650540 wd:Q93204 wd:Q226730';
 const qid = (uri) => uri.slice(uri.lastIndexOf('/') + 1);
 const val = (b, k) => b[k]?.value;
 

@@ -16,7 +16,7 @@ const RULES = [
   [/drama|melodrama|tragedy|medical/i, 'Drama'],
   [/family|children/i, 'Family'],
   [/fantasy|fairy|sword and sorcery|supernatural/i, 'Fantasy'],
-  [/histor|biograph|biopic|period|epic|costume/i, 'History'],
+  [/histor|biograph|biopic|period piece|period drama|costume drama/i, 'History'],
   [/horror|slasher|zombie|vampire|monster|splatter|werewolf/i, 'Horror'],
   [/music/i, 'Music'],
   [/myster|whodunit/i, 'Mystery'],
@@ -36,4 +36,29 @@ export function normalizeGenres(labels, max = 4) {
   return [...hits.keys()]
     .sort((a, b) => hits.get(b) - hits.get(a) || PRIORITY.indexOf(a) - PRIORITY.indexOf(b))
     .slice(0, max);
+}
+
+/**
+ * Re-derive genres from the stored raw source labels (no network). Also uses the one-line description and
+ * the first sentence of the summary, because Wikidata often marks animation and documentaries through the
+ * film's type ("animated feature film") rather than its genre.
+ */
+export function refineGenres(db) {
+  const rows = db.prepare("SELECT id, genres_raw, description, overview FROM titles WHERE type = 'movie' AND genres_raw IS NOT NULL").all();
+  const upd = db.prepare('UPDATE titles SET genres = ? WHERE id = ?');
+  const del = db.prepare('DELETE FROM title_genres WHERE title_id = ?');
+  const ins = db.prepare('INSERT OR IGNORE INTO title_genres (title_id, genre) VALUES (?, ?)');
+  db.exec('BEGIN');
+  for (const r of rows) {
+    const raw = JSON.parse(r.genres_raw || '[]');
+    const lead = `${r.description || ''} ${(r.overview || '').split('. ')[0]}`;
+    if (/\banimated\b|\banimation\b/i.test(lead)) raw.unshift('animated film');
+    if (/\bdocumentary\b/i.test(lead)) raw.unshift('documentary film');
+    const genres = normalizeGenres(raw);
+    upd.run(JSON.stringify(genres), r.id);
+    del.run(r.id);
+    for (const g of genres) ins.run(r.id, g);
+  }
+  db.exec('COMMIT');
+  return rows.length;
 }
