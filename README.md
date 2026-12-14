@@ -43,7 +43,8 @@ Deliberately not used:
 
 - **Every title has art.** Titles without an image get a generated poster: a palette from the main genre, one of four layouts, and the title, year and director. Real images that fail to load fall back to it.
 - **Shows** use TVmaze images.
-- **Movies, optional:** to show real posters and backdrops for nearly every film, run `TMDB_API_KEY=your_key npm run ingest -- --tmdb-images`. It stores only image paths for each film's TMDB ID (taken from Wikidata), and the app credits TMDB. Check [TMDB's API terms](https://www.themoviedb.org/api-terms-of-use) for your use; commercial use needs a TMDB license.
+- **Real covers, live (optional):** start the server with a free TMDB key, `TMDB_API_KEY=your_key npm start`. Cards and title pages then fetch real posters and backdrops as they scroll into view: one batched `/api/covers` request per screenful, looked up by each title's TMDB or IMDb ID (from Wikidata). **Nothing is stored.** Links live in a bounded in-memory cache for a day, browsers cache them for an hour, and the images load straight from TMDB. Without a server, a TMDB key saved in Settings does the same lookups from the browser. The app shows TMDB's required attribution; check [TMDB's API terms](https://www.themoviedb.org/api-terms-of-use) for your use (commercial use needs a TMDB licence).
+- **Movies, stored (alternative):** `npm run ingest -- --tmdb-images` saves the image links in the catalog instead, if you'd rather not depend on live lookups.
 
 ### Snapshot for static hosting and offline use
 

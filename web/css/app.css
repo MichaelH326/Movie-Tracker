@@ -745,3 +745,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .rank-list.no-scores .rank-row { grid-template-columns: 64px 56px minmax(0, 1fr) 120px 170px 120px; }
 .rank-list.compact.no-scores .rank-row { grid-template-columns: 52px 44px minmax(0, 1fr) 90px; }
 @media (max-width: 900px) { .rank-list.no-scores .rank-row { grid-template-columns: 44px 48px minmax(0, 1fr); } }
+
+/* live covers fade in over the generated art */
+.poster .live-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 3; opacity: 0; transition: opacity 0.35s ease; }
+.poster.cover-loaded .live-cover { opacity: 1; }

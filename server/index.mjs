@@ -15,6 +15,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { openDb, getMeta, LICENSES, DB_PATH } from './db.mjs';
+import { coversEnabled, coversFor } from './covers.mjs';
 
 const PORT = Number(process.env.PORT) || 8787;
 const WEB = resolve('web');
@@ -35,6 +36,7 @@ function toMedia(r, { full = false } = {}) {
     genres: JSON.parse(r.genres || '[]'), rating: r.rating || 0, votes: 0,
     runtime: r.runtime || 0, episodes: r.episodes || 0, seasons: r.seasons || 0,
     director: r.director || '',
+    tmdbId: r.tmdb_id || '', imdbId: r.imdb_id || '',
   };
   if (!full) return m;
   return {
@@ -174,7 +176,16 @@ const routes = [
     builtAt: getMeta(db, 'built_at'),
     counts: Object.fromEntries(db.prepare('SELECT type, COUNT(*) AS n FROM titles GROUP BY type').all().map((r) => [r.type, r.n])),
     sources: Object.values(LICENSES),
+    covers: coversEnabled(),
   })],
+  // Live cover links (never stored): /api/covers?ids=movie:Q25188,tv:tvm169
+  [/^\/api\/covers$/, async (_, q) => {
+    if (!coversEnabled()) return { covers: {}, enabled: false };
+    const ids = (q.get('ids') || '').split(',').filter((id) => /^(movie|tv):[\w-]+$/.test(id)).slice(0, 60);
+    if (!ids.length) return { covers: {}, enabled: true };
+    const rows = db.prepare(`SELECT id, type, tmdb_id, imdb_id FROM titles WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids);
+    return { covers: await coversFor(rows), enabled: true };
+  }],
   [/^\/api\/genres$/, (_, q) => db.prepare(`SELECT genre, COUNT(*) AS n FROM title_genres g JOIN titles t ON t.id = g.title_id
       WHERE t.type = ? GROUP BY genre ORDER BY genre`).all(typeOf(q.get('type'))).map((g) => ({ id: g.genre, name: g.genre, count: g.n }))],
   [/^\/api\/section\/(movie|tv)\/(\w+)$/, ([type, key], q) => {
@@ -237,9 +248,11 @@ createServer(async (req, res) => {
       const m = url.pathname.match(re);
       if (!m) continue;
       try {
-        const out = handler(m.slice(1), url.searchParams);
+        const out = await handler(m.slice(1), url.searchParams);
         if (out === null) return send(res, 404, JSON.stringify({ error: 'Not found' }), { 'content-type': 'application/json' });
-        return send(res, 200, JSON.stringify(out), { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' });
+        // Cover links are cached briefly by browsers only; everything else for 5 minutes.
+        const maxAge = url.pathname === '/api/covers' ? 3600 : 300;
+        return send(res, 200, JSON.stringify(out), { 'content-type': 'application/json', 'cache-control': `public, max-age=${maxAge}` });
       } catch (err) {
         console.error(err);
         return send(res, 500, JSON.stringify({ error: 'Server error' }), { 'content-type': 'application/json' });

@@ -26,7 +26,7 @@ const titles = [...movies, ...upcoming, ...shows].map((r) => ({
   seasonList: r.season_json ? JSON.parse(r.season_json) : undefined,
   status: r.status || undefined, network: r.network || undefined, rating: r.rating || undefined, awards: r.awards || undefined,
   popularity: r.popularity, poster: r.poster || undefined, posterCredit: r.poster_credit || undefined, backdrop: r.backdrop || undefined,
-  imdbId: r.imdb_id || undefined, enwiki: r.enwiki || undefined, wikidataId: r.wikidata_id || undefined, tvmazeId: r.tvmaze_id || undefined,
+  imdbId: r.imdb_id || undefined, tmdbId: r.tmdb_id || undefined, enwiki: r.enwiki || undefined, wikidataId: r.wikidata_id || undefined, tvmazeId: r.tvmaze_id || undefined,
   sources: srcStmt.all(r.id).map((s) => [s.source, s.url]),
 }));
 

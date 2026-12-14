@@ -24,9 +24,11 @@ export async function init() {
       // No Reeltrack server reachable.
     }
   }
-  if (s.catalog !== 'demo' && s.tmdbKey && s.catalog !== 'reeltrack') return (active = 'tmdb');
+  // TMDB as the whole catalog only when chosen; in Automatic mode a TMDB key just provides live covers.
+  if (s.catalog === 'tmdb' && s.tmdbKey) return (active = 'tmdb');
   // No server and no TMDB: the bundled snapshot of the catalog's top titles, else the tiny demo set.
   if (s.catalog !== 'tmdb' && await loadSnapshot()) return (active = 'snapshot');
+  if (s.catalog !== 'demo' && s.tmdbKey) return (active = 'tmdb');
   return (active = 'demo');
 }
 
@@ -389,4 +391,38 @@ export async function details(id) {
   }
   if (!getSettings().tmdbKey) throw new Error('This title comes from TMDB. Add a TMDB key in Settings to open it.');
   return tmdb.details(id);
+}
+
+// ================================ live covers ================================
+// Real cover art, looked up when shown and never stored: through the Reeltrack server when it has a TMDB key,
+// else straight from TMDB with the key saved in Settings.
+
+export function coverSource() {
+  if (active === 'reeltrack' && meta?.covers) return 'server';
+  if (getSettings().tmdbKey && active !== 'tmdb') return 'tmdb';
+  return null;
+}
+
+const coverLinks = (r) => (r && (r.poster_path || r.backdrop_path)
+  ? { poster: r.poster_path ? IMG + 'w342' + r.poster_path : '', backdrop: r.backdrop_path ? IMG + 'w1280' + r.backdrop_path : '' } : null);
+
+/** items: [{ id, type, tmdbId, imdbId }] → { [id]: { poster, backdrop } | null } */
+export async function fetchCovers(items) {
+  const src = coverSource();
+  if (!src || !items.length) return {};
+  if (src === 'server') {
+    const res = await fetchJSON(`${serverBase()}/api/covers?ids=${items.map((i) => encodeURIComponent(i.id)).join(',')}`, 15000);
+    return res.covers || {};
+  }
+  const out = {};
+  await Promise.all(items.map(async (i) => {
+    try {
+      if (i.type === 'movie' && i.tmdbId) out[i.id] = coverLinks(await tmdbFetch(`/movie/${i.tmdbId}`));
+      else if (i.imdbId) {
+        const f = await tmdbFetch(`/find/${i.imdbId}`, { external_source: 'imdb_id' });
+        out[i.id] = coverLinks(f?.[i.type === 'tv' ? 'tv_results' : 'movie_results']?.[0]);
+      } else out[i.id] = null;
+    } catch { out[i.id] = null; }
+  }));
+  return out;
 }

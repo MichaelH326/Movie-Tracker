@@ -2,7 +2,8 @@
 // (navy cards, ranking badges, two-sided cast cards), information density after MyAnimeList (data sidebar).
 import { getEntry, getSettings, saveEntry, removeEntry, statusLabel, STATUSES, STATUS_ORDER } from '../store.js';
 import { h, icon, poster, runtime, entryEditor, cardGrid, formatScore, progressBar, plusOne, paletteFor, toast, openEditor } from '../ui.js';
-import { details } from '../api.js';
+import { details, coverSource } from '../api.js';
+import { requestCover } from '../covers.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
 const SEASONS = ['Winter', 'Winter', 'Spring', 'Spring', 'Spring', 'Summer', 'Summer', 'Summer', 'Fall', 'Fall', 'Fall', 'Winter'];
@@ -43,6 +44,8 @@ export default async function detail({ params: [id], query }) {
   const [pbg, pac] = paletteFor(media);
   const banner = h('div.banner', { style: { '--hero-bg': pbg, '--hero-ac': pac, ...(media.backdrop ? { '--backdrop': `url("${media.backdrop}")` } : {}) } },
     h('div.banner-shade'));
+  // Real backdrop, looked up live (not stored) when the title has none of its own.
+  if (!media.backdrop) requestCover(media, (c) => { if (c?.backdrop) banner.style.setProperty('--backdrop', `url("${c.backdrop}")`); });
 
   const header = h('div.media-header',
     h('div.container.media-header-wrap',
@@ -177,7 +180,8 @@ function mainFor(tab, media, staff) {
     h('a.season-pill', { href: `#/title/${media.id}?tab=episodes` }, h('strong', `S${s.n}`), h('span', `${s.episodes} eps`))))));
   if (media.recommendations?.length) out.push(section('Recommendations', cardGrid(media.recommendations.slice(0, 12))));
   if (media.sources?.length) {
-    out.push(h('footer.sources', h('span.muted', 'Data: '), media.sources.map((s, i) => [i ? ' ⋅ ' : '',
+    out.push(h('footer.sources', coverSource() && h('div.muted', 'Cover art from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.'),
+      h('span.muted', 'Data: '), media.sources.map((s, i) => [i ? ' ⋅ ' : '',
       h('a', { href: s.sourceUrl || s.url, target: '_blank', rel: 'noopener' }, s.name), h('span.muted', ` (${s.license})`)])));
   }
   return out;

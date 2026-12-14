@@ -4,6 +4,7 @@ import {
   STATUSES, STATUS_ORDER, statusLabel, getEntry, saveEntry, removeEntry, getSettings,
   SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress,
 } from './store.js';
+import { attachCover } from './covers.js';
 
 /** h('div.card#id', {onclick}, ...children) */
 export function h(tag, attrs, ...children) {
@@ -141,6 +142,7 @@ export function poster(media, size = '') {
     wrap.append(img);
   } else {
     posterArt(media, wrap);
+    attachCover(wrap, media); // real cover, looked up live when visible (not stored)
   }
   return wrap;
 }
