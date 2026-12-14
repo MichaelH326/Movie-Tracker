@@ -8,10 +8,12 @@ import detail from './views/detail.js';
 import library from './views/library.js';
 import stats from './views/stats.js';
 import settings from './views/settings.js';
+import topView from './views/top.js';
 
 const routes = [
   [/^\/?$/, home, 'home'],
   [/^\/browse$/, browse, 'browse'],
+  [/^\/top$/, topView, 'top'],
   [/^\/search$/, search, 'search'],
   [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, 'browse'],
   [/^\/list$/, library, 'list'],
@@ -27,10 +29,11 @@ const routes = [
 const NAV = [
   ['home', '#/', 'Home'],
   ['browse', '#/browse', 'Browse'],
+  ['top', '#/top', 'Top 100'],
   ['list', '#/list', 'Library'],
   ['stats', '#/stats', 'Stats'],
-  ['settings', '#/settings', 'Settings'],
 ];
+const MOBILE_NAV = [...NAV.filter(([k]) => k !== 'stats'), ['settings', '#/settings', 'Settings']];
 
 function parseHash() {
   const raw = location.hash.replace(/^#/, '') || '/';
@@ -62,9 +65,10 @@ function shell() {
     h('header.topbar',
       h('a.brand', { href: '#/' }, h('span.brand-mark', { 'aria-hidden': 'true' }), 'Reeltrack'),
       nav,
-      h('label.search', icon('search'), searchInput)),
+      h('label.search', icon('search'), searchInput),
+      (navEls.settings = h('a.icon-btn.nav-gear', { href: '#/settings', 'aria-label': 'Settings', title: 'Settings' }, icon('gear')))),
     main,
-    h('nav.tabbar', { 'aria-label': 'Main' }, NAV.map(([key, href, label]) => h('a', { href, dataset: { key } }, label))));
+    h('nav.tabbar', { 'aria-label': 'Main' }, MOBILE_NAV.map(([key, href, label]) => h('a', { href, dataset: { key } }, label))));
 }
 
 function applySettings() {

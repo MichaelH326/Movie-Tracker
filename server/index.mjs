@@ -43,11 +43,15 @@ function toMedia(r, { full = false } = {}) {
     director: r.director || '',
     cast: JSON.parse(r.cast_json || '[]'),
     seasonList: r.season_json ? JSON.parse(r.season_json) : [],
+    episodeList: r.episode_json ? JSON.parse(r.episode_json) : [],
+    extra: r.extra ? JSON.parse(r.extra) : {},
+    format: r.type === 'tv' ? ({ Scripted: 'TV', Animation: 'TV · Animation' }[r.subtype] || r.subtype || 'TV') : 'Movie',
+    rankings: rankings(r),
     status: r.status || '',
     network: r.network || '',
     language: r.language || '',
     awards: r.awards || 0,
-    ratingSource: r.rating ? (r.type === 'tv' ? 'TVmaze' : 'Rating') : '',
+    ratingSource: r.rating ? (r.type === 'tv' ? 'TVmaze' : 'Critics') : '',
     posterCredit: r.poster_credit || '',
     imdbId: r.imdb_id || '',
     links: {
@@ -72,6 +76,27 @@ function paged(where, params, order, page) {
 }
 
 const SERIES = "IFNULL(subtype, '') NOT IN ('Talk Show', 'News', 'Game Show', 'Sports', 'Award Show', 'Variety', 'Panel Show')";
+
+// AniList-style rankings: "#3 Most popular all time", "#1 Highest rated 1994". Only ranks worth showing.
+function rankings(r) {
+  const out = [];
+  const rank = (where, params) => db.prepare(`SELECT COUNT(*) + 1 AS n FROM titles WHERE type = ? AND ${where}`).get(r.type, ...params).n;
+  const pop = rank('popularity > ?', [r.popularity]);
+  if (pop <= 500) out.push({ kind: 'popular', scope: 'all', rank: pop });
+  if (r.year) {
+    const py = rank('year = ? AND popularity > ?', [r.year, r.popularity]);
+    if (py <= 100) out.push({ kind: 'popular', scope: r.year, rank: py });
+  }
+  if (r.rating) {
+    const rr = rank('rating > ? AND popularity >= 60', [r.rating]);
+    if (rr <= 500) out.push({ kind: 'rated', scope: 'all', rank: rr });
+    if (r.year) {
+      const ry = rank('year = ? AND rating > ? AND popularity >= 40', [r.year, r.rating]);
+      if (ry <= 100) out.push({ kind: 'rated', scope: r.year, rank: ry });
+    }
+  }
+  return out.sort((a, b) => a.rank - b.rank).slice(0, 4);
+}
 
 const SECTIONS = {
   movie: {
@@ -158,9 +183,25 @@ const routes = [
     return paged(s[0], s[1](), s[2], q.get('page'));
   }],
   [/^\/api\/discover\/(movie|tv)$/, ([type], q) => {
-    const genre = q.get('genre');
-    const where = genre ? 'type = ? AND id IN (SELECT title_id FROM title_genres WHERE genre = ?)' : 'type = ?';
-    return paged(where, genre ? [type, genre] : [type], SORTS[q.get('sort')] || SORTS.popularity, q.get('page'));
+    const genre = q.get('genre'), year = Number(q.get('year')) || 0, decade = Number(q.get('decade')) || 0;
+    const where = ['type = ?'], params = [type];
+    if (genre) { where.push('id IN (SELECT title_id FROM title_genres WHERE genre = ?)'); params.push(genre); }
+    if (year) { where.push('year = ?'); params.push(year); }
+    else if (decade) { where.push('year >= ? AND year < ?'); params.push(decade, decade + 10); }
+    if (q.get('status') === 'upcoming') { where.push('date > ?'); params.push(today()); }
+    if (q.get('status') === 'released') { where.push('date <= ?'); params.push(today()); }
+    if (q.get('status') === 'airing') where.push("status = 'Running'");
+    return paged(where.join(' AND '), params, SORTS[q.get('sort')] || SORTS.popularity, q.get('page'));
+  }],
+  [/^\/api\/top\/(movie|tv)$/, ([type], q) => {
+    // MAL-style Top lists. "rated" needs a score; fall back to popularity when the catalog has none.
+    const hasRatings = db.prepare('SELECT 1 FROM titles WHERE type = ? AND rating IS NOT NULL LIMIT 1').get(type);
+    const by = q.get('by') === 'rated' && hasRatings ? 'rated' : 'popular';
+    const series = type === 'tv' ? ` AND ${SERIES}` : '';
+    const res = by === 'rated'
+      ? paged(`type = ? AND rating IS NOT NULL AND popularity >= 60${series}`, [type], 'rating DESC, popularity DESC', q.get('page'))
+      : paged(`type = ? AND date <= ?${series}`, [type, today()], 'popularity DESC, awards DESC', q.get('page'));
+    return { ...res, by, hasRatings: Boolean(hasRatings) };
   }],
   [/^\/api\/search$/, (_, q) => {
     const types = (q.get('types') || 'movie').split(',').filter((t) => t === 'movie' || t === 'tv');

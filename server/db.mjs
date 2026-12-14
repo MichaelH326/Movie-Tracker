@@ -87,11 +87,13 @@ export function openDb(path = DB_PATH) {
   const cols = new Set(db.prepare('PRAGMA table_info(titles)').all().map((c) => c.name));
   if (!cols.has('genres_raw')) db.exec('ALTER TABLE titles ADD COLUMN genres_raw TEXT');
   if (!cols.has('subtype')) db.exec('ALTER TABLE titles ADD COLUMN subtype TEXT');
+  if (!cols.has('extra')) db.exec('ALTER TABLE titles ADD COLUMN extra TEXT');              // JSON: staff, studios, tags, reviews, watch links...
+  if (!cols.has('episode_json')) db.exec('ALTER TABLE titles ADD COLUMN episode_json TEXT'); // JSON: episode guide for shows
   return db;
 }
 
 const COLS = ['id', 'type', 'title', 'original_title', 'year', 'date', 'runtime', 'overview', 'description', 'genres', 'genres_raw', 'director',
-  'cast_json', 'poster', 'poster_credit', 'backdrop', 'seasons', 'episodes', 'season_json', 'status', 'subtype', 'language', 'network',
+  'cast_json', 'poster', 'poster_credit', 'backdrop', 'seasons', 'episodes', 'season_json', 'episode_json', 'extra', 'status', 'subtype', 'language', 'network',
   'rating', 'awards', 'popularity', 'imdb_id', 'tmdb_id', 'wikidata_id', 'tvmaze_id', 'enwiki', 'updated_at'];
 
 /** Insert or merge a title. Fields that are undefined/null in `t` keep their stored value. */
@@ -101,6 +103,8 @@ export function upsertTitle(db, t) {
   if (Array.isArray(row.genres_raw)) row.genres_raw = JSON.stringify(row.genres_raw);
   if (Array.isArray(row.cast)) row.cast_json = JSON.stringify(row.cast);
   if (Array.isArray(row.seasonList)) row.season_json = JSON.stringify(row.seasonList);
+  if (Array.isArray(row.episodeList)) row.episode_json = JSON.stringify(row.episodeList);
+  if (row.extra && typeof row.extra === 'object') row.extra = JSON.stringify(row.extra);
   const cols = COLS.filter((c) => row[c] !== undefined && row[c] !== null);
   const sql = `INSERT INTO titles (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})
     ON CONFLICT(id) DO UPDATE SET ${cols.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ')}`;

@@ -33,6 +33,18 @@ function baseRow(s) {
     popularity: s.weight ?? 0,
     imdb_id: s.externals?.imdb || null,
     tvmaze_id: s.id,
+    extra: {
+      ended: s.ended || null,
+      schedule: s.schedule?.days?.length ? { days: s.schedule.days, time: s.schedule.time || '' } : null,
+      website: s.officialSite || null,
+      countries: [s.network?.country?.name || s.webChannel?.country?.name].filter(Boolean),
+      languages: [s.language].filter(Boolean),
+      studios: [s.network?.name, s.webChannel?.name].filter(Boolean),
+      format: s.type || null,
+      tags: s.genres || [],
+      score: s.rating?.average ? Math.round(s.rating.average * 10) : null,
+      staff: [], altTitles: [], watch: s.webChannel?.officialSite ? [{ name: s.webChannel.name, url: s.webChannel.officialSite }] : [],
+    },
   };
 }
 
@@ -54,7 +66,7 @@ export async function ingestShows(db, shows, { detailLimit = 1000 } = {}) {
   for (const s of shows) {
     const row = baseRow(s);
     if (i < detailLimit) {
-      const full = await getJSON(`${API}/shows/${s.id}?embed[]=episodes&embed[]=cast&embed[]=crew`).catch(() => null);
+      const full = await getJSON(`${API}/shows/${s.id}?embed[]=episodes&embed[]=cast&embed[]=crew&embed[]=akas`).catch(() => null);
       const eps = (full?._embedded?.episodes || []).filter((e) => e.type === 'regular' || !e.type);
       if (eps.length) {
         const seasons = new Map();
@@ -63,8 +75,12 @@ export async function ingestShows(db, shows, { detailLimit = 1000 } = {}) {
         row.seasons = seasons.size;
         row.seasonList = [...seasons].sort((a, b) => a[0] - b[0]).map(([n, count]) => ({ n, episodes: count, name: `Season ${n}` }));
       }
-      row.cast = (full?._embedded?.cast || []).slice(0, 12).map((c) => ({
-        name: c.person?.name, character: c.character?.name || '', photo: c.person?.image?.medium || '',
+      row.episodeList = eps.map((e) => ({ s: e.season, e: e.number, name: e.name, date: e.airdate || '', runtime: e.runtime || null, rating: e.rating?.average || null }));
+      const crew = full?._embedded?.crew || [];
+      row.extra.staff = crew.filter((c) => c.type !== 'Creator').slice(0, 20).map((c) => ({ name: c.person?.name, role: c.type })).filter((c) => c.name);
+      row.extra.altTitles = [...new Set((full?._embedded?.akas || []).map((a) => a.name).filter((n) => n && n !== s.name))].slice(0, 8);
+      row.cast = (full?._embedded?.cast || []).slice(0, 24).map((c) => ({
+        name: c.person?.name, character: c.character?.name || '', photo: c.person?.image?.medium || '', characterPhoto: c.character?.image?.medium || '',
       })).filter((c) => c.name);
       const creators = (full?._embedded?.crew || []).filter((c) => c.type === 'Creator').map((c) => c.person?.name);
       row.director = [...new Set(creators)].join(', ') || null;

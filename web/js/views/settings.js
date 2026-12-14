@@ -90,12 +90,12 @@ function catalogPanel(s) {
   const meta = catalogMeta() || snapshotInfo();
   const [label, color] = PROVIDER_LABEL[provider()];
   const urlInput = h('input', { type: 'url', value: s.serverUrl, placeholder: 'Same site (default), e.g. https://reeltrack.example.com', spellcheck: false });
-  const counts = meta?.counts ? [meta.counts.movie && `${meta.counts.movie.toLocaleString()} movies`, meta.counts.tv && `${meta.counts.tv.toLocaleString()} shows`].filter(Boolean).join(' · ') : '';
+  const counts = meta?.counts ? [meta.counts.movie && `${meta.counts.movie.toLocaleString()} movies`, meta.counts.tv && `${meta.counts.tv.toLocaleString()} shows`].filter(Boolean).join(' ⋅ ') : '';
 
   return h('section.panel',
     h('h2', 'Catalog'),
     h('p.muted', 'Reeltrack’s own catalog is built from open sources whose licenses allow reuse: Wikidata for movies, Wikipedia for summaries and free-licensed images, and TVmaze for shows. Run the catalog server (npm run serve) or point to one below.'),
-    h('div.catalog-status', { style: { '--c': color } }, 'Using: ', label, counts && h('span.muted', ` · ${counts}`)),
+    h('div.catalog-status', { style: { '--c': color } }, 'Using: ', label, counts && h('span.muted', ` ⋅ ${counts}`)),
     h('label.setting', h('div', h('div.setting-label', 'Source')),
       h('select', { onchange: (e) => updateSettings({ catalog: e.target.value }) },
         [['auto', 'Automatic'], ['reeltrack', 'Reeltrack server'], ['tmdb', 'TMDB'], ['demo', 'Demo set']]
@@ -103,6 +103,6 @@ function catalogPanel(s) {
     h('form.key-row', { onsubmit: (e) => { e.preventDefault(); updateSettings({ serverUrl: urlInput.value.trim() }); toast('Catalog server saved'); } },
       urlInput, h('button.btn', { type: 'submit' }, 'Save')),
     meta?.sources && h('ul.source-list.small', meta.sources.map((src) =>
-      h('li', h('a', { href: src.url, target: '_blank', rel: 'noopener' }, src.name), h('span.muted', ` · ${src.license}`)))),
+      h('li', h('a', { href: src.url, target: '_blank', rel: 'noopener' }, src.name), h('span.muted', ` ⋅ ${src.license}`)))),
     meta?.builtAt && h('p.small.muted', `Catalog built ${new Date(meta.builtAt).toLocaleDateString()}.`));
 }

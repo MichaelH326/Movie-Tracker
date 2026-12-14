@@ -1,6 +1,6 @@
 import { getEntries, getEntry, getActivity, getSettings, statusLabel, saveEntry } from '../store.js';
 import { h, icon, poster, titleHref, shelf, metaLine, progressBar, plusOne, formatScore, paletteFor, toast, runtime } from '../ui.js';
-import { section, sectionsFor, provider } from '../api.js';
+import { section, sectionsFor, provider, top } from '../api.js';
 import { libraryStats } from './stats.js';
 
 function timeAgo(ts) {
@@ -75,18 +75,21 @@ export default async function home() {
   const left = h('div');
   if (planning.length) left.append(shelf('Up next', planning.slice(0, 12).map((e) => e.media), '#/list?status=planning'));
 
-  // Something to discover even with an empty library.
+  // AniList-style discovery rows, then a Top 10.
   try {
-    const [ms] = sectionsFor('movie');
-    const { items } = await section('movie', ms.key);
-    left.append(shelf(provider() === 'demo' ? 'Movies' : `${ms.title} movies`, items.slice(0, 12), '#/browse'));
-    if (showsEnabled) {
-      const [ts] = sectionsFor('tv');
-      const tv = await section('tv', ts.key);
-      left.append(shelf(provider() === 'demo' ? 'Shows' : `${ts.title} shows`, tv.items.slice(0, 12), '#/browse?type=tv'));
-    }
+    const rows = provider() === 'demo' ? [['movie', 'popular', 'Movies']] : [
+      ['movie', 'popular', 'Trending now'], ['movie', 'recent', 'Recent releases'], ['movie', 'upcoming', 'Coming soon'],
+      ...(showsEnabled ? [['tv', 'popular', 'Popular shows'], ['tv', 'airing', 'Airing now']] : []),
+    ];
+    const results = await Promise.allSettled(rows.map(([t, k]) => section(t, k)));
+    results.forEach((r, i) => {
+      const [t, k, title] = rows[i];
+      if (r.status === 'fulfilled') left.append(shelf(title, r.value.items, `#/browse?${t === 'tv' ? 'type=tv&' : ''}section=${k}`));
+    });
+    const t10 = await top('movie', 'rated');
+    if (t10.items.length) left.append(topTen(t10));
   } catch (err) {
-    left.append(h('p.empty', `Couldn’t load trending titles: ${err.message}`));
+    left.append(h('p.empty', `Couldn’t load the catalog: ${err.message}`));
   }
 
   const feed = h('aside.feed',
@@ -94,7 +97,7 @@ export default async function home() {
     activity.length
       ? h('ol.feed-list', activity.map((a) => h('li',
           h('a', { href: `#/title/${a.id}` }, poster({ title: a.title, poster: a.poster, genres: a.genres, year: a.year }, 'xs')),
-          h('div', h('div', h('a.feed-title', { href: `#/title/${a.id}` }, a.title)), h('div.muted.small', a.text, ' · ', timeAgo(a.ts))))))
+          h('div', h('div', h('a.feed-title', { href: `#/title/${a.id}` }, a.title)), h('div.muted.small', a.text, ' ⋅ ', timeAgo(a.ts))))))
       : h('p.empty', 'Your updates will show up here.'));
 
   cols.append(left, feed);
@@ -110,10 +113,23 @@ function spotlight(m) {
     h('div.spotlight-body',
       h('div.eyebrow', 'Spotlight'),
       h('h2.spotlight-title', h('a', { href: titleHref(m) }, m.title)),
-      h('div.facts', facts.join(' · ')),
+      h('div.facts', facts.join(' ⋅ ')),
       m.genres?.length ? h('div.tags', m.genres.map((g) => h('span.tag', g))) : null,
       h('p.spotlight-text', m.overview),
       h('div.row',
         h('button.btn', { type: 'button', onclick: () => { saveEntry(m, { status: 'planning' }); toast(`Added “${m.title}” to Plan to watch`); } }, icon('plus'), 'Plan to watch'),
         h('a.btn-ghost', { href: titleHref(m) }, 'Details'))));
+}
+
+/** MAL / AniList style ranked preview. */
+function topTen(res) {
+  return h('section.shelf',
+    h('header.shelf-head', h('h2', res.by === 'rated' ? 'Top 10 movies' : 'All-time popular'), h('a.more', { href: '#/top' }, 'View top 100')),
+    h(`ol.rank-list.compact${res.items.some((m) => m.rating) ? '' : '.no-scores'}`, res.items.slice(0, 10).map((m, i) => h('li.rank-row', { style: { '--card-ac': paletteFor(m)[1] } },
+      h('span', { class: i < 3 ? `rank-num top${i + 1}` : 'rank-num' }, `#${i + 1}`),
+      h('a.rank-cover', { href: titleHref(m), tabIndex: -1 }, poster(m, 'xs')),
+      h('div.rank-main', h('a.rank-title', { href: titleHref(m) }, m.title),
+        m.genres?.length ? h('div.rank-genres', m.genres.slice(0, 3).map((g) => h('span', g))) : null),
+      h('div.rank-col.rank-score', m.rating ? h('strong', `${m.rating}%`) : h('span.muted', m.year || '')),
+      h('div.rank-col', h('strong', m.year || ''), h('span.muted.small', m.runtime ? runtime(m.runtime) : ''))))));
 }

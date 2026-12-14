@@ -129,6 +129,15 @@ scripts/
 tests/    store.test.mjs, catalog.test.mjs
 ```
 
-## Design notes
+## Design
 
-The design is dense and dark, close to a film program, not a marketing page. There is one accent colour, tungsten amber (a projector lamp), and status colours are kept for list states. Titles use Archivo Narrow, a condensed face like poster credit type; body text uses the platform's system font for density and speed. A light theme is in Settings.
+The design takes **AniList**, **Kitsu** and **MyAnimeList** as references and applies their patterns to movies and shows. No data comes from those sites.
+
+- **Look (after AniList):** deep navy surfaces, one sky-blue accent, the Overpass typeface, cover cards whose hover popover shows date, score, credit and genre chips, and uppercase section heads.
+- **Title pages (after Kitsu):** a full-width banner with the cover overlapping it, an "Add to List" button with a status menu, a favourite heart, and tabs for Overview, Cast, Staff and Episodes. Overview has a library box, relations, two-sided character/actor cards and recommendations.
+- **Information density (after MyAnimeList):** a sidebar of data rows (format, duration, status, dates, season, broadcast, score, popularity rank, studios, source, genres, country, language, rating, budget, box office, alternative titles) with ranking badges ("#1 Most popular 2008"). The Top 100 page is a ranked table, and shows have a per-episode watch list.
+- **Browse (after AniList search):** a labelled filter bar (search, genres, year, status, sort, format) with removable filter chips.
+
+Rows without data are hidden. Run `npm run ingest -- --extended` (opt-in) to add Wikidata's staff, studios, source material, sequels, MPA ratings, budgets, critic scores and streaming links to the title pages.
+
+Titles without artwork get a generated poster: genre palette, layout, title, year and director.

@@ -53,6 +53,10 @@ export const icon = (name) => {
     rows: 'M4 6h16M4 12h16M4 18h16',
     play: 'M8 5v14l11-7z',
     ext: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+    star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z',
+    chevron: 'M6 9l6 6 6-6',
+    trophy: 'M8 4h8v5a4 4 0 0 1-8 0V4zM5 5h3v3a3 3 0 0 1-3-3zM19 5h-3v3a3 3 0 0 0 3-3zM12 13v4M8 20h8',
+    gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
   };
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
@@ -125,7 +129,7 @@ function posterArt(media, wrap) {
     h('span.pa-shape', { 'aria-hidden': 'true' }),
     layout === 'year' && media.year ? h('span.pa-year', { 'aria-hidden': 'true' }, String(media.year).slice(-2)) : null,
     h('span.pa-title', title),
-    h('span.pa-meta', [media.year, media.director ? media.director.split(', ')[0] : media.type === 'tv' ? 'Series' : ''].filter(Boolean).join(' · '))));
+    h('span.pa-meta', [media.year, media.director ? media.director.split(', ')[0] : media.type === 'tv' ? 'Series' : ''].filter(Boolean).join(' ⋅ '))));
 }
 
 export function poster(media, size = '') {
@@ -149,8 +153,7 @@ export function metaLine(media) {
   if (media.type === 'tv') {
     if (media.episodes) bits.push(`${media.episodes} eps`);
   } else if (media.runtime) bits.push(runtime(media.runtime));
-  if (getSettings().showsEnabled) bits.push(media.type === 'tv' ? 'Show' : 'Movie');
-  return bits.join(' · ');
+  return bits.join(' ⋅ ');
 }
 
 export const runtime = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`);
@@ -172,13 +175,31 @@ export function card(media) {
     },
   }, icon(entry ? 'edit' : 'plus'));
 
-  return h('a.card', { href: titleHref(media) },
+  const [, accent] = paletteFor(media);
+  const el = h('a.card', { href: titleHref(media), style: { '--card-ac': accent } },
     h('div.card-art', poster(media), quick,
-      entry && h('span.card-status', { style: { '--c': STATUSES[entry.status].color } }, statusLabel(entry.status, media.type)),
-      media.rating ? h('span.card-rating', (media.rating / 10).toFixed(1)) : null),
+      entry && h('span.card-status', { style: { '--c': STATUSES[entry.status].color } }, statusLabel(entry.status, media.type))),
     h('div.card-title', media.title),
     h('div.card-meta', metaLine(media)),
-    media.genres?.length ? h('div.card-genres', media.genres.slice(0, 2).join(' · ')) : null);
+    cardPopover(media));
+  // Open the popover on whichever side has room.
+  el.addEventListener('mouseenter', () => {
+    const r = el.getBoundingClientRect();
+    el.classList.toggle('pop-left', window.innerWidth - r.right < 300);
+  });
+  return el;
+}
+
+/** AniList-style hover card: date and score up top, then format, length, credit and genre chips. */
+function cardPopover(media) {
+  const isTv = media.type === 'tv';
+  const when = media.date ? new Date(`${media.date}T00:00:00Z`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', timeZone: 'UTC' }) : media.year || '';
+  const length = isTv ? (media.episodes ? `${media.episodes} episodes` : '') : media.runtime ? runtime(media.runtime) : '';
+  return h('div.card-pop', { 'aria-hidden': 'true' },
+    h('div.pop-head', h('span.pop-date', when), media.rating ? h('span.pop-score', icon('star'), `${media.rating}%`) : null),
+    media.director && h('div.pop-credit', media.director.split(', ')[0]),
+    h('div.pop-format', [isTv ? 'TV Show' : 'Movie', length].filter(Boolean).join(' ⋅ ')),
+    media.genres?.length ? h('div.pop-genres', media.genres.slice(0, 3).map((g) => h('span', g))) : null);
 }
 
 export function cardGrid(items, empty = 'Nothing here yet.') {
@@ -189,8 +210,8 @@ export function cardGrid(items, empty = 'Nothing here yet.') {
 export function shelf(title, items, moreHref) {
   if (!items.length) return document.createDocumentFragment(); // empty shelves are just noise
   return h('section.shelf',
-    h('header.shelf-head', h('h2', title), moreHref && h('a.more', { href: moreHref }, 'See all')),
-    items.length ? h('div.shelf-row', items.map(card)) : h('p.empty', 'Nothing here yet.'));
+    h('header.shelf-head', h('h2', title), moreHref && h('a.more', { href: moreHref }, 'View all')),
+    h('div.grid.grid-row', items.slice(0, 6).map(card)));
 }
 
 export function loading() {

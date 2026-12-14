@@ -86,7 +86,8 @@ const reeltrack = {
   section: (type, key, page) => rt(`/section/${type}/${key}`, { page }),
   search: async (q, types) => (await rt('/search', { q, types: types.join(',') })).items,
   genres: (type) => rt('/genres', { type }),
-  discover: (type, { genre, sort, page }) => rt(`/discover/${type}`, { genre, sort, page }),
+  discover: (type, { genre, sort, page, year, decade, status }) => rt(`/discover/${type}`, { genre, sort, page, year, decade, status }),
+  top: (type, by, page) => rt(`/top/${type}`, { by, page }),
   details: (id) => rt(`/title/${id}`).catch((err) => { throw err.status === 404 ? new Error('This title isn’t in the catalog.') : err; }),
   findByImdb: (imdb) => rt(`/find/imdb/${imdb}`).catch((err) => { throw err.status === 404 ? new Error(`${imdb} isn’t in the catalog yet.`) : err; }),
 };
@@ -173,10 +174,14 @@ const tmdb = {
   async genres(type) {
     return Object.entries(await tmdbGenreMap(type)).map(([id, name]) => ({ id, name }));
   },
-  async discover(type, { genre, sort = 'popularity.desc', page }) {
-    const params = { page, sort_by: sort, with_genres: genre, 'vote_count.gte': sort.startsWith('vote_average') ? 300 : undefined, include_adult: false };
+  async discover(type, { genre, sort = 'popularity.desc', page, year }) {
+    const params = { page, sort_by: sort, with_genres: genre, [type === 'tv' ? 'first_air_date_year' : 'primary_release_year']: year, 'vote_count.gte': sort.startsWith('vote_average') ? 300 : undefined, include_adult: false };
     const [data, gmap] = await Promise.all([tmdbFetch(`/discover/${type}`, params), tmdbGenreMap(type)]);
     return { items: data.results.map((r) => fromTmdb(r, type, gmap)), totalPages: Math.min(data.total_pages, 500) };
+  },
+  async top(type, by, page) {
+    const res = await tmdb.section(type, by === 'rated' ? 'top_rated' : 'popular', page);
+    return { ...res, by, hasRatings: true };
   },
   async details(id) {
     const [type, rawId] = id.split(':');
@@ -217,6 +222,7 @@ const demo = {
     if (sort === 'title') items = [...items].sort((a, b) => a.title.localeCompare(b.title));
     return { items, totalPages: 1 };
   },
+  top: async (type) => ({ items: seedOf(type), totalPages: 1, by: 'popular', hasRatings: false }),
   details: async () => { throw new Error('This title isn’t in the demo catalog. Start the Reeltrack server or add a TMDB key in Settings.'); },
   findByImdb: async () => { throw new Error('Opening IMDb titles needs the Reeltrack catalog or a TMDB key (see Settings).'); },
 };
@@ -303,8 +309,18 @@ const snapshot = {
   async genres(type) {
     return [...new Set(snapList(type).flatMap((t) => t.genres))].sort().map((name) => ({ id: name, name }));
   },
-  async discover(type, { genre, sort, page }) {
-    let items = snapList(type).filter((t) => !genre || t.genres.includes(genre));
+  async top(type, by, page) {
+    const all = snapList(type).filter((t) => !t.date || t.date <= today());
+    const hasRatings = all.some((t) => t.rating);
+    const rated = by === 'rated' && hasRatings;
+    const items = rated ? all.filter((t) => t.rating).sort((a, b) => b.rating - a.rating || byPop(a, b)) : [...all].sort(byPop);
+    return { ...pageOf(items, page), by: rated ? 'rated' : 'popular', hasRatings };
+  },
+  async discover(type, { genre, sort, page, year, decade, status }) {
+    const t0 = today();
+    let items = snapList(type).filter((t) => (!genre || t.genres.includes(genre))
+      && (!year || t.year === Number(year)) && (!decade || (t.year >= Number(decade) && t.year < Number(decade) + 10))
+      && (status !== 'upcoming' || t.date > t0) && (status !== 'released' || !t.date || t.date <= t0) && (status !== 'airing' || t.status === 'Running'));
     const sorters = {
       newest: (a, b) => (b.date || '').localeCompare(a.date || ''), oldest: (a, b) => (a.date || '9').localeCompare(b.date || '9'),
       title: (a, b) => a.title.localeCompare(b.title), rating: (a, b) => (b.rating || 0) - (a.rating || 0) || byPop(a, b),
@@ -321,7 +337,14 @@ const snapshot = {
       if (dirs.some((d) => (x.director || '').includes(d))) s += 25;
       return [s, x];
     }).sort((a, b) => b[0] - a[0]).slice(0, 12).map(([, x]) => snapMedia(x));
-    return { ...snapMedia(t), recommendations: recs };
+    // Rankings within the bundled set (the server computes them over the whole catalog).
+    const same = snapList(t.type);
+    const rankings = [];
+    const pop = same.filter((x) => x.popularity > t.popularity).length + 1;
+    if (pop <= 100) rankings.push({ kind: 'popular', scope: 'all', rank: pop });
+    if (t.year) { const py = same.filter((x) => x.year === t.year && x.popularity > t.popularity).length + 1; if (py <= 20) rankings.push({ kind: 'popular', scope: t.year, rank: py }); }
+    if (t.rating) { const rr = same.filter((x) => x.rating > t.rating).length + 1; if (rr <= 100) rankings.push({ kind: 'rated', scope: 'all', rank: rr }); }
+    return { ...snapMedia(t), format: t.type === 'tv' ? (t.format || 'TV') : 'Movie', rankings: rankings.sort((a, b) => a.rank - b.rank), recommendations: recs };
   },
   async findByImdb(imdb) {
     const t = snap.titles.find((x) => x.imdbId === imdb);
@@ -341,6 +364,7 @@ export const section = (type, key, page = 1) => current().section(type, key, pag
 export const genres = (type) => current().genres(type);
 export const discover = (type, opts = {}) => current().discover(type, { page: 1, ...opts });
 export const findByImdb = (imdbId) => current().findByImdb(imdbId);
+export const top = (type, by = 'rated', page = 1) => current().top(type, by, page);
 
 export async function search(query, { types = ['movie'] } = {}) {
   const q = query.trim().toLowerCase();
