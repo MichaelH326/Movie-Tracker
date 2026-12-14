@@ -1,6 +1,6 @@
 import { getSettings } from '../store.js';
 import { h, shelf, cardGrid } from '../ui.js';
-import { SECTIONS, section, genres, discover, isLive } from '../api.js';
+import { sectionsFor, sortsFor, section, genres, discover, provider } from '../api.js';
 
 /** Movies | Shows switch, shown only when shows are enabled. */
 export function typeSwitch(current, hrefFor) {
@@ -10,10 +10,6 @@ export function typeSwitch(current, hrefFor) {
       h(`a${current === t ? '.on' : ''}`, { href: hrefFor(t), role: 'tab', 'aria-selected': String(current === t) }, label)));
 }
 
-const SORTS = {
-  movie: [['popularity.desc', 'Popularity'], ['vote_average.desc', 'Rating'], ['primary_release_date.desc', 'Newest'], ['title.asc', 'Title']],
-  tv: [['popularity.desc', 'Popularity'], ['vote_average.desc', 'Rating'], ['first_air_date.desc', 'Newest'], ['name.asc', 'Title']],
-};
 
 export default async function browse({ query }) {
   const type = getSettings().showsEnabled && query.type === 'tv' ? 'tv' : 'movie';
@@ -34,7 +30,7 @@ export default async function browse({ query }) {
   const genreSel = h('select', { 'aria-label': 'Genre', onchange: (e) => (location.hash = href({ genre: e.target.value, section: '', page: '' })) },
     h('option', { value: '' }, 'All genres'), gs.map((g) => h('option', { value: g.id, selected: String(g.id) === genre }, g.name)));
   const sortSel = h('select', { 'aria-label': 'Sort', onchange: (e) => (location.hash = href({ sort: e.target.value, section: '', page: '' })) },
-    h('option', { value: '' }, 'Sort by…'), SORTS[type].map(([v, l]) => h('option', { value: v, selected: v === sort }, l)));
+    h('option', { value: '' }, 'Sort by…'), sortsFor(type).map(([v, l]) => h('option', { value: v, selected: v === sort }, l)));
 
   const root = h('div.page',
     h('header.page-head',
@@ -49,21 +45,22 @@ export default async function browse({ query }) {
 
   // Filtered or single-section view: a full grid with paging.
   if (genre || sort || sectionKey) {
-    const res = sectionKey ? await section(type, sectionKey, page) : await discover(type, { genre, sort: sort || 'popularity.desc', page });
-    const title = sectionKey ? SECTIONS[type].find((s) => s.key === sectionKey)?.title : null;
+    const res = sectionKey ? await section(type, sectionKey, page) : await discover(type, { genre, sort: sort || sortsFor(type)[0][0], page });
+    const title = sectionKey ? sectionsFor(type).find((s) => s.key === sectionKey)?.title : null;
     root.append(title ? h('h2.section-title', title) : null, cardGrid(res.items, 'No titles match these filters.'), pager(res.totalPages));
     return root;
   }
 
   // Landing: shelves. The demo catalog is small, so show it as one grid instead.
-  if (!isLive()) {
+  if (provider() === 'demo') {
     const { items } = await section(type, 'popular');
     root.append(cardGrid(items));
     return root;
   }
-  const results = await Promise.allSettled(SECTIONS[type].map((s) => section(type, s.key)));
+  const secs = sectionsFor(type);
+  const results = await Promise.allSettled(secs.map((s) => section(type, s.key)));
   results.forEach((r, i) => {
-    const s = SECTIONS[type][i];
+    const s = secs[i];
     if (r.status === 'fulfilled') root.append(shelf(s.title, r.value.items, href({ section: s.key })));
   });
   return root;

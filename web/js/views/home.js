@@ -1,6 +1,6 @@
 import { getEntries, getActivity, getSettings, statusLabel } from '../store.js';
 import { h, poster, titleHref, shelf, metaLine, progressBar, plusOne, formatScore } from '../ui.js';
-import { section, isLive } from '../api.js';
+import { section, sectionsFor, provider } from '../api.js';
 import { libraryStats } from './stats.js';
 
 function timeAgo(ts) {
@@ -26,11 +26,11 @@ export default async function home() {
 
   const page = h('div.page.home');
 
-  if (!isLive()) {
+  if (provider() === 'demo') {
     page.append(h('div.notice',
-      h('div', h('strong', 'Demo catalog.'), ' Browsing a small built-in set of titles. Add a free TMDB key to search every movie',
-        showsEnabled ? ' and show' : '', ', with posters, cast and recommendations.'),
-      h('a.btn.small', { href: '#/settings' }, 'Add key')));
+      h('div', h('strong', 'Demo catalog.'), ' Browsing a small built-in set of titles. Connect a Reeltrack catalog server to browse every movie',
+        showsEnabled ? ' and show' : '', '.'),
+      h('a.btn.small', { href: '#/settings' }, 'Settings')));
   }
 
   // Summary strip: the numbers MAL/AniList users check first.
@@ -69,11 +69,13 @@ export default async function home() {
 
   // Something to discover even with an empty library.
   try {
-    const { items } = await section('movie', 'trending');
-    left.append(shelf('Trending movies', items.slice(0, 12), '#/browse'));
+    const [ms] = sectionsFor('movie');
+    const { items } = await section('movie', ms.key);
+    left.append(shelf(provider() === 'demo' ? 'Movies' : `${ms.title} movies`, items.slice(0, 12), '#/browse'));
     if (showsEnabled) {
-      const tv = await section('tv', 'trending');
-      left.append(shelf('Trending shows', tv.items.slice(0, 12), '#/browse?type=tv'));
+      const [ts] = sectionsFor('tv');
+      const tv = await section('tv', ts.key);
+      left.append(shelf(provider() === 'demo' ? 'Shows' : `${ts.title} shows`, tv.items.slice(0, 12), '#/browse?type=tv'));
     }
   } catch (err) {
     left.append(h('p.empty', `Couldn’t load trending titles: ${err.message}`));

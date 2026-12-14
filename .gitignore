@@ -2,3 +2,5 @@ node_modules/
 extension/app/
 *.zip
 .DS_Store
+data/*.db
+data/*.db-*

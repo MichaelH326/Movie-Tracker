@@ -19,28 +19,70 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Score formats**: 10 point, 10 point decimal, 100 point or 5 stars. Scores are stored precisely, so switching formats loses nothing.
 - **Home**: summary numbers, a Continue watching list, Up next, trending titles and an activity feed.
 - **Stats**: time watched, mean score, score distribution, top genres with average score, release decades, titles finished per month, highest rated and favourites.
-- **Browse and search**: trending, popular, top rated, coming soon and in theaters (or airing now for shows), with genre and sort filters.
+- **Browse and search**: popular, recent, coming soon, award winners and classics (airing now and top rated for shows), with genre and sort filters, all from Reeltrack's own catalog.
 - **Your data**: everything is stored in your browser. You can export or import JSON. There is no account and no server.
 
-## Data source
+## The catalog: Reeltrack's own open-data database
 
-Reeltrack uses [TMDB](https://www.themoviedb.org/). Without a key it runs on a built-in demo catalog (36 movies and 12 shows), so it works straight away. For the full database, with posters, cast, trailers and recommendations:
+Reeltrack builds its own movie and TV database from official sources that publish their data under licenses allowing reuse. It doesn't scrape and doesn't depend on any one company's API key.
 
-1. Create a free account at themoviedb.org → Settings → API.
-2. Paste the **API key** or the **API Read Access Token** into Reeltrack → Settings → Movie database.
+| Source | License | What it contributes |
+|---|---|---|
+| [Wikidata](https://www.wikidata.org) | CC0 (public domain) | Movies: titles, release dates, runtime, genres, directors, cast and characters, awards, IMDb/TMDB cross-reference IDs |
+| [Wikipedia](https://en.wikipedia.org) | CC BY-SA 4.0 | Plot summaries (article intros), plus lead images **only when freely licensed** |
+| [Wikimedia Commons](https://commons.wikimedia.org) | Per-file free license | Those images, each stored with its author and license |
+| [TVmaze](https://www.tvmaze.com/api) | CC BY-SA 4.0 | Shows: summaries, genres, network, status, ratings, seasons, episodes and cast |
 
-The key is stored only in your browser.
+Deliberately not used:
 
-> This product uses the TMDB API but is not endorsed or certified by TMDB.
+- **IMDb datasets**: licensed for personal, non-commercial use only.
+- **TMDB**: its terms don't allow building a separate database from it. It remains an *optional* source with each user's own key.
+- **Fair-use posters**: most film posters on Wikipedia are non-free. The ingest asks for free images only (`pilicense=free`) and checks each image's license metadata, so many movies show a generated title card instead of a poster.
 
-## Run it
+Every title records which sources it came from (`sources` table). The app shows that attribution, with licenses, on each title page, as CC BY-SA requires.
+
+### Build it
 
 ```bash
-npm start            # http://localhost:5173 (zero-dependency static server)
-npm test             # unit tests for the tracking logic
+npm run ingest            # full build → data/reeltrack.db
+npm start                 # app + API at http://localhost:8787
 ```
 
-`web/` is plain static files (HTML, CSS and ES modules), so any static host works: GitHub Pages, Netlify, Cloudflare Pages and so on.
+A full build lists notable films from 1920 to next year: by default, films with articles in at least 12 Wikipedia languages, and 4 for unreleased films. It adds Wikipedia summaries, walks TVmaze's show index, and fetches episodes and cast for the 1,500 most-followed shows. It's polite by design: a user agent that identifies the tool, per-host pacing within each API's published limits, and backoff on 429/5xx responses. Expect it to take around an hour. Re-running it updates titles in place.
+
+Useful options (see `scripts/ingest/index.mjs`):
+
+```bash
+npm run ingest -- --movies --from 2020 --to 2027      # refresh recent movies only
+npm run ingest -- --min-sitelinks 6                   # a bigger, less selective movie catalog
+npm run ingest -- --shows --min-weight 50 --show-details 3000
+npm run ingest -- --wikipedia                         # fill in missing summaries/images
+```
+
+Set `REELTRACK_CONTACT` to a URL or email address of your own so the APIs' operators can reach you, as Wikimedia's user-agent policy asks. Behind an HTTPS proxy, run with `NODE_USE_ENV_PROXY=1`.
+
+### API
+
+The server (`server/index.mjs`, no dependencies, Node ≥ 22.13 for built-in SQLite) serves the web app and a read-only JSON API. CORS is open, so the extension and other front ends can use it.
+
+| Endpoint | |
+|---|---|
+| `GET /api/meta` | Counts, build time, sources and licenses |
+| `GET /api/search?q=&types=movie,tv` | Full-text search over titles, original titles, directors and cast |
+| `GET /api/section/:type/:key` | Movies: `popular`, `recent`, `upcoming`, `acclaimed`, `classics`. Shows: `popular`, `airing`, `top_rated`, `recent`, `classics` |
+| `GET /api/discover/:type?genre=&sort=` | Sort by `popularity`, `newest`, `oldest`, `title` or `rating` |
+| `GET /api/title/:id` | Full record, recommendations, external links, attribution |
+| `GET /api/find/imdb/:tt` | IMDb ID → title (used by the extension's IMDb button) |
+
+### How the app picks a catalog
+
+Settings → Catalog → Source, set to **Automatic** by default:
+
+1. The Reeltrack catalog, if a server answers on the same site or at the URL you enter in Settings.
+2. TMDB, if you've saved your own key.
+3. The built-in demo catalog (36 movies and 12 shows), so the app always works offline.
+
+Library entries remember which catalog they came from, so switching sources never breaks your list.
 
 ## Browser extension
 
@@ -50,7 +92,7 @@ npm run build:ext    # copies web/ into extension/app/
 
 Then open `chrome://extensions`, turn on Developer mode, click **Load unpacked** and pick the `extension/` folder.
 
-The popup and the full app (opened from the popup, at `app/index.html`) share the same library. The IMDb button opens the title in Reeltrack; this needs a TMDB key to match IMDb IDs.
+The popup and the full app (opened from the popup, at `app/index.html`) share the same library. The IMDb button opens the matching title. The extension talks to a Reeltrack server at `http://localhost:8787` by default; set another URL in the app's Settings → Catalog.
 
 ## Project layout
 
@@ -59,14 +101,19 @@ web/
   index.html, manifest.webmanifest, sw.js   app shell, PWA manifest, offline cache
   css/app.css                               all styling (dark and light themes)
   js/store.js                               library, settings, activity, scores, import/export
-  js/api.js                                 TMDB client + demo catalog fallback
+  js/api.js                                 catalog providers: Reeltrack server, TMDB, demo
   js/seed.js                                demo catalog
   js/ui.js                                  DOM helper, cards, entry editor, toasts
   js/views/*.js                             home, browse, search, detail, library, stats, settings
 extension/
   manifest.json, popup.*, background.js, content-imdb.*
-scripts/  serve.mjs, build-extension.mjs
-tests/    store.test.mjs
+server/
+  db.mjs                                    SQLite schema, upserts, provenance, full-text index
+  index.mjs                                 API + static server
+scripts/
+  ingest/                                   wikidata.mjs, wikipedia.mjs, tvmaze.mjs, genres.mjs, http.mjs
+  serve.mjs, build-extension.mjs
+tests/    store.test.mjs, catalog.test.mjs
 ```
 
 ## Design notes

@@ -1,63 +1,130 @@
-// Catalog access: TMDB when a key is set, the built-in demo catalog otherwise.
-// Everything is normalized to one media shape: { id: "movie:603", type, title, year, ... }.
+// Catalog access. Three providers, one normalized media shape ({ id: "movie:Q25188", type, title, year, ... }):
+//   reeltrack — our own open-data catalog (Wikidata + Wikipedia + TVmaze), served by server/index.mjs
+//   tmdb      — optional, with the user's own TMDB key
+//   demo      — small built-in catalog, so the app always works offline
+// "auto" picks the Reeltrack server if one answers (same origin, or the URL in Settings), else TMDB if a key
+// is set, else the demo catalog.
 
 import { getSettings } from './store.js';
 import { SEED } from './seed.js';
 
-const API = 'https://api.themoviedb.org/3';
-const IMG = 'https://image.tmdb.org/t/p/';
+let active = 'demo';
+let meta = null;
 
-export const isLive = () => Boolean(getSettings().tmdbKey);
+/** Detect the provider. Call once at startup and again when catalog settings change. */
+export async function init() {
+  const s = getSettings();
+  meta = null;
+  if (s.catalog !== 'tmdb' && s.catalog !== 'demo') {
+    try {
+      meta = await fetchJSON(`${serverBase()}/api/meta`, 2500);
+      active = 'reeltrack';
+      return active;
+    } catch {
+      // No Reeltrack server reachable.
+    }
+  }
+  active = s.catalog === 'demo' ? 'demo' : s.tmdbKey && s.catalog !== 'reeltrack' ? 'tmdb' : 'demo';
+  return active;
+}
+
+export const provider = () => active;
+export const catalogMeta = () => meta;
+export const isLive = () => active !== 'demo';
+
+function serverBase() {
+  const url = (getSettings().serverUrl || '').trim().replace(/\/+$/, '');
+  if (url) return url;
+  return location.protocol.startsWith('http') ? '' : 'http://localhost:8787';
+}
 
 const cache = new Map();
+async function fetchJSON(url, timeout = 15000, headers = {}) {
+  if (cache.has(url)) return cache.get(url);
+  const p = fetch(url, { headers: { accept: 'application/json', ...headers }, signal: AbortSignal.timeout(timeout) }).then(async (res) => {
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      const err = new Error(body.status_message || body.error || `Request failed (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+    return res.json();
+  });
+  cache.set(url, p);
+  p.catch(() => cache.delete(url));
+  return p;
+}
 
-async function tmdb(path, params = {}, key = getSettings().tmdbKey) {
-  const url = new URL(API + path);
-  const headers = { accept: 'application/json' };
+// ============================ Reeltrack catalog ============================
+
+const rt = (path, params = {}) => {
+  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== ''));
+  return fetchJSON(`${serverBase()}/api${path}${qs.toString() ? '?' + qs : ''}`);
+};
+
+const reeltrack = {
+  sections: {
+    movie: [
+      { key: 'popular', title: 'Popular' },
+      { key: 'recent', title: 'Recent releases' },
+      { key: 'upcoming', title: 'Coming soon' },
+      { key: 'acclaimed', title: 'Award winners' },
+      { key: 'classics', title: 'Classics' },
+    ],
+    tv: [
+      { key: 'popular', title: 'Popular' },
+      { key: 'airing', title: 'Airing now' },
+      { key: 'top_rated', title: 'Top rated' },
+      { key: 'recent', title: 'New shows' },
+      { key: 'classics', title: 'Classics' },
+    ],
+  },
+  sorts: () => [['popularity', 'Popularity'], ['newest', 'Newest'], ['oldest', 'Oldest'], ['title', 'Title'], ['rating', 'Rating']],
+  section: (type, key, page) => rt(`/section/${type}/${key}`, { page }),
+  search: async (q, types) => (await rt('/search', { q, types: types.join(',') })).items,
+  genres: (type) => rt('/genres', { type }),
+  discover: (type, { genre, sort, page }) => rt(`/discover/${type}`, { genre, sort, page }),
+  details: (id) => rt(`/title/${id}`).catch((err) => { throw err.status === 404 ? new Error('This title isn’t in the catalog.') : err; }),
+  findByImdb: (imdb) => rt(`/find/imdb/${imdb}`).catch((err) => { throw err.status === 404 ? new Error(`${imdb} isn’t in the catalog yet.`) : err; }),
+};
+
+// ================================== TMDB ==================================
+
+const TMDB = 'https://api.themoviedb.org/3';
+const IMG = 'https://image.tmdb.org/t/p/';
+
+function tmdbFetch(path, params = {}, key = getSettings().tmdbKey) {
+  const url = new URL(TMDB + path);
+  const headers = {};
   // A v4 "API Read Access Token" is a long JWT; a v3 API key is 32 hex chars.
   if (key.length > 40) headers.authorization = `Bearer ${key}`;
   else url.searchParams.set('api_key', key);
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') url.searchParams.set(k, v);
-
-  const cacheKey = url.toString();
-  if (cache.has(cacheKey)) return cache.get(cacheKey);
-  const p = fetch(url, { headers }).then(async (res) => {
-    if (!res.ok) {
-      cache.delete(cacheKey);
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.status_message || `TMDB error ${res.status}`);
-    }
-    return res.json();
-  });
-  cache.set(cacheKey, p);
-  p.catch(() => cache.delete(cacheKey));
-  return p;
+  return fetchJSON(url.toString(), 15000, headers);
 }
 
 export async function testKey(key) {
-  await tmdb('/configuration', {}, key);
+  await tmdbFetch('/configuration', {}, key);
   return true;
 }
 
-let genreMaps = {};
-async function genreMap(type) {
-  if (genreMaps[type]) return genreMaps[type];
-  const { genres } = await tmdb(`/genre/${type}/list`);
-  genreMaps[type] = Object.fromEntries(genres.map((g) => [g.id, g.name]));
+const genreMaps = {};
+async function tmdbGenreMap(type) {
+  if (!genreMaps[type]) {
+    const { genres } = await tmdbFetch(`/genre/${type}/list`);
+    genreMaps[type] = Object.fromEntries(genres.map((g) => [g.id, g.name]));
+  }
   return genreMaps[type];
 }
 
-function normalize(r, type, gmap = {}) {
+function fromTmdb(r, type, gmap = {}) {
   const t = r.media_type && r.media_type !== 'person' ? r.media_type : type;
   const date = t === 'tv' ? r.first_air_date : r.release_date;
   return {
-    id: `${t}:${r.id}`,
-    tmdbId: r.id,
-    type: t,
+    id: `${t}:${r.id}`, tmdbId: r.id, type: t,
     title: t === 'tv' ? r.name : r.title,
     originalTitle: t === 'tv' ? r.original_name : r.original_title,
-    year: date ? Number(date.slice(0, 4)) : null,
-    date: date || '',
+    year: date ? Number(date.slice(0, 4)) : null, date: date || '',
     overview: r.overview || '',
     poster: r.poster_path ? IMG + 'w342' + r.poster_path : '',
     backdrop: r.backdrop_path ? IMG + 'w1280' + r.backdrop_path : '',
@@ -70,110 +137,119 @@ function normalize(r, type, gmap = {}) {
   };
 }
 
-// ---------- demo catalog helpers ----------
-
-function seedItems(type) {
-  const showsOn = getSettings().showsEnabled;
-  return SEED.filter((x) => (type ? x.type === type : showsOn || x.type === 'movie'));
-}
-
-// ---------- public API ----------
-
-export const SECTIONS = {
-  movie: [
-    { key: 'trending', title: 'Trending this week', path: '/trending/movie/week' },
-    { key: 'popular', title: 'Popular', path: '/movie/popular' },
-    { key: 'top_rated', title: 'Top rated', path: '/movie/top_rated' },
-    { key: 'upcoming', title: 'Coming soon', path: '/movie/upcoming' },
-    { key: 'now_playing', title: 'In theaters', path: '/movie/now_playing' },
-  ],
-  tv: [
-    { key: 'trending', title: 'Trending this week', path: '/trending/tv/week' },
-    { key: 'popular', title: 'Popular', path: '/tv/popular' },
-    { key: 'top_rated', title: 'Top rated', path: '/tv/top_rated' },
-    { key: 'on_the_air', title: 'Airing now', path: '/tv/on_the_air' },
-  ],
+const tmdb = {
+  sections: {
+    movie: [
+      { key: 'trending', title: 'Trending this week', path: '/trending/movie/week' },
+      { key: 'popular', title: 'Popular', path: '/movie/popular' },
+      { key: 'top_rated', title: 'Top rated', path: '/movie/top_rated' },
+      { key: 'upcoming', title: 'Coming soon', path: '/movie/upcoming' },
+      { key: 'now_playing', title: 'In theaters', path: '/movie/now_playing' },
+    ],
+    tv: [
+      { key: 'trending', title: 'Trending this week', path: '/trending/tv/week' },
+      { key: 'popular', title: 'Popular', path: '/tv/popular' },
+      { key: 'top_rated', title: 'Top rated', path: '/tv/top_rated' },
+      { key: 'on_the_air', title: 'Airing now', path: '/tv/on_the_air' },
+    ],
+  },
+  sorts: (type) => [['popularity.desc', 'Popularity'], ['vote_average.desc', 'Rating'],
+    [type === 'tv' ? 'first_air_date.desc' : 'primary_release_date.desc', 'Newest'], [type === 'tv' ? 'name.asc' : 'title.asc', 'Title']],
+  async section(type, key, page) {
+    const sec = tmdb.sections[type].find((s) => s.key === key);
+    const [data, gmap] = await Promise.all([tmdbFetch(sec.path, { page }), tmdbGenreMap(type)]);
+    return { items: data.results.map((r) => fromTmdb(r, type, gmap)), totalPages: data.total_pages };
+  },
+  async search(q, types) {
+    const results = await Promise.all(types.map(async (type) => {
+      const [data, gmap] = await Promise.all([tmdbFetch(`/search/${type}`, { query: q, include_adult: false }), tmdbGenreMap(type)]);
+      return data.results.map((r) => fromTmdb(r, type, gmap));
+    }));
+    return results.flat().sort((a, b) => b.votes - a.votes);
+  },
+  async genres(type) {
+    return Object.entries(await tmdbGenreMap(type)).map(([id, name]) => ({ id, name }));
+  },
+  async discover(type, { genre, sort = 'popularity.desc', page }) {
+    const params = { page, sort_by: sort, with_genres: genre, 'vote_count.gte': sort.startsWith('vote_average') ? 300 : undefined, include_adult: false };
+    const [data, gmap] = await Promise.all([tmdbFetch(`/discover/${type}`, params), tmdbGenreMap(type)]);
+    return { items: data.results.map((r) => fromTmdb(r, type, gmap)), totalPages: Math.min(data.total_pages, 500) };
+  },
+  async details(id) {
+    const [type, rawId] = id.split(':');
+    const r = await tmdbFetch(`/${type}/${rawId}`, { append_to_response: 'credits,videos,recommendations' });
+    const media = fromTmdb(r, type);
+    const crew = r.credits?.crew || [];
+    media.director = type === 'tv' ? (r.created_by || []).map((c) => c.name).join(', ') : crew.filter((c) => c.job === 'Director').map((c) => c.name).join(', ');
+    media.cast = (r.credits?.cast || []).slice(0, 12).map((c) => ({ name: c.name, character: c.character, photo: c.profile_path ? IMG + 'w185' + c.profile_path : '' }));
+    const trailer = (r.videos?.results || []).find((v) => v.site === 'YouTube' && v.type === 'Trailer');
+    media.trailer = trailer ? `https://www.youtube.com/watch?v=${trailer.key}` : '';
+    media.status = r.status || '';
+    media.tagline = r.tagline || '';
+    media.recommendations = (r.recommendations?.results || []).slice(0, 12).map((x) => fromTmdb(x, type));
+    media.seasonList = (r.seasons || []).filter((x) => x.season_number > 0).map((x) => ({ n: x.season_number, episodes: x.episode_count, name: x.name }));
+    media.sources = [{ name: 'TMDB', license: 'TMDB API terms', url: 'https://www.themoviedb.org/', sourceUrl: `https://www.themoviedb.org/${type}/${rawId}` }];
+    return media;
+  },
+  async findByImdb(imdbId) {
+    const data = await tmdbFetch(`/find/${imdbId}`, { external_source: 'imdb_id' });
+    const hit = data.movie_results?.[0] ? fromTmdb(data.movie_results[0], 'movie') : data.tv_results?.[0] ? fromTmdb(data.tv_results[0], 'tv') : null;
+    if (!hit) throw new Error(`No TMDB match for ${imdbId}`);
+    return hit;
+  },
 };
 
-export async function section(type, key, page = 1) {
-  if (!isLive()) {
-    const items = seedItems(type);
-    // Deterministic but different orderings so the demo browse page isn't one list repeated.
-    const order = { trending: (a, b) => b.year - a.year, popular: () => 0, top_rated: (a, b) => a.title.localeCompare(b.title) }[key];
-    return { items: order ? [...items].sort(order) : items, totalPages: 1 };
-  }
-  const sec = SECTIONS[type].find((s) => s.key === key);
-  const [data, gmap] = await Promise.all([tmdb(sec.path, { page }), genreMap(type)]);
-  return { items: data.results.map((r) => normalize(r, type, gmap)), totalPages: data.total_pages };
-}
+// =============================== demo catalog ===============================
+
+const seedOf = (type) => SEED.filter((x) => x.type === type);
+const demo = {
+  sections: { movie: [{ key: 'popular', title: 'Catalog' }], tv: [{ key: 'popular', title: 'Catalog' }] },
+  sorts: () => [['popularity', 'Default'], ['newest', 'Newest'], ['title', 'Title']],
+  section: async (type) => ({ items: seedOf(type), totalPages: 1 }),
+  search: async (q, types) => SEED.filter((x) => types.includes(x.type) && (x.title.toLowerCase().includes(q) || x.director.toLowerCase().includes(q))),
+  genres: async (type) => [...new Set(seedOf(type).flatMap((x) => x.genres))].sort().map((name) => ({ id: name, name })),
+  async discover(type, { genre, sort }) {
+    let items = seedOf(type).filter((x) => !genre || x.genres.includes(genre));
+    if (sort === 'newest') items = [...items].sort((a, b) => b.year - a.year);
+    if (sort === 'title') items = [...items].sort((a, b) => a.title.localeCompare(b.title));
+    return { items, totalPages: 1 };
+  },
+  details: async () => { throw new Error('This title isn’t in the demo catalog. Start the Reeltrack server or add a TMDB key in Settings.'); },
+  findByImdb: async () => { throw new Error('Opening IMDb titles needs the Reeltrack catalog or a TMDB key (see Settings).'); },
+};
+
+const P = { reeltrack, tmdb, demo };
+const current = () => P[active];
+
+// ================================ public API ================================
+
+export const sectionsFor = (type) => current().sections[type];
+export const sortsFor = (type) => current().sorts(type);
+export const section = (type, key, page = 1) => current().section(type, key, page);
+export const genres = (type) => current().genres(type);
+export const discover = (type, opts = {}) => current().discover(type, { page: 1, ...opts });
+export const findByImdb = (imdbId) => current().findByImdb(imdbId);
 
 export async function search(query, { types = ['movie'] } = {}) {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  if (!isLive()) {
-    return SEED.filter((x) => types.includes(x.type) && (x.title.toLowerCase().includes(q) || x.director.toLowerCase().includes(q)));
-  }
-  const results = await Promise.all(
-    types.map(async (type) => {
-      const [data, gmap] = await Promise.all([tmdb(`/search/${type}`, { query: q, include_adult: false }), genreMap(type)]);
-      return data.results.map((r) => normalize(r, type, gmap));
-    }),
-  );
-  // Interleave by popularity-ish (votes) so movies and shows mix sensibly.
-  return results.flat().sort((a, b) => b.votes - a.votes);
-}
-
-export async function genres(type) {
-  if (!isLive()) return [...new Set(seedItems(type).flatMap((x) => x.genres))].sort().map((name) => ({ id: name, name }));
-  const map = await genreMap(type);
-  return Object.entries(map).map(([id, name]) => ({ id, name }));
-}
-
-export async function discover(type, { genre = '', sort = 'popularity.desc', page = 1 } = {}) {
-  if (!isLive()) {
-    let items = seedItems(type).filter((x) => !genre || x.genres.includes(genre));
-    if (sort.startsWith('primary_release_date') || sort.startsWith('first_air_date')) items = [...items].sort((a, b) => b.year - a.year);
-    if (sort.startsWith('title') || sort.startsWith('name')) items = [...items].sort((a, b) => a.title.localeCompare(b.title));
-    return { items, totalPages: 1 };
-  }
-  const params = { page, sort_by: sort, with_genres: genre, 'vote_count.gte': sort.startsWith('vote_average') ? 300 : undefined, include_adult: false };
-  const [data, gmap] = await Promise.all([tmdb(`/discover/${type}`, params), genreMap(type)]);
-  return { items: data.results.map((r) => normalize(r, type, gmap)), totalPages: Math.min(data.total_pages, 500) };
-}
-
-/** Resolve an IMDb id (tt1234567) to a media id, used by the extension's IMDb button. */
-export async function findByImdb(imdbId) {
-  if (!isLive()) throw new Error('Opening IMDb titles needs a TMDB key. Add one in Settings.');
-  const data = await tmdb(`/find/${imdbId}`, { external_source: 'imdb_id' });
-  const hit = data.movie_results?.[0] ? normalize(data.movie_results[0], 'movie') : data.tv_results?.[0] ? normalize(data.tv_results[0], 'tv') : null;
-  if (!hit) throw new Error(`No TMDB match for ${imdbId}`);
-  return hit;
+  return current().search(q, types);
 }
 
 export async function details(id) {
   const [type, rawId] = id.split(':');
+  // Ids carry their origin, so a library entry opens from the right provider whatever is active now.
   if (rawId.startsWith('s-')) {
     const item = SEED.find((x) => x.id === id);
     if (!item) throw new Error('Not found in the demo catalog');
     const recs = SEED.filter((x) => x.id !== id && x.type === type && x.genres.some((g) => item.genres.includes(g))).slice(0, 12);
     return { ...item, cast: [], recommendations: recs, trailer: '' };
   }
-  if (!isLive()) throw new Error('Add a TMDB key in Settings to view this title');
-
-  const r = await tmdb(`/${type}/${rawId}`, { append_to_response: 'credits,videos,recommendations' });
-  const media = normalize(r, type);
-  const crew = r.credits?.crew || [];
-  media.director = type === 'tv'
-    ? (r.created_by || []).map((c) => c.name).join(', ')
-    : crew.filter((c) => c.job === 'Director').map((c) => c.name).join(', ');
-  media.cast = (r.credits?.cast || []).slice(0, 12).map((c) => ({
-    name: c.name, character: c.character, photo: c.profile_path ? IMG + 'w185' + c.profile_path : '',
-  }));
-  const trailer = (r.videos?.results || []).find((v) => v.site === 'YouTube' && v.type === 'Trailer');
-  media.trailer = trailer ? `https://www.youtube.com/watch?v=${trailer.key}` : '';
-  media.status = r.status || '';
-  media.tagline = r.tagline || '';
-  media.recommendations = (r.recommendations?.results || []).slice(0, 12).map((x) => normalize(x, type));
-  media.seasonList = (r.seasons || []).filter((x) => x.season_number > 0).map((x) => ({ n: x.season_number, episodes: x.episode_count, name: x.name }));
-  return media;
+  const isReeltrackId = /^Q\d+$|^tvm\d+$/.test(rawId);
+  if (isReeltrackId) {
+    if (active !== 'reeltrack') throw new Error('This title comes from the Reeltrack catalog. Start the server or set its URL in Settings.');
+    return reeltrack.details(id);
+  }
+  if (!getSettings().tmdbKey) throw new Error('This title comes from TMDB. Add a TMDB key in Settings to open it.');
+  return tmdb.details(id);
 }

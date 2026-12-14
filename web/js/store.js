@@ -21,6 +21,8 @@ export function statusLabel(status, type) {
 const DEFAULT_SETTINGS = {
   showsEnabled: false,     // movies only until the user turns shows on
   scoreFormat: 'point10',  // point10 | point10d | point100 | star5
+  catalog: 'auto',        // auto | reeltrack | tmdb | demo
+  serverUrl: '',          // Reeltrack server; empty = same origin (or localhost:8787 inside the extension)
   tmdbKey: '',
   theme: 'dark',
   defaultListView: 'rows',

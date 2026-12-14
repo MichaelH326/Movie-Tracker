@@ -1,6 +1,6 @@
 import { getSettings } from '../store.js';
 import { h, cardGrid } from '../ui.js';
-import { search as searchApi, isLive } from '../api.js';
+import { search as searchApi, provider } from '../api.js';
 
 export default async function search({ query }) {
   const q = (query.q || '').trim();
@@ -11,6 +11,6 @@ export default async function search({ query }) {
     return root;
   }
   const items = await searchApi(q, { types });
-  root.append(cardGrid(items, isLive() ? 'No matches.' : 'No matches in the demo catalog. Add a TMDB key in Settings to search everything.'));
+  root.append(cardGrid(items, provider() !== 'demo' ? 'No matches.' : 'No matches in the demo catalog. Connect a catalog in Settings to search everything.'));
   return root;
 }

@@ -1,6 +1,6 @@
 import { subscribe, getSettings } from './store.js';
 import { h, icon, loading, errorBox } from './ui.js';
-import { findByImdb } from './api.js';
+import { findByImdb, init as initCatalog } from './api.js';
 import home from './views/home.js';
 import browse from './views/browse.js';
 import search from './views/search.js';
@@ -113,11 +113,21 @@ function debounce(fn, ms) {
 
 shell();
 applySettings();
+await initCatalog();
+let catalogKey = catalogSettingsKey();
+function catalogSettingsKey() {
+  const s = getSettings();
+  return [s.catalog, s.serverUrl, s.tmdbKey].join('|');
+}
 window.addEventListener('hashchange', () => render());
 // Library changes (here, in another tab, or in the extension popup) refresh the current view in place.
 // Skip re-rendering while a dialog is open or the user is typing in a form field.
-subscribe(debounce(() => {
+subscribe(debounce(async () => {
   applySettings();
+  if (catalogSettingsKey() !== catalogKey) {
+    catalogKey = catalogSettingsKey();
+    await initCatalog();
+  }
   if (document.querySelector('dialog[open]')) return;
   const active = document.activeElement;
   if (active && main.contains(active) && /INPUT|TEXTAREA|SELECT/.test(active.tagName) && active.type !== 'checkbox') return;

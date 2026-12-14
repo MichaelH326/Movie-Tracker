@@ -1,7 +1,7 @@
 // Extension popup: search + quick add, and +1 episode for what you're watching.
 // Shares the library with the full app (same extension origin → same localStorage).
 import { getEntries, getEntry, saveEntry, getSettings, statusLabel, STATUSES, subscribe } from './app/js/store.js';
-import { search, isLive } from './app/js/api.js';
+import { search, isLive, init } from './app/js/api.js';
 import { h, poster, metaLine, plusOne } from './app/js/ui.js';
 
 const body = document.getElementById('body');
@@ -11,6 +11,7 @@ const open = (path) => { chrome.tabs.create({ url: chrome.runtime.getURL(`app/in
 document.getElementById('open-app').addEventListener('click', (e) => { e.preventDefault(); open('/'); });
 document.getElementById('open-list').addEventListener('click', (e) => { e.preventDefault(); open('/list'); });
 
+await init();
 const settings = getSettings();
 document.documentElement.dataset.theme = settings.theme;
 if (settings.showsEnabled) q.placeholder = 'Search movies & shows…';
@@ -55,7 +56,7 @@ function draw() {
   if (results) {
     body.replaceChildren(h('section.p-section', h('h2', 'Results'),
       results.length ? h('ul.p-list', results.map((m) => item(m, quickActions(m))))
-        : h('p.empty', isLive() ? 'No matches.' : 'No matches in the demo catalog. Add a TMDB key in the app’s Settings.')));
+        : h('p.empty', isLive() ? 'No matches.' : 'No matches in the demo catalog. Set up a catalog in the app’s Settings.')));
     return;
   }
   const entries = getEntries();

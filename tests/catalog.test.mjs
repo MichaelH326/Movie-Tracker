@@ -1,0 +1,91 @@
+// Catalog tests: genre normalization, and the API server against a small fixture database.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { normalizeGenres } from '../scripts/ingest/genres.mjs';
+import { openDb, upsertTitle, recordSource, rebuildSearch } from '../server/db.mjs';
+
+test('genres: fine-grained labels map to a short, distinctive list', () => {
+  assert.deepEqual(
+    normalizeGenres(['science fiction film', 'heist film', 'action film', 'thriller film', 'drama film', 'adventure film', 'mystery film']),
+    ['Science Fiction', 'Crime', 'Mystery', 'Thriller'],
+  );
+  assert.deepEqual(normalizeGenres(['Science-Fiction', 'Drama']), ['Science Fiction', 'Drama']); // TVmaze spelling
+  assert.deepEqual(normalizeGenres(['animated feature film', 'musical film']), ['Animation', 'Music']);
+  assert.deepEqual(normalizeGenres([]), []);
+});
+
+const dir = mkdtempSync(join(tmpdir(), 'reeltrack-test-'));
+const dbPath = join(dir, 'test.db');
+const PORT = 18000 + Math.floor(Math.random() * 1000);
+const base = `http://localhost:${PORT}/api`;
+let server;
+
+before(async () => {
+  const db = openDb(dbPath);
+  upsertTitle(db, { id: 'movie:Q25188', type: 'movie', title: 'Inception', year: 2010, date: '2010-07-08', runtime: 148,
+    genres: ['Science Fiction', 'Thriller'], director: 'Christopher Nolan', cast: [{ name: 'Leonardo DiCaprio', character: 'Cobb' }],
+    popularity: 93, awards: 7, imdb_id: 'tt1375666', wikidata_id: 'Q25188', enwiki: 'Inception' });
+  upsertTitle(db, { id: 'movie:Q13417189', type: 'movie', title: 'Interstellar', year: 2014, date: '2014-10-26', runtime: 169,
+    genres: ['Science Fiction', 'Drama'], director: 'Christopher Nolan', popularity: 90, wikidata_id: 'Q13417189' });
+  upsertTitle(db, { id: 'movie:Q1', type: 'movie', title: 'Future Film', year: 2099, date: '2099-01-01', genres: ['Drama'], popularity: 10 });
+  upsertTitle(db, { id: 'tv:tvm169', type: 'tv', title: 'Breaking Bad', year: 2008, date: '2008-01-20', runtime: 60, episodes: 62, seasons: 5,
+    genres: ['Crime', 'Drama'], popularity: 99, rating: 92, status: 'Ended', imdb_id: 'tt0903747', tvmaze_id: 169 });
+  recordSource(db, 'movie:Q25188', 'wikidata', 'Q25188', 'https://www.wikidata.org/wiki/Q25188');
+  recordSource(db, 'movie:Q25188', 'wikipedia', '1', 'https://en.wikipedia.org/wiki/Inception');
+  rebuildSearch(db);
+  db.close();
+
+  server = spawn(process.execPath, ['server/index.mjs'], { env: { ...process.env, REELTRACK_DB: dbPath, PORT: String(PORT), NODE_NO_WARNINGS: '1' }, stdio: 'pipe' });
+  await new Promise((resolve, reject) => {
+    server.stdout.on('data', (d) => d.toString().includes('http://localhost') && resolve());
+    server.on('exit', (code) => reject(new Error(`server exited ${code}`)));
+  });
+});
+
+after(() => {
+  server?.kill();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const get = async (path) => {
+  const res = await fetch(base + path);
+  return { status: res.status, body: await res.json(), cors: res.headers.get('access-control-allow-origin') };
+};
+
+test('api: meta lists counts and licenses', async () => {
+  const { body, cors } = await get('/meta');
+  assert.deepEqual(body.counts, { movie: 3, tv: 1 });
+  assert.ok(body.sources.some((s) => s.license === 'CC0 1.0'));
+  assert.equal(cors, '*');
+});
+
+test('api: search matches prefixes and people, filtered by type', async () => {
+  assert.deepEqual((await get('/search?q=incep')).body.items.map((i) => i.title), ['Inception']);
+  assert.deepEqual((await get('/search?q=nolan')).body.items.map((i) => i.title).sort(), ['Inception', 'Interstellar']);
+  assert.deepEqual((await get('/search?q=breaking')).body.items, []); // shows not requested
+  assert.equal((await get('/search?q=breaking&types=movie,tv')).body.items[0].title, 'Breaking Bad');
+});
+
+test('api: sections split released and upcoming', async () => {
+  const popular = (await get('/section/movie/popular')).body.items.map((i) => i.title);
+  assert.deepEqual(popular, ['Inception', 'Interstellar']);
+  assert.deepEqual((await get('/section/movie/upcoming')).body.items.map((i) => i.title), ['Future Film']);
+});
+
+test('api: title detail includes attribution and recommendations', async () => {
+  const { body } = await get('/title/movie:Q25188');
+  assert.equal(body.director, 'Christopher Nolan');
+  assert.equal(body.links.imdb, 'https://www.imdb.com/title/tt1375666/');
+  assert.deepEqual(body.sources.map((s) => s.key).sort(), ['wikidata', 'wikipedia']);
+  assert.equal(body.recommendations[0].title, 'Interstellar');
+  assert.equal((await get('/title/movie:Q999')).status, 404);
+});
+
+test('api: discover by genre and IMDb lookup', async () => {
+  assert.deepEqual((await get('/discover/movie?genre=Thriller')).body.items.map((i) => i.title), ['Inception']);
+  assert.equal((await get('/find/imdb/tt0903747')).body.id, 'tv:tvm169');
+});

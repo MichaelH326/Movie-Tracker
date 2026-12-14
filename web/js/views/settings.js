@@ -1,6 +1,6 @@
 import { getSettings, updateSettings, SCORE_FORMATS, exportData, importData, clearAll, getEntries } from '../store.js';
 import { h, toast } from '../ui.js';
-import { testKey } from '../api.js';
+import { testKey, provider, catalogMeta } from '../api.js';
 
 function toggle(label, desc, checked, onChange) {
   const input = h('input', { type: 'checkbox', role: 'switch', checked, onchange: (e) => onChange(e.target.checked) });
@@ -11,7 +11,7 @@ export default async function settings() {
   const s = getSettings();
 
   const keyInput = h('input', { type: 'password', value: s.tmdbKey, placeholder: 'TMDB API key or read access token', autocomplete: 'off', spellcheck: false });
-  const keyStatus = h('span.muted.small', s.tmdbKey ? 'Key saved.' : 'No key: using the demo catalog.');
+  const keyStatus = h('span.muted.small', s.tmdbKey ? 'Key saved.' : 'No key saved.');
 
   const fileInput = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: async (e) => {
     const file = e.target.files[0];
@@ -38,14 +38,16 @@ export default async function settings() {
         h('select', { onchange: (e) => updateSettings({ theme: e.target.value }) },
           [['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => h('option', { value: v, selected: v === s.theme }, l))))),
 
+    catalogPanel(s),
+
     h('section.panel',
-      h('h2', 'Movie database'),
-      h('p.muted', 'Reeltrack uses The Movie Database (TMDB) for search, posters and details. Get a free key at themoviedb.org → Settings → API, then paste either the API key or the API read access token. It is stored only in this browser.'),
+      h('h2', 'TMDB (optional)'),
+      h('p.muted', 'You can use The Movie Database with your own free key instead (themoviedb.org → Settings → API). Paste the API key or the read access token. It is stored only in this browser.'),
       h('form.key-row', {
         onsubmit: async (e) => {
           e.preventDefault();
           const key = keyInput.value.trim();
-          if (!key) { updateSettings({ tmdbKey: '' }); keyStatus.textContent = 'Key removed: using the demo catalog.'; return; }
+          if (!key) { updateSettings({ tmdbKey: '' }); keyStatus.textContent = 'Key removed.'; return; }
           keyStatus.textContent = 'Checking…';
           try {
             await testKey(key);
@@ -75,4 +77,31 @@ export default async function settings() {
         h('button.btn-ghost.danger', { type: 'button', onclick: () => {
           if (confirm('Delete every entry and all activity? This can’t be undone.')) { clearAll(); toast('Library cleared'); }
         } }, 'Clear library'))));
+}
+
+const PROVIDER_LABEL = {
+  reeltrack: ['Reeltrack catalog', 'var(--st-completed)'],
+  tmdb: ['TMDB (your key)', 'var(--st-watching)'],
+  demo: ['Demo catalog (offline)', 'var(--st-paused)'],
+};
+
+function catalogPanel(s) {
+  const meta = catalogMeta();
+  const [label, color] = PROVIDER_LABEL[provider()];
+  const urlInput = h('input', { type: 'url', value: s.serverUrl, placeholder: 'Same site (default), e.g. https://reeltrack.example.com', spellcheck: false });
+  const counts = meta?.counts ? [meta.counts.movie && `${meta.counts.movie.toLocaleString()} movies`, meta.counts.tv && `${meta.counts.tv.toLocaleString()} shows`].filter(Boolean).join(' · ') : '';
+
+  return h('section.panel',
+    h('h2', 'Catalog'),
+    h('p.muted', 'Reeltrack’s own catalog is built from open sources whose licenses allow reuse: Wikidata for movies, Wikipedia for summaries and free-licensed images, and TVmaze for shows. Run the catalog server (npm run serve) or point to one below.'),
+    h('div.catalog-status', { style: { '--c': color } }, 'Using: ', label, counts && h('span.muted', ` · ${counts}`)),
+    h('label.setting', h('div', h('div.setting-label', 'Source')),
+      h('select', { onchange: (e) => updateSettings({ catalog: e.target.value }) },
+        [['auto', 'Automatic'], ['reeltrack', 'Reeltrack catalog'], ['tmdb', 'TMDB'], ['demo', 'Demo catalog']]
+          .map(([v, l]) => h('option', { value: v, selected: v === s.catalog }, l)))),
+    h('form.key-row', { onsubmit: (e) => { e.preventDefault(); updateSettings({ serverUrl: urlInput.value.trim() }); toast('Catalog server saved'); } },
+      urlInput, h('button.btn', { type: 'submit' }, 'Save')),
+    meta?.sources && h('ul.source-list.small', meta.sources.map((src) =>
+      h('li', h('a', { href: src.url, target: '_blank', rel: 'noopener' }, src.name), h('span.muted', ` · ${src.license}`)))),
+    meta?.builtAt && h('p.small.muted', `Catalog built ${new Date(meta.builtAt).toLocaleDateString()}.`));
 }

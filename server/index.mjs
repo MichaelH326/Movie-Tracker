@@ -1,0 +1,208 @@
+#!/usr/bin/env node
+// Reeltrack server: serves the web app and a read-only JSON API over the open-data catalog.
+//   npm run serve   →  http://localhost:8787  (PORT, REELTRACK_DB to override)
+//
+// API (all GET, JSON, CORS-enabled for the browser extension):
+//   /api/meta                                   counts, build time, sources and licenses
+//   /api/genres?type=movie
+//   /api/section/:type/:key?page=               popular | acclaimed | recent | upcoming | classics | airing | top_rated
+//   /api/discover/:type?genre=&sort=&page=      sort: popularity | newest | oldest | title | rating
+//   /api/search?q=&types=movie,tv
+//   /api/title/:id                              full record + recommendations + attribution
+//   /api/find/imdb/:tt
+import { createServer } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { extname, join, normalize, resolve } from 'node:path';
+import { openDb, getMeta, LICENSES, DB_PATH } from './db.mjs';
+
+const PORT = Number(process.env.PORT) || 8787;
+const WEB = resolve('web');
+const PAGE_SIZE = 30;
+
+if (!existsSync(DB_PATH)) {
+  console.error(`No catalog at ${DB_PATH}. Build one first: npm run ingest`);
+  process.exit(1);
+}
+const db = openDb();
+
+// ---------- row → API shape (matches the app's normalized media objects) ----------
+
+function toMedia(r, { full = false } = {}) {
+  const m = {
+    id: r.id, type: r.type, title: r.title, originalTitle: r.original_title || '', year: r.year, date: r.date || '',
+    overview: r.overview || r.description || '', poster: r.poster || '', backdrop: r.backdrop || '',
+    genres: JSON.parse(r.genres || '[]'), rating: r.rating || 0, votes: 0,
+    runtime: r.runtime || 0, episodes: r.episodes || 0, seasons: r.seasons || 0,
+  };
+  if (!full) return m;
+  return {
+    ...m,
+    description: r.description || '',
+    director: r.director || '',
+    cast: JSON.parse(r.cast_json || '[]'),
+    seasonList: r.season_json ? JSON.parse(r.season_json) : [],
+    status: r.status || '',
+    network: r.network || '',
+    language: r.language || '',
+    awards: r.awards || 0,
+    ratingSource: r.rating ? (r.type === 'tv' ? 'TVmaze' : 'Rating') : '',
+    posterCredit: r.poster_credit || '',
+    imdbId: r.imdb_id || '',
+    links: {
+      imdb: r.imdb_id ? `https://www.imdb.com/title/${r.imdb_id}/` : '',
+      wikipedia: r.enwiki ? `https://en.wikipedia.org/wiki/${encodeURIComponent(r.enwiki.replace(/ /g, '_'))}` : '',
+      wikidata: r.wikidata_id ? `https://www.wikidata.org/wiki/${r.wikidata_id}` : '',
+      tvmaze: r.tvmaze_id ? `https://www.tvmaze.com/shows/${r.tvmaze_id}` : '',
+    },
+    sources: db.prepare('SELECT source, url FROM sources WHERE title_id = ?').all(r.id)
+      .map((s) => ({ ...LICENSES[s.source], key: s.source, sourceUrl: s.url })),
+  };
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+const typeOf = (t) => (t === 'tv' ? 'tv' : 'movie');
+
+function paged(where, params, order, page) {
+  const p = Math.max(1, Number(page) || 1);
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM titles WHERE ${where}`).get(...params).n;
+  const rows = db.prepare(`SELECT * FROM titles WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...params, PAGE_SIZE, (p - 1) * PAGE_SIZE);
+  return { items: rows.map((r) => toMedia(r)), page: p, totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)), total };
+}
+
+const SECTIONS = {
+  movie: {
+    popular: ["type = 'movie' AND date <= ?", () => [today()], 'popularity DESC'],
+    recent: ["type = 'movie' AND date <= ? AND date >= ? AND popularity >= 35", () => [today(), shiftYears(-2)], 'date DESC'],
+    upcoming: ["type = 'movie' AND date > ?", () => [today()], 'popularity DESC, date ASC'],
+    acclaimed: ["type = 'movie' AND awards > 0", () => [], 'awards DESC, popularity DESC'],
+    classics: ["type = 'movie' AND year < 1980", () => [], 'popularity DESC'],
+  },
+  tv: {
+    popular: ["type = 'tv'", () => [], 'popularity DESC'],
+    airing: ["type = 'tv' AND status = 'Running'", () => [], 'popularity DESC'],
+    top_rated: ["type = 'tv' AND rating IS NOT NULL AND popularity >= 80", () => [], 'rating DESC, popularity DESC'],
+    recent: ["type = 'tv' AND date >= ?", () => [shiftYears(-2)], 'popularity DESC'],
+    classics: ["type = 'tv' AND year < 2000", () => [], 'popularity DESC'],
+  },
+};
+function shiftYears(n) {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+const SORTS = {
+  popularity: 'popularity DESC',
+  newest: 'date IS NULL, date DESC',
+  oldest: 'date IS NULL, date ASC',
+  title: 'title COLLATE NOCASE ASC',
+  rating: 'rating IS NULL, rating DESC, popularity DESC',
+};
+
+function search(q, types) {
+  // Prefix-match every word: "dark kni" → dark* kni*
+  const terms = q.normalize('NFKD').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 8);
+  if (!terms.length) return [];
+  const match = terms.map((t) => `"${t}"*`).join(' ');
+  const rows = db.prepare(`
+    SELECT t.*, bm25(titles_fts, 0, 10.0, 6.0, 1.0) AS score FROM titles_fts
+    JOIN titles t ON t.id = titles_fts.id
+    WHERE titles_fts MATCH ? AND t.type IN (${types.map(() => '?').join(',')})
+    ORDER BY score - t.popularity / 12.0 LIMIT 40`).all(match, ...types);
+  return rows.map((r) => toMedia(r));
+}
+
+function recommendations(r) {
+  const genres = JSON.parse(r.genres || '[]');
+  if (!genres.length) return [];
+  // Same type, overlapping genres; boost shared director/creator and similar era.
+  const rows = db.prepare(`
+    SELECT t.*, COUNT(g.genre) AS shared FROM title_genres g JOIN titles t ON t.id = g.title_id
+    WHERE g.genre IN (${genres.map(() => '?').join(',')}) AND t.type = ? AND t.id != ?
+    GROUP BY t.id ORDER BY shared DESC, t.popularity DESC LIMIT 200`).all(...genres, r.type, r.id);
+  const dir = (r.director || '').split(', ').filter(Boolean);
+  const scored = rows.map((x) => {
+    let s = x.shared * 10 + x.popularity / 10;
+    if (dir.length && dir.some((d) => (x.director || '').includes(d))) s += 25;
+    if (r.year && x.year) s -= Math.min(10, Math.abs(r.year - x.year) / 3);
+    return [s, x];
+  });
+  return scored.sort((a, b) => b[0] - a[0]).slice(0, 12).map(([, x]) => toMedia(x));
+}
+
+// ---------- routing ----------
+
+const routes = [
+  [/^\/api\/meta$/, () => ({
+    builtAt: getMeta(db, 'built_at'),
+    counts: Object.fromEntries(db.prepare('SELECT type, COUNT(*) AS n FROM titles GROUP BY type').all().map((r) => [r.type, r.n])),
+    sources: Object.values(LICENSES),
+  })],
+  [/^\/api\/genres$/, (_, q) => db.prepare(`SELECT genre, COUNT(*) AS n FROM title_genres g JOIN titles t ON t.id = g.title_id
+      WHERE t.type = ? GROUP BY genre ORDER BY genre`).all(typeOf(q.get('type'))).map((g) => ({ id: g.genre, name: g.genre, count: g.n }))],
+  [/^\/api\/section\/(movie|tv)\/(\w+)$/, ([type, key], q) => {
+    const s = SECTIONS[type][key];
+    if (!s) return null;
+    return paged(s[0], s[1](), s[2], q.get('page'));
+  }],
+  [/^\/api\/discover\/(movie|tv)$/, ([type], q) => {
+    const genre = q.get('genre');
+    const where = genre ? 'type = ? AND id IN (SELECT title_id FROM title_genres WHERE genre = ?)' : 'type = ?';
+    return paged(where, genre ? [type, genre] : [type], SORTS[q.get('sort')] || SORTS.popularity, q.get('page'));
+  }],
+  [/^\/api\/search$/, (_, q) => {
+    const types = (q.get('types') || 'movie').split(',').filter((t) => t === 'movie' || t === 'tv');
+    return { items: search(q.get('q') || '', types.length ? types : ['movie']) };
+  }],
+  [/^\/api\/title\/((?:movie|tv):[\w-]+)$/, ([id]) => {
+    const r = db.prepare('SELECT * FROM titles WHERE id = ?').get(id);
+    return r ? { ...toMedia(r, { full: true }), recommendations: recommendations(r) } : null;
+  }],
+  [/^\/api\/find\/imdb\/(tt\d+)$/, ([imdb]) => {
+    const r = db.prepare('SELECT * FROM titles WHERE imdb_id = ? ORDER BY popularity DESC LIMIT 1').get(imdb);
+    return r ? toMedia(r) : null;
+  }],
+];
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png',
+};
+
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { 'access-control-allow-origin': '*', ...headers });
+  res.end(body);
+}
+
+createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  if (req.method === 'OPTIONS') return send(res, 204, '', { 'access-control-allow-methods': 'GET', 'access-control-allow-headers': 'content-type' });
+  if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
+
+  if (url.pathname.startsWith('/api/')) {
+    for (const [re, handler] of routes) {
+      const m = url.pathname.match(re);
+      if (!m) continue;
+      try {
+        const out = handler(m.slice(1), url.searchParams);
+        if (out === null) return send(res, 404, JSON.stringify({ error: 'Not found' }), { 'content-type': 'application/json' });
+        return send(res, 200, JSON.stringify(out), { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' });
+      } catch (err) {
+        console.error(err);
+        return send(res, 500, JSON.stringify({ error: 'Server error' }), { 'content-type': 'application/json' });
+      }
+    }
+    return send(res, 404, JSON.stringify({ error: 'Unknown endpoint' }), { 'content-type': 'application/json' });
+  }
+
+  // Static web app
+  try {
+    let file = join(WEB, normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, ''));
+    if (!file.startsWith(WEB)) throw new Error('forbidden');
+    if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
+    send(res, 200, await readFile(file), { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+  } catch {
+    send(res, 404, 'Not found', { 'content-type': 'text/plain' });
+  }
+}).listen(PORT, () => console.log(`Reeltrack: http://localhost:${PORT}  (catalog: ${DB_PATH})`));

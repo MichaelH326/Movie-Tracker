@@ -1,0 +1,79 @@
+// TV shows from TVmaze (data licensed CC BY-SA 4.0).
+//   1. Walk the show index (/shows?page=N, 250 shows per page) and keep the most-followed shows.
+//   2. For the top shows, fetch episodes and cast in one embedded request each.
+
+import { getJSON, log } from './http.mjs';
+import { normalizeGenres } from './genres.mjs';
+import { upsertTitle, recordSource, transaction } from '../../server/db.mjs';
+
+const API = 'https://api.tvmaze.com';
+const stripHtml = (html) => (html || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
+
+function baseRow(s) {
+  const genres = normalizeGenres(s.genres || []);
+  if (!genres.length && s.type === 'Documentary') genres.push('Documentary');
+  const premiered = s.premiered || null;
+  return {
+    id: `tv:tvm${s.id}`,
+    type: 'tv',
+    title: s.name,
+    year: premiered ? Number(premiered.slice(0, 4)) : null,
+    date: premiered,
+    runtime: s.averageRuntime || s.runtime || null,
+    overview: stripHtml(s.summary) || null,
+    genres,
+    genres_raw: s.genres || [],
+    poster: s.image?.medium || null,
+    backdrop: null,
+    status: s.status || null,
+    language: s.language || null,
+    network: s.network?.name || s.webChannel?.name || null,
+    rating: s.rating?.average ? Math.round(s.rating.average * 10) : null,
+    popularity: s.weight ?? 0,
+    imdb_id: s.externals?.imdb || null,
+    tvmaze_id: s.id,
+  };
+}
+
+/** Pass 1: the index. Returns the kept shows, most popular first. */
+export async function listShows({ minWeight = 70, maxPages = 400 } = {}) {
+  const kept = [];
+  for (let page = 0; page < maxPages; page++) {
+    const shows = await getJSON(`${API}/shows?page=${page}`);
+    if (!shows || !shows.length) break; // 404 = past the last page
+    for (const s of shows) if ((s.weight ?? 0) >= minWeight && s.name) kept.push(s);
+    if (page % 20 === 0) log(`tvmaze index page ${page}: kept ${kept.length}`);
+  }
+  return kept.sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0));
+}
+
+/** Pass 2: write shows; fetch episodes and cast for the top `detailLimit`. */
+export async function ingestShows(db, shows, { detailLimit = 1000 } = {}) {
+  let i = 0;
+  for (const s of shows) {
+    const row = baseRow(s);
+    if (i < detailLimit) {
+      const full = await getJSON(`${API}/shows/${s.id}?embed[]=episodes&embed[]=cast&embed[]=crew`).catch(() => null);
+      const eps = (full?._embedded?.episodes || []).filter((e) => e.type === 'regular' || !e.type);
+      if (eps.length) {
+        const seasons = new Map();
+        for (const e of eps) seasons.set(e.season, (seasons.get(e.season) || 0) + 1);
+        row.episodes = eps.length;
+        row.seasons = seasons.size;
+        row.seasonList = [...seasons].sort((a, b) => a[0] - b[0]).map(([n, count]) => ({ n, episodes: count, name: `Season ${n}` }));
+      }
+      row.cast = (full?._embedded?.cast || []).slice(0, 12).map((c) => ({
+        name: c.person?.name, character: c.character?.name || '', photo: c.person?.image?.medium || '',
+      })).filter((c) => c.name);
+      const creators = (full?._embedded?.crew || []).filter((c) => c.type === 'Creator').map((c) => c.person?.name);
+      row.director = [...new Set(creators)].join(', ') || null;
+    }
+    transaction(db, () => {
+      upsertTitle(db, row);
+      recordSource(db, row.id, 'tvmaze', s.id, s.url || `https://www.tvmaze.com/shows/${s.id}`);
+    });
+    i++;
+    if (i % 100 === 0) log(`tvmaze shows: ${i}/${shows.length}`);
+  }
+  log(`tvmaze shows: done (${i})`);
+}
