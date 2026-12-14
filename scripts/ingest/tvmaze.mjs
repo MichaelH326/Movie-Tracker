@@ -26,6 +26,7 @@ function baseRow(s) {
     poster: s.image?.medium || null,
     backdrop: null,
     status: s.status || null,
+    subtype: s.type || null,
     language: s.language || null,
     network: s.network?.name || s.webChannel?.name || null,
     rating: s.rating?.average ? Math.round(s.rating.average * 10) : null,

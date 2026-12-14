@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS titles (
   episodes      INTEGER,
   season_json   TEXT,
   status        TEXT,
+  subtype       TEXT,                    -- TVmaze show type: Scripted, Animation, Reality, Talk Show, ...
   language      TEXT,
   network       TEXT,
   rating        INTEGER,                 -- 0–100 where a source provides one
@@ -84,11 +85,12 @@ export function openDb(path = DB_PATH) {
   // Columns added after the first release.
   const cols = new Set(db.prepare('PRAGMA table_info(titles)').all().map((c) => c.name));
   if (!cols.has('genres_raw')) db.exec('ALTER TABLE titles ADD COLUMN genres_raw TEXT');
+  if (!cols.has('subtype')) db.exec('ALTER TABLE titles ADD COLUMN subtype TEXT');
   return db;
 }
 
 const COLS = ['id', 'type', 'title', 'original_title', 'year', 'date', 'runtime', 'overview', 'description', 'genres', 'genres_raw', 'director',
-  'cast_json', 'poster', 'poster_credit', 'backdrop', 'seasons', 'episodes', 'season_json', 'status', 'language', 'network',
+  'cast_json', 'poster', 'poster_credit', 'backdrop', 'seasons', 'episodes', 'season_json', 'status', 'subtype', 'language', 'network',
   'rating', 'awards', 'popularity', 'imdb_id', 'tmdb_id', 'wikidata_id', 'tvmaze_id', 'enwiki', 'updated_at'];
 
 /** Insert or merge a title. Fields that are undefined/null in `t` keep their stored value. */

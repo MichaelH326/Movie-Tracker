@@ -70,6 +70,8 @@ function paged(where, params, order, page) {
   return { items: rows.map((r) => toMedia(r)), page: p, totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)), total };
 }
 
+const SERIES = "IFNULL(subtype, '') NOT IN ('Talk Show', 'News', 'Game Show', 'Sports', 'Award Show', 'Variety', 'Panel Show')";
+
 const SECTIONS = {
   movie: {
     popular: ["type = 'movie' AND date <= ?", () => [today()], 'popularity DESC'],
@@ -78,12 +80,13 @@ const SECTIONS = {
     acclaimed: ["type = 'movie' AND awards > 0", () => [], 'awards DESC, popularity DESC'],
     classics: ["type = 'movie' AND year < 1980", () => [], 'popularity DESC'],
   },
+  // Curated show lists leave out talk, news, game, sports and award shows (still searchable).
   tv: {
-    popular: ["type = 'tv'", () => [], 'popularity DESC'],
-    airing: ["type = 'tv' AND status = 'Running'", () => [], 'popularity DESC'],
-    top_rated: ["type = 'tv' AND rating IS NOT NULL AND popularity >= 80", () => [], 'rating DESC, popularity DESC'],
-    recent: ["type = 'tv' AND date >= ?", () => [shiftYears(-2)], 'popularity DESC'],
-    classics: ["type = 'tv' AND year < 2000", () => [], 'popularity DESC'],
+    popular: [`type = 'tv' AND ${SERIES}`, () => [], 'popularity DESC'],
+    airing: [`type = 'tv' AND status = 'Running' AND ${SERIES}`, () => [], 'popularity DESC'],
+    top_rated: [`type = 'tv' AND rating IS NOT NULL AND popularity >= 85 AND ${SERIES} AND IFNULL(subtype, '') != 'Reality'`, () => [], 'rating DESC, popularity DESC'],
+    recent: [`type = 'tv' AND date >= ? AND ${SERIES}`, () => [shiftYears(-2)], 'popularity DESC'],
+    classics: [`type = 'tv' AND year < 2000 AND ${SERIES}`, () => [], 'popularity DESC'],
   },
 };
 function shiftYears(n) {
@@ -123,7 +126,8 @@ function recommendations(r) {
     GROUP BY t.id ORDER BY shared DESC, t.popularity DESC LIMIT 200`).all(...genres, r.type, r.id);
   const dir = (r.director || '').split(', ').filter(Boolean);
   const scored = rows.map((x) => {
-    let s = x.shared * 10 + x.popularity / 10;
+    // Popularity matters more than it seems: obscure titles share genres with everything.
+    let s = x.shared * 8 + x.popularity * 0.5;
     if (dir.length && dir.some((d) => (x.director || '').includes(d))) s += 25;
     if (r.year && x.year) s -= Math.min(10, Math.abs(r.year - x.year) / 3);
     return [s, x];
