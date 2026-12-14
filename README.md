@@ -37,7 +37,17 @@ Deliberately not used:
 
 - **IMDb datasets**: licensed for personal, non-commercial use only.
 - **TMDB**: its terms don't allow building a separate database from it. It remains an *optional* source with each user's own key.
-- **Fair-use posters**: most film posters on Wikipedia are non-free. The ingest asks for free images only (`pilicense=free`) and checks each image's license metadata, so many movies show a generated title card instead of a poster.
+- **Fair-use posters**: most film posters are copyrighted. Reeltrack uses only posters on Wikimedia Commons, through Wikidata's *film poster* property, with each file's license confirmed. That's about 800 real posters, mostly public-domain classics.
+
+### Artwork
+
+- **Every title has art.** Titles without an image get a generated poster: a palette from the main genre, one of four layouts, and the title, year and director. Real images that fail to load fall back to it.
+- **Shows** use TVmaze images.
+- **Movies, optional:** to show real posters and backdrops for nearly every film, run `TMDB_API_KEY=your_key npm run ingest -- --tmdb-images`. It stores only image paths for each film's TMDB ID (taken from Wikidata), and the app credits TMDB. Check [TMDB's API terms](https://www.themoviedb.org/api-terms-of-use) for your use; commercial use needs a TMDB license.
+
+### Snapshot for static hosting and offline use
+
+`npm run snapshot` exports the most popular titles (about 420 movies and 150 shows, with summaries, genres and cast) to `web/data/snapshot.json`. With no catalog server reachable, the app uses it automatically, so a plain static deployment, the extension offline and previews all show real data.
 
 Every title records which sources it came from (`sources` table). The app shows that attribution, with licenses, on each title page, as CC BY-SA requires.
 
@@ -48,7 +58,7 @@ npm run ingest            # full build → data/reeltrack.db
 npm start                 # app + API at http://localhost:8787
 ```
 
-A full build lists notable films from 1920 to next year: by default, films with articles in at least 12 Wikipedia languages, and 4 for unreleased films. It adds Wikipedia summaries, walks TVmaze's show index, and fetches episodes and cast for the 1,500 most-followed shows. It's polite by design: a user agent that identifies the tool, per-host pacing within each API's published limits, and backoff on 429/5xx responses. Expect it to take around an hour. Re-running it updates titles in place.
+A full build lists notable films from 1920 to next year: by default, films with articles in at least 12 Wikipedia languages, and 4 for unreleased films. It adds Wikipedia summaries, walks TVmaze's show index, and fetches episodes and cast for the 1,500 most-followed shows. It's polite by design: a user agent that identifies the tool, per-host pacing within each API's published limits, and backoff on 429/5xx responses. Expect it to take an hour or two. Wikipedia summaries are the slow part on shared IPs, because Wikimedia rate-limits anonymous clients per IP; the client adapts its pace automatically. They're fetched most popular first, and `--wiki-limit N` caps a run. Re-running it updates titles in place.
 
 Useful options (see `scripts/ingest/index.mjs`):
 
@@ -56,7 +66,9 @@ Useful options (see `scripts/ingest/index.mjs`):
 npm run ingest -- --movies --from 2020 --to 2027      # refresh recent movies only
 npm run ingest -- --min-sitelinks 6                   # a bigger, less selective movie catalog
 npm run ingest -- --shows --min-weight 50 --show-details 3000
-npm run ingest -- --wikipedia                         # fill in missing summaries/images
+npm run ingest -- --wikipedia                         # fill in missing summaries (resumes)
+npm run ingest -- --posters                           # free posters linked from Wikidata
+npm run snapshot                                      # refresh web/data/snapshot.json
 ```
 
 Set `REELTRACK_CONTACT` to a URL or email address of your own so the APIs' operators can reach you, as Wikimedia's user-agent policy asks. Behind an HTTPS proxy, run with `NODE_USE_ENV_PROXY=1`.
@@ -80,7 +92,8 @@ Settings → Catalog → Source, set to **Automatic** by default:
 
 1. The Reeltrack catalog, if a server answers on the same site or at the URL you enter in Settings.
 2. TMDB, if you've saved your own key.
-3. The built-in demo catalog (36 movies and 12 shows), so the app always works offline.
+3. The bundled snapshot of the catalog's top titles.
+4. The tiny built-in demo set, as a last resort.
 
 Library entries remember which catalog they came from, so switching sources never breaks your list.
 
