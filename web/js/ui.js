@@ -54,6 +54,8 @@ export const icon = (name) => {
     rows: 'M4 6h16M4 12h16M4 18h16',
     play: 'M8 5v14l11-7z',
     ext: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+    home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
+    library: 'M5 4h4v16H5zM11 4h4v16h-4zM16.5 5.2l3.4-.9 3.1 15.5-3.4.9z',
     star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z',
     chevron: 'M6 9l6 6 6-6',
     trophy: 'M8 4h8v5a4 4 0 0 1-8 0V4zM5 5h3v3a3 3 0 0 1-3-3zM19 5h-3v3a3 3 0 0 0 3-3zM12 13v4M8 20h8',
@@ -163,24 +165,19 @@ export const runtime = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 6
 /** Poster card used in browse grids and rows. Shows list status and a quick-add button. */
 export function card(media) {
   const entry = getEntry(media.id);
+  // "+" opens a small status picker instead of silently choosing a list.
   const quick = h('button.card-quick', {
-    title: entry ? 'Edit entry' : 'Add to Plan to watch',
-    'aria-label': entry ? `Edit ${media.title}` : `Add ${media.title} to Plan to watch`,
-    onclick: (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (getEntry(media.id)) openEditor(media);
-      else {
-        saveEntry(media, { status: 'planning' });
-        toast(`Added “${media.title}” to Plan to watch`);
-      }
-    },
+    title: entry ? 'Change status' : 'Add to a list',
+    'aria-label': entry ? `Change status of ${media.title}` : `Add ${media.title} to a list`,
+    'aria-haspopup': 'menu',
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); statusPicker(media, e.currentTarget); },
   }, icon(entry ? 'edit' : 'plus'));
 
   const [, accent] = paletteFor(media);
   const el = h('a.card', { href: titleHref(media), style: { '--card-ac': accent } },
     h('div.card-art', poster(media), quick,
-      entry && h('span.card-status', { style: { '--c': STATUSES[entry.status].color } }, statusLabel(entry.status, media.type))),
+      entry && h('span.card-status', { style: { '--c': STATUSES[entry.status].color } }, statusLabel(entry.status, media.type)),
+      entry && media.type === 'tv' && media.episodes ? h('span.card-progress', h('span', { style: { width: `${Math.min(100, (entry.progress / media.episodes) * 100)}%` } })) : null),
     h('div.card-title', media.title),
     h('div.card-meta', metaLine(media)),
     cardPopover(media));
@@ -350,3 +347,65 @@ export function plusOne(entry) {
 }
 
 export { formatScore, statusLabel };
+
+// ---------- status picker & quick rating ----------
+
+let openPicker = null;
+/** Small floating menu of list statuses, anchored to a button. Works for cards and title pages alike. */
+export function statusPicker(media, anchor, { onDone } = {}) {
+  openPicker?.remove();
+  const entry = getEntry(media.id);
+  const choose = (status) => { saveEntry(media, { status }); toast(`${media.title}: ${statusLabel(status, media.type)}`); close(); };
+  const menu = h('div.picker', { role: 'menu', 'aria-label': `List status for ${media.title}` },
+    h('div.picker-title', entry ? 'Move to' : 'Add to'),
+    STATUS_ORDER.filter((s) => media.type === 'tv' || s !== 'paused').map((s) => h(`button.picker-item${entry?.status === s ? '.on' : ''}`, {
+      type: 'button', role: 'menuitemradio', 'aria-checked': String(entry?.status === s), style: { '--c': STATUSES[s].color },
+      onclick: (e) => { e.preventDefault(); e.stopPropagation(); choose(s); },
+    }, statusLabel(s, media.type), entry?.status === s ? icon('check') : null)),
+    h('hr'),
+    h('button.picker-item.plain', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); openEditor(media); } }, icon('edit'), 'Rating, dates & notes…'),
+    entry && h('button.picker-item.plain.danger', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); removeEntry(media.id); toast('Removed from your library'); close(); } }, 'Remove from library'));
+  function close() {
+    menu.remove(); openPicker = null; document.body.classList.remove('picker-open');
+    document.removeEventListener('click', outside, true); document.removeEventListener('keydown', esc); window.removeEventListener('scroll', close, true);
+    onDone?.();
+  }
+  const outside = (e) => { if (!menu.contains(e.target) && !anchor.contains(e.target)) close(); };
+  const esc = (e) => { if (e.key === 'Escape') { close(); anchor.focus({ preventScroll: true }); } };
+  // Fixed to the viewport, measured off-screen first, so opening it never scrolls or shifts the page.
+  Object.assign(menu.style, { position: 'fixed', left: '-9999px', top: '0px' });
+  document.body.append(menu);
+  const r = anchor.getBoundingClientRect();
+  const w = menu.offsetWidth, hgt = menu.offsetHeight;
+  const left = Math.min(window.innerWidth - w - 8, Math.max(8, r.right - w));
+  const top = r.bottom + 6 + hgt > window.innerHeight ? Math.max(8, r.top - hgt - 6) : r.bottom + 6;
+  Object.assign(menu.style, { left: `${left}px`, top: `${top}px` });
+  document.body.classList.add('picker-open');
+  setTimeout(() => { document.addEventListener('click', outside, true); document.addEventListener('keydown', esc); window.addEventListener('scroll', close, true); });
+  menu.querySelector('.picker-item')?.focus({ preventScroll: true });
+  openPicker = menu;
+}
+
+// MyAnimeList-style score labels, shown in the user's score format.
+const SCORE_WORDS = { 10: 'Masterpiece', 9: 'Great', 8: 'Very good', 7: 'Good', 6: 'Fine', 5: 'Average', 4: 'Bad', 3: 'Very bad', 2: 'Horrible', 1: 'Appalling' };
+
+/** One-tap rating: a select with the score scale (and MAL-style words on the 10-point scales). */
+export function quickRating(media) {
+  const entry = getEntry(media.id);
+  const fmt = getSettings().scoreFormat;
+  const f = SCORE_FORMATS[fmt];
+  const steps = [];
+  for (let v = f.max; v >= f.step; v -= fmt === 'point100' ? 5 : f.step) steps.push(+v.toFixed(1));
+  const current = entry?.score ? toDisplayScore(entry.score, fmt) : '';
+  const label = (v) => fmt === 'star5' ? `${'★'.repeat(v)}${'☆'.repeat(5 - v)}`
+    : fmt === 'point100' ? `${v}` : `${fmt === 'point10d' ? v.toFixed(1) : v}${Number.isInteger(v) && SCORE_WORDS[v] ? ` – ${SCORE_WORDS[v]}` : ''}`;
+  return h('label.quick-rate', h('span.quick-rate-label', 'Your rating'),
+    h('select', {
+      'aria-label': `Your rating for ${media.title}`,
+      onchange: (e) => {
+        const v = e.target.value;
+        saveEntry(media, { score: v ? fromDisplayScore(v, fmt) : 0, ...(getEntry(media.id) ? {} : { status: 'completed' }) });
+        toast(v ? `Rated ${label(Number(v)).split(' – ')[0]}` : 'Rating cleared');
+      },
+    }, h('option', { value: '' }, 'Not rated'), steps.map((v) => h('option', { value: v, selected: String(v) === String(current) }, label(v)))));
+}

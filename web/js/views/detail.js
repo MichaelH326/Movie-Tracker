@@ -1,7 +1,7 @@
 // Title page. Layout after Kitsu (banner, overlapping cover, tabs, library box), styling after AniList
 // (navy cards, ranking badges, two-sided cast cards), information density after MyAnimeList (data sidebar).
-import { getEntry, getSettings, saveEntry, removeEntry, statusLabel, STATUSES, STATUS_ORDER } from '../store.js';
-import { h, icon, poster, runtime, entryEditor, cardGrid, formatScore, progressBar, plusOne, paletteFor, toast, openEditor } from '../ui.js';
+import { getEntry, getSettings, saveEntry, statusLabel, STATUSES } from '../store.js';
+import { h, icon, poster, runtime, cardGrid, progressBar, plusOne, paletteFor, toast, statusPicker, quickRating } from '../ui.js';
 import { details, coverSource } from '../api.js';
 import { requestCover } from '../covers.js';
 
@@ -42,16 +42,19 @@ export default async function detail({ params: [id], query }) {
   const tab = tabs.some(([k]) => k === query.tab) ? query.tab : 'overview';
 
   const [pbg, pac] = paletteFor(media);
-  const banner = h('div.banner', { style: { '--hero-bg': pbg, '--hero-ac': pac, ...(media.backdrop ? { '--backdrop': `url("${media.backdrop}")` } : {}) } },
-    h('div.banner-shade'));
+  // Banner: the backdrop if there is one, else the poster itself, blurred, else the poster's palette.
+  const banner = h(`div.banner${!media.backdrop && media.poster ? '.from-poster' : ''}`, { style: {
+    '--hero-bg': pbg, '--hero-ac': pac,
+    ...(media.backdrop ? { '--backdrop': `url("${media.backdrop}")` } : media.poster ? { '--poster-img': `url("${media.poster}")` } : {}),
+  } }, h('div.banner-shade'));
   // Real backdrop, looked up live (not stored) when the title has none of its own.
   if (!media.backdrop) requestCover(media, (c) => { if (c?.backdrop) banner.style.setProperty('--backdrop', `url("${c.backdrop}")`); });
 
   const header = h('div.media-header',
     h('div.container.media-header-wrap',
       h('div.cover-col',
-        h('figure.cover', poster(media, 'lg'), media.posterCredit && h('figcaption.small.muted', media.posterCredit)),
-        listActions(media)),
+        h('figure.cover', poster(media, 'lg'), media.posterCredit && h('figcaption.small.muted', media.posterCredit.replace(/ · /g, ' ⋅ ')))),
+      entryBar(media),
       h('div.media-head-body',
         h('h1.media-title', media.title),
         media.originalTitle && media.originalTitle !== media.title && h('div.media-native', media.originalTitle),
@@ -77,32 +80,22 @@ function description(text) {
   return h('div', p, more);
 }
 
-/** "Add to List" with a status menu, plus a favourite heart (AniList / Kitsu library controls). */
-function listActions(media) {
+/** Everything about your entry in one place: status, favourite, rating, and episode progress for shows. */
+function entryBar(media) {
   const entry = getEntry(media.id);
   const st = entry && STATUSES[entry.status];
-  const menu = h('div.list-menu', { role: 'menu', hidden: true },
-    STATUS_ORDER.filter((s) => media.type === 'tv' || s !== 'paused').map((s) => h(`button${entry?.status === s ? '.on' : ''}`, {
-      type: 'button', role: 'menuitem', style: { '--c': STATUSES[s].color },
-      onclick: () => { saveEntry(media, { status: s }); toast(statusLabel(s, media.type)); },
-    }, statusLabel(s, media.type))),
-    h('hr'),
-    h('button', { type: 'button', role: 'menuitem', onclick: () => openEditor(media) }, icon('edit'), 'Open list editor'),
-    entry && h('button.danger', { type: 'button', role: 'menuitem', onclick: () => { removeEntry(media.id); toast('Removed from list'); } }, 'Remove from list'));
-  const toggle = h('button.list-caret', { type: 'button', 'aria-label': 'List options', 'aria-haspopup': 'menu', onclick: (e) => {
-    e.stopPropagation();
-    menu.hidden = !menu.hidden;
-    if (!menu.hidden) setTimeout(() => document.addEventListener('click', () => { menu.hidden = true; }, { once: true }));
-  } }, icon('chevron'));
-  const main = h('button.list-main', {
-    type: 'button',
-    onclick: () => (entry ? openEditor(media) : (saveEntry(media, { status: 'planning' }), toast(`Added “${media.title}” to Plan to watch`))),
-  }, entry ? statusLabel(entry.status, media.type) : 'Add to List');
+  const statusBtn = h(`button.status-btn${entry ? '.has-entry' : ''}`, {
+    type: 'button', 'aria-haspopup': 'menu', style: st ? { '--c': st.color } : null,
+    onclick: (e) => statusPicker(media, e.currentTarget),
+  }, entry ? [h('span.status-btn-dot'), statusLabel(entry.status, media.type)] : [icon('plus'), 'Add to list'], icon('chevron'));
   const fav = h(`button.fav-btn${entry?.favorite ? '.on' : ''}`, {
-    type: 'button', 'aria-pressed': String(Boolean(entry?.favorite)), 'aria-label': 'Favourite',
+    type: 'button', 'aria-pressed': String(Boolean(entry?.favorite)), 'aria-label': entry?.favorite ? 'Remove from favourites' : 'Add to favourites', title: 'Favourite',
     onclick: () => { const on = !getEntry(media.id)?.favorite; saveEntry(media, { favorite: on, ...(getEntry(media.id) ? {} : { status: 'planning' }) }); toast(on ? 'Added to favourites' : 'Removed from favourites'); },
   }, icon('heart'));
-  return h('div.list-actions', h(`div.list-split${entry ? '.has-entry' : ''}`, { style: st ? { '--c': st.color } : null }, main, toggle, menu), fav);
+  return h('div.entry-bar',
+    h('div.entry-main', statusBtn, fav),
+    entry && quickRating(media),
+    entry && media.type === 'tv' && h('div.entry-progress', h('span.quick-rate-label', 'Episodes'), h('div.entry-progress-row', progressBar(entry), plusOne(entry))));
 }
 
 function sidebar(media, staff) {
@@ -163,7 +156,7 @@ function mainFor(tab, media, staff) {
   if (tab === 'episodes') return [episodes(media)];
 
   const x = media.extra || {};
-  const out = [libraryBox(media)];
+  const out = [];
   const relations = [
     x.prequel && { ...x.prequel, rel: 'Prequel' },
     x.sequel && { ...x.sequel, rel: 'Sequel' },
@@ -189,19 +182,6 @@ function mainFor(tab, media, staff) {
 
 function section(title, body, moreHref) {
   return h('section.m-section', h('header.m-head', h('h2', title), moreHref && h('a.more', { href: moreHref }, 'View all')), body);
-}
-
-/** Kitsu-style library entry box, with the full editor folded away. */
-function libraryBox(media) {
-  const entry = getEntry(media.id);
-  const isTv = media.type === 'tv';
-  return h('section.library-box',
-    h('div.lib-row',
-      h('div', h('div.lib-label', 'Your library'),
-        h('div.lib-status', entry ? h('span.status-dot', { style: { '--c': STATUSES[entry.status].color } }, statusLabel(entry.status, media.type)) : 'Not in your library')),
-      entry && h('div', h('div.lib-label', 'Your score'), h('div.lib-value', entry.score ? formatScore(entry.score) : '–')),
-      entry && isTv && h('div.lib-progress', h('div.lib-label', 'Progress'), h('div.lib-progress-row', progressBar(entry), plusOne(entry)))),
-    h('details.more-fields', h('summary', entry ? 'Edit score, dates and notes' : 'Add with score, dates and notes'), entryEditor(media)));
 }
 
 function charCard(c) {

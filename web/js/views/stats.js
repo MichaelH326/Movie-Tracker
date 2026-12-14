@@ -1,5 +1,5 @@
-import { getEntries, getSettings, STATUS_ORDER, STATUSES, statusLabel, formatScore, toDisplayScore, SCORE_FORMATS } from '../store.js';
-import { h, card } from '../ui.js';
+import { getEntries, getActivity, getSettings, STATUS_ORDER, STATUSES, statusLabel, formatScore, toDisplayScore, SCORE_FORMATS } from '../store.js';
+import { h, card, poster } from '../ui.js';
 
 /** Minutes watched for one entry, counting rewatches. */
 function minutesWatched(e) {
@@ -122,5 +122,26 @@ export default async function stats() {
   if (top.length) page.append(h('section.shelf', h('header.shelf-head', h('h2', 'Highest rated')), h('div.shelf-row', top.map((e) => card(e.media)))));
   const favs = entries.filter((e) => e.favorite);
   if (favs.length) page.append(h('section.shelf', h('header.shelf-head', h('h2', 'Favorites')), h('div.shelf-row', favs.map((e) => card(e.media)))));
+  // Recent activity (moved here from Home, which now focuses on what to watch).
+  const activity = getActivity(20);
+  if (activity.length) {
+    page.append(h('section.panel.activity',
+      h('h2', 'Recent activity'),
+      h('ol.feed-list', activity.map((a) => h('li',
+        h('a', { href: `#/title/${a.id}`, tabIndex: -1 }, poster({ title: a.title, poster: a.poster, genres: a.genres, year: a.year }, 'xs')),
+        h('div', h('a.feed-title', { href: `#/title/${a.id}` }, a.title), h('div.muted.small', a.text, ' ⋅ ', timeAgo(a.ts))))))));
+  }
   return page;
+}
+
+function timeAgo(ts) {
+  const sec = Math.round((Date.now() - ts) / 1000);
+  if (sec < 60) return 'just now';
+  const units = [[60, 'm'], [24, 'h'], [7, 'd'], [4.35, 'w'], [12, 'mo'], [Infinity, 'y']];
+  let v = sec / 60;
+  for (const [n, u] of units) {
+    if (v < n) return `${Math.floor(v)}${u} ago`;
+    v /= n;
+  }
+  return '';
 }

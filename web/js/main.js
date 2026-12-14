@@ -33,6 +33,7 @@ const NAV = [
   ['list', '#/list', 'Library'],
   ['stats', '#/stats', 'Stats'],
 ];
+const TAB_ICONS = { home: 'home', browse: 'search', top: 'trophy', list: 'library', settings: 'gear' };
 const MOBILE_NAV = [...NAV.filter(([k]) => k !== 'stats'), ['settings', '#/settings', 'Settings']];
 
 function parseHash() {
@@ -68,7 +69,7 @@ function shell() {
       h('label.search', icon('search'), searchInput),
       (navEls.settings = h('a.icon-btn.nav-gear', { href: '#/settings', 'aria-label': 'Settings', title: 'Settings' }, icon('gear')))),
     main,
-    h('nav.tabbar', { 'aria-label': 'Main' }, MOBILE_NAV.map(([key, href, label]) => h('a', { href, dataset: { key } }, label))));
+    h('nav.tabbar', { 'aria-label': 'Main' }, MOBILE_NAV.map(([key, href, label]) => h('a', { href, dataset: { key } }, icon(TAB_ICONS[key]), h('span', label)))));
 }
 
 function applySettings() {
