@@ -1,5 +1,5 @@
 import { getEntry, getSettings, statusLabel } from '../store.js';
-import { h, icon, poster, runtime, entryEditor, quickStatus, shelf, formatScore, progressBar, plusOne } from '../ui.js';
+import { h, icon, poster, runtime, entryEditor, quickStatus, shelf, formatScore, progressBar, plusOne, paletteFor } from '../ui.js';
 import { details } from '../api.js';
 
 export default async function detail({ params: [id] }) {
@@ -24,7 +24,8 @@ export default async function detail({ params: [id] }) {
   const links = Object.entries(media.links || {}).filter(([, url]) => url);
   const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
 
-  const hero = h('section.hero', media.backdrop ? { style: { '--backdrop': `url("${media.backdrop}")` } } : null,
+  const [pbg, pac] = paletteFor(media);
+  const hero = h('section.hero', { style: { '--hero-bg': pbg, '--hero-ac': pac, ...(media.backdrop ? { '--backdrop': `url("${media.backdrop}")` } : {}) } },
     h('div.hero-inner',
       h('figure.hero-poster', poster(media, 'lg'), media.posterCredit && h('figcaption.small.muted', 'Image: ', media.posterCredit)),
       h('div.hero-body',

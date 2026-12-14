@@ -1,5 +1,5 @@
-import { getEntries, getActivity, getSettings, statusLabel } from '../store.js';
-import { h, poster, titleHref, shelf, metaLine, progressBar, plusOne, formatScore } from '../ui.js';
+import { getEntries, getEntry, getActivity, getSettings, statusLabel, saveEntry } from '../store.js';
+import { h, icon, poster, titleHref, shelf, metaLine, progressBar, plusOne, formatScore, paletteFor, toast, runtime } from '../ui.js';
 import { section, sectionsFor, provider } from '../api.js';
 import { libraryStats } from './stats.js';
 
@@ -32,6 +32,14 @@ export default async function home() {
         showsEnabled ? ' and show' : '', '.'),
       h('a.btn.small', { href: '#/settings' }, 'Settings')));
   }
+
+  // Spotlight: a well-known title that isn't in the library yet (changes daily).
+  try {
+    const [ms] = sectionsFor('movie');
+    const { items } = await section('movie', ms.key);
+    const pool = items.filter((m) => !getEntry(m.id) && m.overview).slice(0, 20);
+    if (pool.length) page.append(spotlight(pool[new Date().getDate() % pool.length]));
+  } catch { /* the shelves below report errors */ }
 
   // Summary strip: the numbers MAL/AniList users check first.
   page.append(h('section.summary',
@@ -85,11 +93,27 @@ export default async function home() {
     h('h2', 'Activity'),
     activity.length
       ? h('ol.feed-list', activity.map((a) => h('li',
-          h('a', { href: `#/title/${a.id}` }, poster({ title: a.title, poster: a.poster }, 'xs')),
+          h('a', { href: `#/title/${a.id}` }, poster({ title: a.title, poster: a.poster, genres: a.genres, year: a.year }, 'xs')),
           h('div', h('div', h('a.feed-title', { href: `#/title/${a.id}` }, a.title)), h('div.muted.small', a.text, ' · ', timeAgo(a.ts))))))
       : h('p.empty', 'Your updates will show up here.'));
 
   cols.append(left, feed);
   page.append(cols);
   return page;
+}
+
+function spotlight(m) {
+  const [bg, ac] = paletteFor(m);
+  const facts = [m.year, m.type === 'tv' ? (m.episodes ? `${m.episodes} episodes` : 'Series') : m.runtime ? runtime(m.runtime) : null, m.director && `Dir. ${m.director.split(', ')[0]}`].filter(Boolean);
+  return h('section.spotlight', { style: { '--hero-bg': bg, '--hero-ac': ac } },
+    h('a.spotlight-art', { href: titleHref(m), 'aria-label': m.title }, poster(m)),
+    h('div.spotlight-body',
+      h('div.eyebrow', 'Spotlight'),
+      h('h2.spotlight-title', h('a', { href: titleHref(m) }, m.title)),
+      h('div.facts', facts.join(' · ')),
+      m.genres?.length ? h('div.tags', m.genres.map((g) => h('span.tag', g))) : null,
+      h('p.spotlight-text', m.overview),
+      h('div.row',
+        h('button.btn', { type: 'button', onclick: () => { saveEntry(m, { status: 'planning' }); toast(`Added “${m.title}” to Plan to watch`); } }, icon('plus'), 'Plan to watch'),
+        h('a.btn-ghost', { href: titleHref(m) }, 'Details'))));
 }

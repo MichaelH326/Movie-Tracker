@@ -92,12 +92,13 @@ export function getActivity(limit = 30) {
 
 // Only the fields needed to render lists offline.
 function snapshot(media) {
-  const { id, tmdbId, type, title, year, poster, backdrop, genres, runtime, episodes, seasons } = media;
-  return { id, tmdbId, type, title, year, poster, backdrop, genres: genres || [], runtime: runtime || 0, episodes: episodes || 0, seasons: seasons || 0 };
+  const { id, tmdbId, type, title, year, poster, backdrop, genres, runtime, episodes, seasons, director } = media;
+  return { id, tmdbId, type, title, year, poster, backdrop, genres: genres || [], runtime: runtime || 0, episodes: episodes || 0, seasons: seasons || 0, director: director || '' };
 }
 
 function log(entry, text) {
-  state.activity.unshift({ ts: Date.now(), id: entry.id, type: entry.media.type, title: entry.media.title, poster: entry.media.poster, text });
+  const { title, poster, genres, year } = entry.media;
+  state.activity.unshift({ ts: Date.now(), id: entry.id, type: entry.media.type, title, poster, genres, year, text });
   state.activity.length = Math.min(state.activity.length, 300);
 }
 

@@ -64,21 +64,79 @@ export const icon = (name) => {
   return svg;
 };
 
-// A stable tint per title so placeholder posters are distinguishable without images.
-function hue(str) {
-  let x = 0;
-  for (const ch of str) x = (x * 31 + ch.charCodeAt(0)) >>> 0;
-  return x % 360;
+// ---------- generated poster art ----------
+// Most open-licensed titles have no poster, so every title gets a designed one: a palette from its
+// main genre, one of four layouts picked by a stable hash, type sized to the title.
+// [background, accent, ink]
+const PALETTES = {
+  Horror: ['#170b0d', '#b3202a', '#efe3d3'],
+  'Science Fiction': ['#091a21', '#2fbfb0', '#dcf3ef'],
+  Comedy: ['#f4c548', '#d8432a', '#1e1a12'],
+  Romance: ['#f2d4cd', '#c23c5c', '#3b1620'],
+  Animation: ['#2856c4', '#ffd23f', '#fff8e8'],
+  Western: ['#c9783a', '#2b1a0f', '#f7e4c7'],
+  Drama: ['#1e2939', '#d0ae70', '#ece6da'],
+  Crime: ['#101010', '#e6b43a', '#f3efe6'],
+  Documentary: ['#ecebe5', '#e04d37', '#161616'],
+  War: ['#393d28', '#c7b886', '#eee8d4'],
+  Fantasy: ['#291d47', '#d8aaff', '#f3ebff'],
+  Music: ['#1a0f2f', '#ff4f9b', '#ffe9f3'],
+  Thriller: ['#141a21', '#bcc7d3', '#eff3f6'],
+  Family: ['#82c9ea', '#f25c54', '#10263b'],
+  History: ['#dbc9a4', '#7c3f1d', '#2b1e13'],
+  Action: ['#1b1b1b', '#ff6b1c', '#f6f2eb'],
+  Adventure: ['#1e3c2a', '#ebb64d', '#f2ebd9'],
+  Mystery: ['#15163a', '#9090ff', '#e8e8ff'],
+};
+const LAYOUTS = ['disc', 'band', 'frame', 'year'];
+
+function hash(str) {
+  let x = 2166136261;
+  for (const ch of str) x = Math.imul(x ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return x;
+}
+
+export function paletteFor(media) {
+  const g = (media.genres || []).find((x) => PALETTES[x]);
+  if (g) return PALETTES[g];
+  const hue = hash(media.title || '?') % 360;
+  return [`hsl(${hue} 30% 16%)`, `hsl(${(hue + 40) % 360} 70% 62%)`, `hsl(${hue} 30% 92%)`];
+}
+
+function posterArt(media, wrap) {
+  const title = media.title || 'Untitled';
+  const n = hash(title + (media.year || ''));
+  const layout = LAYOUTS[n % LAYOUTS.length];
+  const [bg, accent, ink] = paletteFor(media);
+  const len = title.length;
+  const longest = Math.max(...title.split(/\s+/).map((w) => w.length));
+  // Size by total length, then cap so the longest word fits the width (bold condensed caps ≈ 0.6em each, plus margin).
+  const k = Math.min(len <= 6 ? 24 : len <= 10 ? 18 : len <= 16 ? 14 : len <= 26 ? 11 : len <= 40 ? 9 : 7.5, 76 / (longest * 0.64));
+  wrap.classList.add('poster-blank', `pl-${layout}`);
+  wrap.style.setProperty('--bg', bg);
+  wrap.style.setProperty('--ac', accent);
+  wrap.style.setProperty('--ink', ink);
+  wrap.style.setProperty('--k', k);
+  wrap.style.setProperty('--r', `${(n >> 4) % 60 - 30}deg`);
+  wrap.style.setProperty('--x', `${38 + ((n >> 8) % 34)}%`);
+  // Layout lives on an inner element: the poster is the size container, and a container's own
+  // padding can't use its own cqw units.
+  wrap.append(h('div.pa',
+    h('span.pa-shape', { 'aria-hidden': 'true' }),
+    layout === 'year' && media.year ? h('span.pa-year', { 'aria-hidden': 'true' }, String(media.year).slice(-2)) : null,
+    h('span.pa-title', title),
+    h('span.pa-meta', [media.year, media.director ? media.director.split(', ')[0] : media.type === 'tv' ? 'Series' : ''].filter(Boolean).join(' · '))));
 }
 
 export function poster(media, size = '') {
   const wrap = h(`div.poster${size ? '.poster-' + size : ''}`);
   if (media.poster) {
-    wrap.append(h('img', { src: media.poster, alt: '', loading: 'lazy', decoding: 'async' }));
+    const img = h('img', { src: media.poster, alt: '', loading: 'lazy', decoding: 'async' });
+    // A dead or blocked image falls back to generated art instead of a broken-image icon.
+    img.addEventListener('error', () => { img.remove(); posterArt(media, wrap); }, { once: true });
+    wrap.append(img);
   } else {
-    wrap.classList.add('poster-blank');
-    wrap.style.setProperty('--h', hue(media.title || '?'));
-    wrap.append(h('span.poster-title', media.title), h('span.poster-year', media.year || ''));
+    posterArt(media, wrap);
   }
   return wrap;
 }
@@ -128,6 +186,7 @@ export function cardGrid(items, empty = 'Nothing here yet.') {
 }
 
 export function shelf(title, items, moreHref) {
+  if (!items.length) return document.createDocumentFragment(); // empty shelves are just noise
   return h('section.shelf',
     h('header.shelf-head', h('h2', title), moreHref && h('a.more', { href: moreHref }, 'See all')),
     items.length ? h('div.shelf-row', items.map(card)) : h('p.empty', 'Nothing here yet.'));

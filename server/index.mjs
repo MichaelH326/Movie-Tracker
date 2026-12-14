@@ -34,6 +34,7 @@ function toMedia(r, { full = false } = {}) {
     overview: r.overview || r.description || '', poster: r.poster || '', backdrop: r.backdrop || '',
     genres: JSON.parse(r.genres || '[]'), rating: r.rating || 0, votes: 0,
     runtime: r.runtime || 0, episodes: r.episodes || 0, seasons: r.seasons || 0,
+    director: r.director || '',
   };
   if (!full) return m;
   return {
