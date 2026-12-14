@@ -1,8 +1,9 @@
 // Artwork for movies, from two sources:
 //
-// 1. Free posters linked from Wikidata (always on). Wikidata's "film poster" (P3383) and "image" (P18)
-//    point to files on Wikimedia Commons, which only hosts freely licensed media: mostly public-domain
-//    posters of older films. Each file's author and license are looked up and stored for attribution.
+// 1. Free posters linked from Wikidata (always on). Wikidata's "film poster" (P3383) points to files on
+//    Wikimedia Commons, which only hosts freely licensed media: mostly public-domain posters of older films.
+//    Each file's author and license are looked up and stored for attribution. (The generic "image" property
+//    is not used: for films it is often a logo, a still or an unrelated photo.)
 //
 // 2. TMDB artwork (opt-in: set TMDB_API_KEY). For films that still have no poster, fetch the poster and
 //    backdrop image paths for the film's TMDB id (from Wikidata). Images stay hosted by TMDB and are shown
@@ -52,18 +53,11 @@ export async function freePosters(db) {
   log(`posters: checking ${films.length} movies for free posters on Wikidata`);
   const found = new Map(); // qid -> file
   for (const part of chunk(films, 400)) {
-    const rows = await sparql(`SELECT ?film ?poster ?image WHERE {
+    const rows = await sparql(`SELECT ?film ?poster WHERE {
       VALUES ?film { ${part.map((q) => 'wd:' + q).join(' ')} }
-      OPTIONAL { ?film wdt:P3383 ?poster }
-      OPTIONAL { ?film wdt:P18 ?image }
-      FILTER(BOUND(?poster) || BOUND(?image))
+      ?film wdt:P3383 ?poster
     }`).catch((err) => { log(`  posters: query failed (${err.message.slice(0, 50)})`); return []; });
-    for (const b of rows) {
-      const q = qidOf(b.film.value);
-      // A real poster beats a general image (often a still or a photo of the set).
-      if (b.poster) found.set(q, fileOf(b.poster.value));
-      else if (b.image && !found.has(q)) found.set(q, fileOf(b.image.value));
-    }
+    for (const b of rows) found.set(qidOf(b.film.value), fileOf(b.poster.value));
   }
   log(`posters: ${found.size} candidate images; confirming licenses`);
   const lic = await credits([...new Set(found.values())]);
@@ -111,4 +105,27 @@ export async function tmdbArtwork(db, key) {
   }
   flush();
   log(`tmdb: done (${posters} posters added)`);
+}
+
+/** Remove Commons images that aren't the film's actual poster (P3383), e.g. from older builds that used P18. */
+export async function pruneNonPosters(db) {
+  const rows = db.prepare("SELECT title_id, source_id FROM sources WHERE source = 'commons' AND title_id LIKE 'movie:%'").all();
+  const keep = new Set();
+  for (const part of chunk(rows, 400)) {
+    const res = await sparql(`SELECT ?film ?poster WHERE {
+      VALUES ?film { ${part.map((r) => 'wd:' + r.title_id.slice(6)).join(' ')} }
+      ?film wdt:P3383 ?poster
+    }`);
+    for (const b of res) keep.add(`movie:${qidOf(b.film.value)}|${fileOf(b.poster.value)}`);
+  }
+  let removed = 0;
+  transaction(db, () => {
+    for (const r of rows) {
+      if (keep.has(`${r.title_id}|${r.source_id}`)) continue;
+      db.prepare('UPDATE titles SET poster = NULL, poster_credit = NULL WHERE id = ?').run(r.title_id);
+      db.prepare("DELETE FROM sources WHERE title_id = ? AND source = 'commons'").run(r.title_id);
+      removed++;
+    }
+  });
+  log(`posters: kept ${rows.length - removed} real posters, removed ${removed} other images`);
 }
