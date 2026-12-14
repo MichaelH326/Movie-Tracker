@@ -13,6 +13,7 @@ export const LICENSES = {
   wikipedia: { name: 'Wikipedia', license: 'CC BY-SA 4.0', url: 'https://en.wikipedia.org/wiki/Wikipedia:Copyrights' },
   commons: { name: 'Wikimedia Commons', license: 'Per-file free license (credited per image)', url: 'https://commons.wikimedia.org/wiki/Commons:Licensing' },
   tvmaze: { name: 'TVmaze', license: 'CC BY-SA 4.0', url: 'https://www.tvmaze.com/api#licensing' },
+  tmdb: { name: 'TMDB', license: 'Images via the TMDB API; not endorsed or certified by TMDB', url: 'https://www.themoviedb.org/' },
 };
 
 const SCHEMA = `

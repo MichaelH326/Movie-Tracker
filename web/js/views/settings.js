@@ -1,6 +1,6 @@
 import { getSettings, updateSettings, SCORE_FORMATS, exportData, importData, clearAll, getEntries } from '../store.js';
 import { h, toast } from '../ui.js';
-import { testKey, provider, catalogMeta } from '../api.js';
+import { testKey, provider, catalogMeta, snapshotInfo } from '../api.js';
 
 function toggle(label, desc, checked, onChange) {
   const input = h('input', { type: 'checkbox', role: 'switch', checked, onchange: (e) => onChange(e.target.checked) });
@@ -82,11 +82,12 @@ export default async function settings() {
 const PROVIDER_LABEL = {
   reeltrack: ['Reeltrack catalog', 'var(--st-completed)'],
   tmdb: ['TMDB (your key)', 'var(--st-watching)'],
+  snapshot: ['Bundled catalog snapshot (offline)', 'var(--st-watching)'],
   demo: ['Demo catalog (offline)', 'var(--st-paused)'],
 };
 
 function catalogPanel(s) {
-  const meta = catalogMeta();
+  const meta = catalogMeta() || snapshotInfo();
   const [label, color] = PROVIDER_LABEL[provider()];
   const urlInput = h('input', { type: 'url', value: s.serverUrl, placeholder: 'Same site (default), e.g. https://reeltrack.example.com', spellcheck: false });
   const counts = meta?.counts ? [meta.counts.movie && `${meta.counts.movie.toLocaleString()} movies`, meta.counts.tv && `${meta.counts.tv.toLocaleString()} shows`].filter(Boolean).join(' · ') : '';
@@ -97,7 +98,7 @@ function catalogPanel(s) {
     h('div.catalog-status', { style: { '--c': color } }, 'Using: ', label, counts && h('span.muted', ` · ${counts}`)),
     h('label.setting', h('div', h('div.setting-label', 'Source')),
       h('select', { onchange: (e) => updateSettings({ catalog: e.target.value }) },
-        [['auto', 'Automatic'], ['reeltrack', 'Reeltrack catalog'], ['tmdb', 'TMDB'], ['demo', 'Demo catalog']]
+        [['auto', 'Automatic'], ['reeltrack', 'Reeltrack server'], ['tmdb', 'TMDB'], ['demo', 'Demo set']]
           .map(([v, l]) => h('option', { value: v, selected: v === s.catalog }, l)))),
     h('form.key-row', { onsubmit: (e) => { e.preventDefault(); updateSettings({ serverUrl: urlInput.value.trim() }); toast('Catalog server saved'); } },
       urlInput, h('button.btn', { type: 'submit' }, 'Save')),

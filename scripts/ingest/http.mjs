@@ -10,6 +10,7 @@ const PACE = {
   'en.wikipedia.org': 250,      // Action API: rate-limited per IP for anonymous clients
   'en.wikipedia.org/rest': 40,  // REST summaries are edge-cached; Wikimedia allows far more than 25/s
   'api.tvmaze.com': 550,        // TVmaze: 20 calls / 10 s per IP
+  'api.themoviedb.org': 50,     // TMDB: ~50 requests/s allowed; stay well under
 };
 const last = new Map();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

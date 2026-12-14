@@ -24,13 +24,16 @@ export async function init() {
       // No Reeltrack server reachable.
     }
   }
-  active = s.catalog === 'demo' ? 'demo' : s.tmdbKey && s.catalog !== 'reeltrack' ? 'tmdb' : 'demo';
-  return active;
+  if (s.catalog !== 'demo' && s.tmdbKey && s.catalog !== 'reeltrack') return (active = 'tmdb');
+  // No server and no TMDB: the bundled snapshot of the catalog's top titles, else the tiny demo set.
+  if (s.catalog !== 'tmdb' && await loadSnapshot()) return (active = 'snapshot');
+  return (active = 'demo');
 }
 
 export const provider = () => active;
 export const catalogMeta = () => meta;
 export const isLive = () => active !== 'demo';
+export const snapshotInfo = () => snap && { builtAt: snap.builtAt, counts: snap.counts, sources: Object.values(snap.licenses) };
 
 function serverBase() {
   const url = (getSettings().serverUrl || '').trim().replace(/\/+$/, '');
@@ -218,7 +221,116 @@ const demo = {
   findByImdb: async () => { throw new Error('Opening IMDb titles needs the Reeltrack catalog or a TMDB key (see Settings).'); },
 };
 
-const P = { reeltrack, tmdb, demo };
+// ============================ bundled snapshot ============================
+// data/snapshot.json is exported from the catalog (npm run snapshot): real summaries, genres and cast for the
+// most popular titles, so static hosting and offline use work without a server.
+
+let snap = null;
+async function loadSnapshot() {
+  if (snap) return true;
+  try {
+    const data = await fetchJSON(new URL('../data/snapshot.json', import.meta.url).href, 8000);
+    const byId = new Map(data.titles.map((t) => [t.id, t]));
+    const counts = { movie: 0, tv: 0 };
+    for (const t of data.titles) counts[t.type]++;
+    snap = { ...data, byId, counts };
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function snapMedia(t) {
+  const L = snap.licenses;
+  const links = {
+    imdb: t.imdbId ? `https://www.imdb.com/title/${t.imdbId}/` : '',
+    wikipedia: t.enwiki ? `https://en.wikipedia.org/wiki/${encodeURIComponent(t.enwiki.replace(/ /g, '_'))}` : '',
+    wikidata: t.wikidataId ? `https://www.wikidata.org/wiki/${t.wikidataId}` : '',
+    tvmaze: t.tvmazeId ? `https://www.tvmaze.com/shows/${t.tvmazeId}` : '',
+  };
+  return {
+    votes: 0, runtime: 0, episodes: 0, seasons: 0, rating: 0, poster: '', backdrop: '', originalTitle: '', cast: [], seasonList: [], ...t,
+    ratingSource: t.rating ? (t.type === 'tv' ? 'TVmaze' : 'Rating') : '', links,
+    sources: (t.sources || []).map(([key, sourceUrl]) => ({ ...L[key], key, sourceUrl })),
+  };
+}
+const snapList = (type) => snap.titles.filter((t) => t.type === type);
+const pageOf = (items, page = 1) => {
+  const size = 30, p = Math.max(1, Number(page) || 1);
+  return { items: items.slice((p - 1) * size, p * size).map(snapMedia), totalPages: Math.max(1, Math.ceil(items.length / size)) };
+};
+const byPop = (a, b) => b.popularity - a.popularity;
+const today = () => new Date().toISOString().slice(0, 10);
+
+const snapshot = {
+  sections: {
+    movie: [
+      { key: 'popular', title: 'Popular' },
+      { key: 'recent', title: 'Recent releases' },
+      { key: 'upcoming', title: 'Coming soon' },
+      { key: 'acclaimed', title: 'Award winners' },
+      { key: 'classics', title: 'Classics' },
+    ],
+    tv: [
+      { key: 'popular', title: 'Popular' },
+      { key: 'airing', title: 'Airing now' },
+      { key: 'top_rated', title: 'Top rated' },
+      { key: 'classics', title: 'Classics' },
+    ],
+  },
+  sorts: reeltrack.sorts,
+  async section(type, key, page) {
+    const all = snapList(type);
+    const t = today();
+    const pick = {
+      popular: () => all.filter((x) => !x.date || x.date <= t).sort(byPop),
+      recent: () => all.filter((x) => x.date && x.date <= t && x.year >= new Date().getFullYear() - 3).sort((a, b) => b.date.localeCompare(a.date)),
+      upcoming: () => all.filter((x) => x.date > t).sort(byPop),
+      acclaimed: () => all.filter((x) => x.awards).sort((a, b) => b.awards - a.awards || byPop(a, b)),
+      classics: () => all.filter((x) => x.year && x.year < (type === 'tv' ? 2000 : 1980)).sort(byPop),
+      airing: () => all.filter((x) => x.status === 'Running').sort(byPop),
+      top_rated: () => all.filter((x) => x.rating).sort((a, b) => b.rating - a.rating),
+    }[key];
+    return pageOf(pick ? pick() : [], page);
+  },
+  async search(q, types) {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const hay = (t) => `${t.title} ${t.originalTitle || ''} ${t.director || ''} ${(t.cast || []).map((c) => c.name).join(' ')}`.toLowerCase();
+    return snap.titles.filter((t) => types.includes(t.type) && words.every((w) => hay(t).includes(w)))
+      .sort((a, b) => Number(b.title.toLowerCase().startsWith(words[0])) - Number(a.title.toLowerCase().startsWith(words[0])) || byPop(a, b))
+      .slice(0, 40).map(snapMedia);
+  },
+  async genres(type) {
+    return [...new Set(snapList(type).flatMap((t) => t.genres))].sort().map((name) => ({ id: name, name }));
+  },
+  async discover(type, { genre, sort, page }) {
+    let items = snapList(type).filter((t) => !genre || t.genres.includes(genre));
+    const sorters = {
+      newest: (a, b) => (b.date || '').localeCompare(a.date || ''), oldest: (a, b) => (a.date || '9').localeCompare(b.date || '9'),
+      title: (a, b) => a.title.localeCompare(b.title), rating: (a, b) => (b.rating || 0) - (a.rating || 0) || byPop(a, b),
+    };
+    items = [...items].sort(sorters[sort] || byPop);
+    return pageOf(items, page);
+  },
+  async details(id) {
+    const t = snap.byId.get(id);
+    if (!t) throw new Error('This title isn’t in the bundled catalog. Connect a Reeltrack server in Settings to see everything.');
+    const dirs = (t.director || '').split(', ').filter(Boolean);
+    const recs = snapList(t.type).filter((x) => x.id !== id).map((x) => {
+      let s = x.genres.filter((g) => t.genres.includes(g)).length * 8 + x.popularity * 0.5;
+      if (dirs.some((d) => (x.director || '').includes(d))) s += 25;
+      return [s, x];
+    }).sort((a, b) => b[0] - a[0]).slice(0, 12).map(([, x]) => snapMedia(x));
+    return { ...snapMedia(t), recommendations: recs };
+  },
+  async findByImdb(imdb) {
+    const t = snap.titles.find((x) => x.imdbId === imdb);
+    if (!t) throw new Error(`${imdb} isn’t in the bundled catalog.`);
+    return snapMedia(t);
+  },
+};
+
+const P = { reeltrack, tmdb, snapshot, demo };
 const current = () => P[active];
 
 // ================================ public API ================================
@@ -247,8 +359,9 @@ export async function details(id) {
   }
   const isReeltrackId = /^Q\d+$|^tvm\d+$/.test(rawId);
   if (isReeltrackId) {
-    if (active !== 'reeltrack') throw new Error('This title comes from the Reeltrack catalog. Start the server or set its URL in Settings.');
-    return reeltrack.details(id);
+    if (active === 'reeltrack') return reeltrack.details(id);
+    if (snap?.byId.has(id) || await loadSnapshot().then(() => snap?.byId.has(id))) return snapshot.details(id);
+    throw new Error('This title comes from the Reeltrack catalog. Start the server or set its URL in Settings.');
   }
   if (!getSettings().tmdbKey) throw new Error('This title comes from TMDB. Add a TMDB key in Settings to open it.');
   return tmdb.details(id);

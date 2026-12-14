@@ -177,7 +177,8 @@ export function card(media) {
       entry && h('span.card-status', { style: { '--c': STATUSES[entry.status].color } }, statusLabel(entry.status, media.type)),
       media.rating ? h('span.card-rating', (media.rating / 10).toFixed(1)) : null),
     h('div.card-title', media.title),
-    h('div.card-meta', metaLine(media)));
+    h('div.card-meta', metaLine(media)),
+    media.genres?.length ? h('div.card-genres', media.genres.slice(0, 2).join(' · ')) : null);
 }
 
 export function cardGrid(items, empty = 'Nothing here yet.') {

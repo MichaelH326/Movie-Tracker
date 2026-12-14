@@ -5,6 +5,8 @@
 //   npm run ingest -- --movies --from 2015 --to 2016   only movies, a year range
 //   npm run ingest -- --shows --show-details 200
 //   npm run ingest -- --wikipedia          only fill in missing summaries/images
+//   npm run ingest -- --posters            only add free posters linked from Wikidata
+//   TMDB_API_KEY=... npm run ingest -- --tmdb-images   optional: posters/backdrops from TMDB
 //
 // Options:
 //   --from YEAR / --to YEAR      movie release years (default 1920 .. next year)
@@ -21,6 +23,7 @@ import { listFilms, ingestFilmDetails, saveList, loadList } from './wikidata.mjs
 import { dirname, join } from 'node:path';
 import { enrichFromWikipedia } from './wikipedia.mjs';
 import { listShows, ingestShows } from './tvmaze.mjs';
+import { freePosters, tmdbArtwork } from './posters.mjs';
 import { log, USER_AGENT } from './http.mjs';
 
 const args = process.argv.slice(2);
@@ -30,7 +33,7 @@ const opt = (name, def) => {
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? Number(args[i + 1]) : def;
 };
 
-const only = ['movies', 'shows', 'wikipedia'].filter(flag);
+const only = ['movies', 'shows', 'wikipedia', 'posters', 'tmdb-images'].filter(flag);
 const run = (step) => only.length === 0 || only.includes(step);
 const nextYear = new Date().getFullYear() + 1;
 
@@ -65,6 +68,10 @@ if (run('shows')) {
 }
 
 if (run('wikipedia') || run('movies')) await enrichFromWikipedia(db);
+if (run('posters') || run('movies')) await freePosters(db);
+// Opt-in: TMDB artwork needs your own key and runs only when TMDB_API_KEY is set.
+if (process.env.TMDB_API_KEY && (run('tmdb-images') || only.length === 0)) await tmdbArtwork(db, process.env.TMDB_API_KEY);
+else if (flag('tmdb-images')) log('tmdb: set TMDB_API_KEY to fetch TMDB artwork');
 
 log('rebuilding search index');
 rebuildSearch(db);
