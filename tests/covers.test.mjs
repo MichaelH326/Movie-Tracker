@@ -1,4 +1,5 @@
-// Live covers: the server resolves cover links through TMDB (a local stand-in here) and stores nothing.
+// Cover links: looked up through TMDB's API (a local stand-in here) once, stored in the catalog, then served
+// from the database with no further API calls.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -19,6 +20,8 @@ before(async () => {
   upsertTitle(db, { id: 'movie:Q25188', type: 'movie', title: 'Inception', tmdb_id: '27205', imdb_id: 'tt1375666', genres: [], popularity: 90 });
   upsertTitle(db, { id: 'tv:tvm169', type: 'tv', title: 'Breaking Bad', imdb_id: 'tt0903747', genres: [], popularity: 99 });
   upsertTitle(db, { id: 'movie:Q1', type: 'movie', title: 'No Ids', genres: [], popularity: 1 });
+  upsertTitle(db, { id: 'movie:Q2', type: 'movie', title: 'Unknown to TMDB', imdb_id: 'tt0000001', genres: [], popularity: 1 });
+  upsertTitle(db, { id: 'movie:Q3', type: 'movie', title: 'Has a free poster', tmdb_id: '27205', poster: 'https://upload.wikimedia.org/free.jpg', genres: [], popularity: 1 });
   rebuildSearch(db);
   db.close();
 
@@ -45,22 +48,33 @@ before(async () => {
 
 after(() => { server?.kill(); fake?.close(); rmSync(dir, { recursive: true, force: true }); });
 
-test('covers: resolved live by TMDB id or IMDb id, cached in memory, never stored', async () => {
-  const get = async () => (await fetch(`http://localhost:${PORT}/api/covers?ids=movie:Q25188,tv:tvm169,movie:Q1`)).json();
+test('covers: looked up once through the API, stored, then served from the database', async () => {
+  const get = async () => (await fetch(`http://localhost:${PORT}/api/covers?ids=movie:Q25188,tv:tvm169,movie:Q1,movie:Q2,movie:Q3`)).json();
   const { covers, enabled } = await get();
   assert.equal(enabled, true);
   assert.deepEqual(covers['movie:Q25188'], { poster: 'https://img.example/t/p/w342/inc.jpg', backdrop: 'https://img.example/t/p/w1280/incb.jpg' });
   assert.equal(covers['tv:tvm169'].poster, 'https://img.example/t/p/w342/bb.jpg');
-  assert.equal(covers['movie:Q1'], null);
+  assert.equal(covers['movie:Q1'], null);                       // no id to look up by
+  assert.equal(covers['movie:Q2'], null);                       // TMDB has nothing
+  assert.equal(covers['movie:Q3'].poster, 'https://upload.wikimedia.org/free.jpg'); // free poster kept
+  assert.equal(covers['movie:Q3'].backdrop, 'https://img.example/t/p/w1280/incb.jpg'); // missing backdrop filled
 
-  const before = calls;
-  await get();
-  assert.equal(calls, before, 'second request is served from the in-memory cache');
-
+  // Stored in the catalog, with TMDB credited and recorded as a source.
   const db = openDb(dbPath);
-  const row = db.prepare("SELECT poster, backdrop FROM titles WHERE id = 'movie:Q25188'").get();
+  const row = db.prepare("SELECT poster, backdrop, poster_credit FROM titles WHERE id = 'movie:Q25188'").get();
+  const src = db.prepare("SELECT source_id FROM sources WHERE title_id = 'movie:Q2' AND source = 'tmdb'").get();
   db.close();
-  assert.equal(row.poster, null);
-  assert.equal(row.backdrop, null);
-  assert.equal((await (await fetch(`http://localhost:${PORT}/api/meta`)).json()).covers, true);
+  assert.equal(row.poster, 'https://img.example/t/p/w342/inc.jpg');
+  assert.equal(row.backdrop, 'https://img.example/t/p/w1280/incb.jpg');
+  assert.equal(row.poster_credit, 'TMDB');
+  assert.equal(src.source_id, 'none');
+
+  // Every later request is answered from the database: no third-party calls at all.
+  const before = calls;
+  const again = await get();
+  assert.equal(calls, before);
+  assert.deepEqual(again.covers, covers);
+  const title = await (await fetch(`http://localhost:${PORT}/api/title/movie:Q25188`)).json();
+  assert.equal(title.poster, 'https://img.example/t/p/w342/inc.jpg');
+  assert.equal(calls, before);
 });

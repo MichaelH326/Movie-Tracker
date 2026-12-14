@@ -42,7 +42,7 @@ export default async function settings() {
 
     h('section.panel',
       h('h2', 'Real cover art (TMDB)'),
-      h('p.muted', 'Add a free TMDB key (themoviedb.org → Settings → API) to show real posters and backdrops. Cover links are looked up live while you browse and are never saved; the images come straight from TMDB. Paste the API key or the read access token; it is stored only in this browser. A Reeltrack server started with TMDB_API_KEY provides covers to everyone, with no key needed here.'),
+      h('p.muted', 'Real posters and backdrops come from the catalog: the Reeltrack server stores each title’s cover link (looked up once through TMDB’s API), so browsing needs no third-party API. Without a server, you can add a free TMDB key here (themoviedb.org → Settings → API) and this browser will look covers up as you browse. The key is stored only in this browser.'),
       h('form.key-row', {
         onsubmit: async (e) => {
           e.preventDefault();

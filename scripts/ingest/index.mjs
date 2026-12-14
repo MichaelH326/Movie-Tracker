@@ -17,6 +17,7 @@
 //   --index-pages N              stop the TVmaze index walk after N pages (default: all)
 //   --wiki-limit N               only fetch summaries for the N most popular titles still missing one
 //   --ext-limit N                extended data (staff, studios, reviews...) for the N most popular movies missing it
+//   --tmdb-limit N               with --tmdb-images: store cover links for the N most popular titles missing one
 //   --relist                     fetch the movie list again instead of using the cached one
 //   --refresh                    re-fetch details for movies already in the catalog
 
@@ -76,7 +77,9 @@ if (run('posters') || run('movies')) await freePosters(db);
 // Opt-in: extra title-page data (staff, studios, critic scores, streaming links) from Wikidata.
 if (flag('extended')) await extendedMovies(db, { limit: opt('ext-limit', Infinity), refresh: flag('refresh') });
 // Opt-in: TMDB artwork needs your own key and runs only when TMDB_API_KEY is set.
-if (process.env.TMDB_API_KEY && (run('tmdb-images') || only.length === 0)) await tmdbArtwork(db, process.env.TMDB_API_KEY);
+if (process.env.TMDB_API_KEY && (run('tmdb-images') || only.length === 0)) {
+  await tmdbArtwork(db, { limit: opt('tmdb-limit', -1), types: flag('movies-only') ? ['movie'] : ['movie', 'tv'] });
+}
 else if (flag('tmdb-images')) log('tmdb: set TMDB_API_KEY to fetch TMDB artwork');
 
 log(`genres: refined for ${refineGenres(db)} movies`);

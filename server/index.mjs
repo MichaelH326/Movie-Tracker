@@ -15,7 +15,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { openDb, getMeta, LICENSES, DB_PATH } from './db.mjs';
-import { coversEnabled, coversFor } from './covers.mjs';
+import { coversEnabled, lookupCovers, storeCovers, pendingCoverRows } from './covers.mjs';
 
 const PORT = Number(process.env.PORT) || 8787;
 const WEB = resolve('web');
@@ -100,6 +100,8 @@ function rankings(r) {
   return out.sort((a, b) => a.rank - b.rank).slice(0, 4);
 }
 
+const inflight = new Map(); // title id -> pending cover lookup
+
 const SECTIONS = {
   movie: {
     popular: ["type = 'movie' AND date <= ?", () => [today()], 'popularity DESC'],
@@ -178,13 +180,22 @@ const routes = [
     sources: Object.values(LICENSES),
     covers: coversEnabled(),
   })],
-  // Live cover links (never stored): /api/covers?ids=movie:Q25188,tv:tvm169
+  // Cover links: served from the catalog. Titles without one are looked up through TMDB's API once (write-through),
+  // so later requests never call a third party. /api/covers?ids=movie:Q25188,tv:tvm169
   [/^\/api\/covers$/, async (_, q) => {
-    if (!coversEnabled()) return { covers: {}, enabled: false };
     const ids = (q.get('ids') || '').split(',').filter((id) => /^(movie|tv):[\w-]+$/.test(id)).slice(0, 60);
-    if (!ids.length) return { covers: {}, enabled: true };
-    const rows = db.prepare(`SELECT id, type, tmdb_id, imdb_id FROM titles WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids);
-    return { covers: await coversFor(rows), enabled: true };
+    if (!ids.length) return { covers: {}, enabled: coversEnabled() };
+    if (coversEnabled()) {
+      const todo = pendingCoverRows(db, ids).filter((r) => !inflight.has(r.id));
+      if (todo.length) {
+        const job = lookupCovers(todo).then((res) => storeCovers(db, res)).catch((err) => console.error('covers:', err.message));
+        for (const r of todo) inflight.set(r.id, job);
+        job.finally(() => todo.forEach((r) => inflight.delete(r.id)));
+      }
+      await Promise.all(ids.map((id) => inflight.get(id)).filter(Boolean));
+    }
+    const rows = db.prepare(`SELECT id, poster, backdrop FROM titles WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids);
+    return { covers: Object.fromEntries(rows.map((r) => [r.id, r.poster || r.backdrop ? { poster: r.poster || '', backdrop: r.backdrop || '' } : null])), enabled: coversEnabled() };
   }],
   [/^\/api\/genres$/, (_, q) => db.prepare(`SELECT genre, COUNT(*) AS n FROM title_genres g JOIN titles t ON t.id = g.title_id
       WHERE t.type = ? GROUP BY genre ORDER BY genre`).all(typeOf(q.get('type'))).map((g) => ({ id: g.genre, name: g.genre, count: g.n }))],
@@ -250,8 +261,7 @@ createServer(async (req, res) => {
       try {
         const out = await handler(m.slice(1), url.searchParams);
         if (out === null) return send(res, 404, JSON.stringify({ error: 'Not found' }), { 'content-type': 'application/json' });
-        // Cover links are cached briefly by browsers only; everything else for 5 minutes.
-        const maxAge = url.pathname === '/api/covers' ? 3600 : 300;
+        const maxAge = 300;
         return send(res, 200, JSON.stringify(out), { 'content-type': 'application/json', 'cache-control': `public, max-age=${maxAge}` });
       } catch (err) {
         console.error(err);

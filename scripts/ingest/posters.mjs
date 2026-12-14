@@ -5,13 +5,15 @@
 //    Each file's author and license are looked up and stored for attribution. (The generic "image" property
 //    is not used: for films it is often a logo, a still or an unrelated photo.)
 //
-// 2. TMDB artwork (opt-in: set TMDB_API_KEY). For films that still have no poster, fetch the poster and
-//    backdrop image paths for the film's TMDB id (from Wikidata). Images stay hosted by TMDB and are shown
-//    with TMDB attribution, under TMDB's API terms. Only image paths are stored, not TMDB's metadata.
+// 2. TMDB cover links (opt-in: set TMDB_API_KEY). For titles still missing a poster or backdrop, look up
+//    the image links by the title's TMDB or IMDb id (from Wikidata) through TMDB's official API and store
+//    them, so the app serves them from our database. Images stay hosted by TMDB and are shown with TMDB
+//    attribution. Only the image links are stored, not TMDB's metadata.
 
 import { createHash } from 'node:crypto';
 import { sparql, getJSON, chunk, log } from './http.mjs';
 import { recordSource, transaction } from '../../server/db.mjs';
+import { lookupCovers, storeCovers, pendingCoverRows } from '../../server/covers.mjs';
 
 const qidOf = (uri) => uri.slice(uri.lastIndexOf('/') + 1);
 const fileOf = (uri) => decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1)).replace(/ /g, '_');
@@ -75,36 +77,22 @@ export async function freePosters(db) {
   log(`posters: ${kept} free posters added`);
 }
 
-export async function tmdbArtwork(db, key) {
-  const rows = db.prepare(`SELECT id, tmdb_id, poster IS NULL AS needPoster FROM titles
-    WHERE type = 'movie' AND tmdb_id IS NOT NULL AND (poster IS NULL OR backdrop IS NULL) ORDER BY popularity DESC`).all();
-  log(`tmdb: fetching artwork for ${rows.length} movies`);
-  const headers = key.length > 40 ? { authorization: `Bearer ${key}` } : {};
-  const qs = key.length > 40 ? '' : `?api_key=${encodeURIComponent(key)}`;
-  let done = 0, posters = 0;
-  const pending = [];
-  const flush = () => transaction(db, () => {
-    const upd = db.prepare(`UPDATE titles SET poster = COALESCE(poster, ?), poster_credit = CASE WHEN poster IS NULL AND ? IS NOT NULL THEN 'TMDB' ELSE poster_credit END,
-      backdrop = COALESCE(backdrop, ?) WHERE id = ?`);
-    for (const p of pending.splice(0)) {
-      upd.run(p.poster, p.poster, p.backdrop, p.id);
-      recordSource(db, p.id, 'tmdb', p.tmdbId, `https://www.themoviedb.org/movie/${p.tmdbId}`);
-    }
-  });
-  for (const r of rows) {
-    const m = await getJSON(`https://api.themoviedb.org/3/movie/${r.tmdb_id}${qs}`, { headers, retries: 4 }).catch((err) => {
-      if (/401/.test(err.message)) throw new Error('TMDB rejected the key (401). Check TMDB_API_KEY.');
-      return null;
-    });
-    if (m && (m.poster_path || m.backdrop_path)) {
-      const poster = r.needPoster && m.poster_path ? `https://image.tmdb.org/t/p/w342${m.poster_path}` : null;
-      if (poster) posters++;
-      pending.push({ id: r.id, tmdbId: r.tmdb_id, poster, backdrop: m.backdrop_path ? `https://image.tmdb.org/t/p/w1280${m.backdrop_path}` : null });
-    }
-    if (++done % 500 === 0) { flush(); log(`tmdb: ${done}/${rows.length}`); }
+/**
+ * Store TMDB cover links for the catalog (official API, no scraping), most popular first. Titles already
+ * looked up are skipped, so the step resumes and never asks about the same title twice.
+ */
+export async function tmdbArtwork(db, { limit = -1, types = ['movie', 'tv'] } = {}) {
+  const rows = pendingCoverRows(db, null, { limit, types });
+  log(`tmdb: looking up cover links for ${rows.length} titles`);
+  let done = 0, found = 0;
+  for (const part of chunk(rows, 40)) {
+    const res = await lookupCovers(part);
+    storeCovers(db, res);
+    found += Object.values(res).filter(Boolean).length;
+    done += part.length;
+    if (done % 1000 < 40) log(`tmdb: ${done}/${rows.length} (${found} with art)`);
   }
-  flush();
-  log(`tmdb: done (${posters} posters added)`);
+  log(`tmdb: done; ${found} of ${done} titles have cover links stored`);
 }
 
 /** Remove Commons images that aren't the film's actual poster (P3383), e.g. from older builds that used P18. */

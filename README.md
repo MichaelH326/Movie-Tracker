@@ -43,8 +43,11 @@ Deliberately not used:
 
 - **Every title has art.** Titles without an image get a generated poster: a palette from the main genre, one of four layouts, and the title, year and director. Real images that fail to load fall back to it.
 - **Shows** use TVmaze images.
-- **Real covers, live (optional):** start the server with a free TMDB key, `TMDB_API_KEY=your_key npm start`. Cards and title pages then fetch real posters and backdrops as they scroll into view: one batched `/api/covers` request per screenful, looked up by each title's TMDB or IMDb ID (from Wikidata). **Nothing is stored.** Links live in a bounded in-memory cache for a day, browsers cache them for an hour, and the images load straight from TMDB. Without a server, a TMDB key saved in Settings does the same lookups from the browser. The app shows TMDB's required attribution; check [TMDB's API terms](https://www.themoviedb.org/api-terms-of-use) for your use (commercial use needs a TMDB licence).
-- **Movies, stored (alternative):** `npm run ingest -- --tmdb-images` saves the image links in the catalog instead, if you'd rather not depend on live lookups.
+- **Real covers, stored as links (optional):** with a free TMDB key, Reeltrack gets each title's poster and backdrop links from TMDB's official API (no scraping) and **stores the links in the catalog**, so the app serves them from our database without calling any third-party API. Only the links are stored; the images stay on TMDB's image CDN, and the app shows TMDB's attribution. Lookups use each title's TMDB or IMDb ID (from Wikidata), not title searches, so matches are exact. There are two ways to fill them:
+  - all at once: `TMDB_API_KEY=your_key npm run ingest -- --tmdb-images`, most popular first. Add `--tmdb-limit N` to cap a run, or `--movies-only`. Re-runs skip titles already looked up, including ones TMDB has nothing for.
+  - on demand: start the server with `TMDB_API_KEY=your_key npm start`. The first time a page shows a title without art, the server looks it up once and saves the link (write-through). Every later view reads it from the database.
+
+  Existing free images (Commons posters, TVmaze) are kept; TMDB only fills gaps. Check [TMDB's API terms](https://www.themoviedb.org/api-terms-of-use) for your use; commercial use needs a TMDB licence.
 
 ### Snapshot for static hosting and offline use
 
