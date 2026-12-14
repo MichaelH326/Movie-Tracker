@@ -2,6 +2,7 @@
 //   1. list notable films year by year (notability = number of Wikipedia language editions);
 //   2. fetch details for the listed films in batches (labels, genres, directors, cast, awards).
 
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { sparql, chunk, log } from './http.mjs';
 import { normalizeGenres } from './genres.mjs';
 import { upsertTitle, recordSource, transaction } from '../../server/db.mjs';
@@ -70,21 +71,22 @@ const label = (item, v) => `OPTIONAL { ${item} rdfs:label ?${v}En FILTER(LANG(?$
     OPTIONAL { ${item} rdfs:label ?${v}Mul FILTER(LANG(?${v}Mul) = "mul") }
     BIND(COALESCE(?${v}En, ?${v}Mul) AS ?${v})`;
 
-const values = (ids) => `VALUES ?film { ${ids.map((id) => 'wd:' + id).join(' ')} }`;
+const values = (ids, v = 'film') => `VALUES ?${v} { ${ids.map((id) => 'wd:' + id).join(' ')} }`;
 
 const detailQueries = {
-  basics: (ids) => `SELECT ?film ?label ?desc ?orig (GROUP_CONCAT(DISTINCT ?gl; separator="|") AS ?genres) WHERE {
+  // Genre ids only; their labels come from a shared cache (a few hundred genres cover everything).
+  basics: (ids) => `SELECT ?film ?label ?desc ?orig ?g WHERE {
     ${values(ids)}
     ${label('?film', 'label')}
     OPTIONAL { ?film schema:description ?desc FILTER(LANG(?desc) = "en") }
     OPTIONAL { ?film wdt:P1476 ?orig }
-    OPTIONAL { ?film wdt:P136 ?g. ?g rdfs:label ?gl FILTER(LANG(?gl) = "en") }
-  } GROUP BY ?film ?label ?desc ?orig`,
+    OPTIONAL { ?film wdt:P136 ?g }
+  }`,
   directors: (ids) => `SELECT ?film ?pl WHERE {
     ${values(ids)}
     ?film wdt:P57 ?p. ${label('?p', 'pl')} FILTER(BOUND(?pl))
   }`,
-  // Order cast by the actor's own notability, a reasonable stand-in for billing order.
+  // SPARQL can't see statement order, so order cast by the actor's own notability (a fair stand-in for billing).
   cast: (ids) => `SELECT ?film ?pl ?sl ?role WHERE {
     ${values(ids)}
     ?film p:P161 ?st. ?st ps:P161 ?p. ${label('?p', 'pl')} FILTER(BOUND(?pl))
@@ -95,28 +97,58 @@ const detailQueries = {
   awards: (ids) => `SELECT ?film (COUNT(DISTINCT ?a) AS ?n) WHERE { ${values(ids)} ?film wdt:P166 ?a } GROUP BY ?film`,
 };
 
+/** Run a batched query; if the service rejects it (timeouts, 502s), split the batch and retry the halves. */
+async function robust(makeQuery, ids, name) {
+  try {
+    return await sparql(makeQuery(ids));
+  } catch (err) {
+    if (ids.length <= 5) {
+      log(`  ${name}: giving up on ${ids.length} films (${err.message.slice(0, 60)})`);
+      return [];
+    }
+    const mid = Math.ceil(ids.length / 2);
+    return [...(await robust(makeQuery, ids.slice(0, mid), name)), ...(await robust(makeQuery, ids.slice(mid), name))];
+  }
+}
+
+const genreLabels = new Map();
+async function resolveGenres(qids) {
+  const missing = [...new Set(qids)].filter((q) => !genreLabels.has(q));
+  for (const part of chunk(missing, 300)) {
+    const rows = await robust((ids) => `SELECT ?g ?gl WHERE { ${values(ids, 'g')} ${label('?g', 'gl')} }`, part, 'genres');
+    for (const q of part) genreLabels.set(q, '');
+    for (const b of rows) if (val(b, 'gl')) genreLabels.set(qid(val(b, 'g')), val(b, 'gl'));
+  }
+}
+
 /** Popularity 0–100 from Wikipedia language editions (log-scaled; ~150 editions ≈ 100). */
 const popularity = (sitelinks, awards) => Math.min(100, Math.round((100 * Math.log1p(sitelinks)) / Math.log1p(150) + Math.min(5, awards / 4)));
 
-/** Pass 2: details for each batch, written to the database as we go. */
-export async function ingestFilmDetails(db, films, { batch = 200 } = {}) {
-  const ids = [...films.keys()];
+/** Pass 2: details in batches, written as we go. Films already fetched are skipped unless refresh is set. */
+export async function ingestFilmDetails(db, films, { batch = 100, refresh = false } = {}) {
+  const have = refresh ? new Set() : new Set(db.prepare("SELECT source_id FROM sources WHERE source = 'wikidata'").all().map((r) => r.source_id));
+  const ids = [...films.keys()].filter((id) => !have.has(id));
+  log(`wikidata details: ${ids.length} films to fetch (${have.size} already in the catalog)`);
   let done = 0;
   for (const part of chunk(ids, batch)) {
-    const [basics, directors, cast, awards] = await Promise.all(
-      Object.values(detailQueries).map((q) => sparql(q(part)).catch((err) => { log('  query failed, continuing:', err.message); return []; })),
-    );
+    // Sequential on purpose: the query service is shared, and parallel heavy queries are what trigger 502s.
+    const basics = await robust(detailQueries.basics, part, 'basics');
+    const directors = await robust(detailQueries.directors, part, 'directors');
+    const cast = await robust(detailQueries.cast, part, 'cast');
+    const awards = await robust(detailQueries.awards, part, 'awards');
+    await resolveGenres(basics.map((b) => val(b, 'g')).filter(Boolean).map(qid));
+
     const by = (rows) => rows.reduce((m, b) => { const id = qid(val(b, 'film')); (m[id] ||= []).push(b); return m; }, {});
     const B = by(basics), D = by(directors), C = by(cast), A = by(awards);
 
     transaction(db, () => {
       for (const id of part) {
         const f = films.get(id);
-        const b = B[id]?.[0];
-        const title = val(b || {}, 'label');
-        if (!title) continue; // no English label: skip rather than show a QID
+        const rows = B[id] || [];
+        const title = rows.map((b) => val(b, 'label')).find(Boolean);
+        if (!title) continue; // no English/multilingual label: skip rather than show a QID
         const date = [...f.dates].sort()[0] || null;
-        const genreLabels = (val(b, 'genres') || '').split('|').filter(Boolean);
+        const rawGenres = [...new Set(rows.map((b) => val(b, 'g')).filter(Boolean).map((g) => genreLabels.get(qid(g))).filter(Boolean))];
         const awardCount = Number(val(A[id]?.[0] || {}, 'n')) || 0;
         const castMap = new Map();
         for (const c of C[id] || []) {
@@ -126,7 +158,8 @@ export async function ingestFilmDetails(db, films, { batch = 200 } = {}) {
           else if (!prev.character && val(c, 'role')) prev.character = val(c, 'role');
         }
         const castList = [...castMap.values()].sort((x, y) => y.sl - x.sl).slice(0, 12).map(({ name, character }) => ({ name, character }));
-        const orig = val(b, 'orig');
+        const orig = rows.map((b) => val(b, 'orig')).find(Boolean);
+        const desc = rows.map((b) => val(b, 'desc')).find(Boolean);
 
         upsertTitle(db, {
           id: `movie:${id}`,
@@ -136,9 +169,9 @@ export async function ingestFilmDetails(db, films, { batch = 200 } = {}) {
           year: date ? Number(date.slice(0, 4)) : null,
           date,
           runtime: f.runtime ?? null,
-          description: val(b, 'desc') || null,
-          genres: normalizeGenres(genreLabels),
-          genres_raw: genreLabels,
+          description: desc || null,
+          genres: normalizeGenres(rawGenres),
+          genres_raw: rawGenres,
           director: [...new Set((D[id] || []).map((d) => val(d, 'pl')))].join(', ') || null,
           cast: castList,
           awards: awardCount,
@@ -152,6 +185,16 @@ export async function ingestFilmDetails(db, films, { batch = 200 } = {}) {
       }
     });
     done += part.length;
-    log(`wikidata details: ${done}/${ids.length}`);
+    if (done % 1000 < batch) log(`wikidata details: ${done}/${ids.length}`);
   }
+}
+
+// ---------- list cache, so an interrupted build doesn't repeat the listing ----------
+
+export function saveList(path, films) {
+  writeFileSync(path, JSON.stringify([...films.values()].map((f) => ({ ...f, dates: [...f.dates] }))));
+}
+export function loadList(path) {
+  if (!existsSync(path)) return null;
+  return new Map(JSON.parse(readFileSync(path, 'utf8')).map((f) => [f.qid, { ...f, dates: new Set(f.dates) }]));
 }

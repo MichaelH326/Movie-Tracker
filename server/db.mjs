@@ -79,7 +79,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS titles_fts USING fts5(
 export function openDb(path = DB_PATH) {
   mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = OFF;');
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 15000;');
   db.exec(SCHEMA);
   // Columns added after the first release.
   const cols = new Set(db.prepare('PRAGMA table_info(titles)').all().map((c) => c.name));

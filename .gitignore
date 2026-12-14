@@ -4,3 +4,4 @@ extension/app/
 .DS_Store
 data/*.db
 data/*.db-*
+data/films-list.json

@@ -13,9 +13,12 @@
 //   --min-weight N               TVmaze popularity cutoff 0–100 (default 70)
 //   --show-details N             fetch episodes and cast for the top N shows (default 1500)
 //   --index-pages N              stop the TVmaze index walk after N pages (default: all)
+//   --relist                     fetch the movie list again instead of using the cached one
+//   --refresh                    re-fetch details for movies already in the catalog
 
 import { openDb, rebuildSearch, setMeta, DB_PATH } from '../../server/db.mjs';
-import { listFilms, ingestFilmDetails } from './wikidata.mjs';
+import { listFilms, ingestFilmDetails, saveList, loadList } from './wikidata.mjs';
+import { dirname, join } from 'node:path';
 import { enrichFromWikipedia } from './wikipedia.mjs';
 import { listShows, ingestShows } from './tvmaze.mjs';
 import { log, USER_AGENT } from './http.mjs';
@@ -37,13 +40,22 @@ log(`user agent: ${USER_AGENT}`);
 const started = Date.now();
 
 if (run('movies')) {
-  const films = await listFilms({
+  // The film list is cached next to the database; --relist (or new list options) fetches it again.
+  const listPath = join(dirname(DB_PATH), 'films-list.json');
+  const listOpts = {
     from: opt('from', 1920),
     to: opt('to', nextYear),
     minSitelinks: opt('min-sitelinks', 12),
     futureMinSitelinks: opt('future-min-sitelinks', 4),
-  });
-  await ingestFilmDetails(db, films);
+  };
+  const customList = ['from', 'to', 'min-sitelinks', 'future-min-sitelinks'].some((o) => args.includes(`--${o}`));
+  let films = !flag('relist') && !customList ? loadList(listPath) : null;
+  if (films) log(`wikidata: using cached film list (${films.size}); pass --relist to refresh it`);
+  else {
+    films = await listFilms(listOpts);
+    if (!customList) saveList(listPath, films);
+  }
+  await ingestFilmDetails(db, films, { refresh: flag('refresh') });
 }
 
 if (run('shows')) {

@@ -7,7 +7,8 @@ export const USER_AGENT = `Reeltrack-ingest/0.2 (${CONTACT}) node/${process.vers
 // Minimum gap between requests per host, in ms.
 const PACE = {
   'query.wikidata.org': 1000,   // WDQS: keep well under the 60s/min query-time budget
-  'en.wikipedia.org': 100,      // Wikimedia API etiquette: serial requests are fine
+  'en.wikipedia.org': 250,      // Action API: rate-limited per IP for anonymous clients
+  'en.wikipedia.org/rest': 40,  // REST summaries are edge-cached; Wikimedia allows far more than 25/s
   'api.tvmaze.com': 550,        // TVmaze: 20 calls / 10 s per IP
 };
 const last = new Map();
@@ -20,8 +21,8 @@ async function pace(host) {
   if (wait > 0) await sleep(wait);
 }
 
-export async function getJSON(url, { method = 'GET', body, headers = {}, retries = 5 } = {}) {
-  const host = new URL(url).hostname;
+export async function getJSON(url, { method = 'GET', body, headers = {}, retries = 5, paceKey } = {}) {
+  const host = paceKey || new URL(url).hostname;
   for (let attempt = 0; ; attempt++) {
     await pace(host);
     let res;
@@ -49,7 +50,7 @@ export async function getJSON(url, { method = 'GET', body, headers = {}, retries
 
 export function sparql(query) {
   return getJSON('https://query.wikidata.org/sparql', {
-    retries: 2,
+    retries: 3,
     method: 'POST',
     body: new URLSearchParams({ query }),
     headers: { accept: 'application/sparql-results+json', 'content-type': 'application/x-www-form-urlencoded' },

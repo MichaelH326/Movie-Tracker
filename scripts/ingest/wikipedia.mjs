@@ -1,94 +1,99 @@
-// Enrich titles with English Wikipedia (CC BY-SA 4.0): an intro summary, and a lead image
-// ONLY when it is freely licensed. pilicense=free makes the API skip non-free (fair-use)
-// files, which is what most film posters on Wikipedia are. Each image's author and license
-// are fetched and stored so the app can credit it.
+// Enrich movies with English Wikipedia (text CC BY-SA 4.0):
+//   - the article intro as the overview, from the REST summary endpoint (edge-cached, so cheap for Wikimedia);
+//   - the lead image ONLY if it lives on Wikimedia Commons, which hosts nothing but freely licensed files.
+//     Non-free (fair-use) posters live on en.wikipedia itself and are skipped.
+// Each kept image's author and license are looked up and stored; an image whose license can't be confirmed
+// is not used.
 
 import { getJSON, chunk, log } from './http.mjs';
 import { recordSource, transaction } from '../../server/db.mjs';
 
+const REST = 'https://en.wikipedia.org/api/rest_v1/page/summary/';
 const API = 'https://en.wikipedia.org/w/api.php';
+const COMMONS = /^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\//;
 
-const clean = (text) => (text || '')
-  .replace(/\s*\([^()]*(?:pronounced|listen|lit\.)[^()]*\)/gi, '')
-  .replace(/\s{2,}/g, ' ')
-  .trim();
-
-/** Strip HTML from the license API's Artist field. */
 const textOnly = (html) => (html || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+const clean = (text) => (text || '').replace(/\s*\([^()]*(?:pronounced|listen|lit\.)[^()]*\)/gi, '').replace(/\s{2,}/g, ' ').trim();
 
-export async function enrichFromWikipedia(db, { onlyMissing = true, limit = Infinity } = {}) {
-  const rows = db.prepare(`SELECT id, enwiki FROM titles WHERE enwiki IS NOT NULL ${onlyMissing ? 'AND overview IS NULL' : ''}
-    ORDER BY popularity DESC`).all().slice(0, limit);
-  log(`wikipedia: ${rows.length} titles to enrich`);
-  let done = 0;
-
-  // Extracts with exintro allow 20 titles per request.
-  for (const part of chunk(rows, 20)) {
-    const params = new URLSearchParams({
-      action: 'query', format: 'json', formatversion: '2', redirects: '1',
-      prop: 'extracts|pageimages|info', inprop: 'url',
-      exintro: '1', explaintext: '1', exsentences: '4', exlimit: '20',
-      piprop: 'thumbnail|name', pithumbsize: '500', pilicense: 'free', pilimit: '20',
-      titles: part.map((r) => r.enwiki).join('|'),
-    });
-    const data = await getJSON(`${API}?${params}`);
-    if (!data?.query) continue;
-
-    // Follow normalization/redirects back to the title we asked for.
-    const alias = new Map();
-    for (const n of [...(data.query.normalized || []), ...(data.query.redirects || [])]) alias.set(n.to, alias.get(n.from) || n.from);
-    const byAsked = new Map();
-    for (const p of data.query.pages || []) {
-      if (p.missing) continue;
-      let asked = p.title;
-      while (alias.has(asked)) asked = alias.get(asked);
-      byAsked.set(asked, p);
-      byAsked.set(p.title, p);
-    }
-
-    // Credits for the free images in this batch.
-    const files = [...new Set([...byAsked.values()].map((p) => p.pageimage).filter(Boolean))];
-    const credits = files.length ? await imageCredits(files) : new Map();
-
-    transaction(db, () => {
-      const upd = db.prepare(`UPDATE titles SET overview = COALESCE(?, overview), poster = COALESCE(?, poster),
-        poster_credit = COALESCE(?, poster_credit) WHERE id = ?`);
-      for (const r of part) {
-        const p = byAsked.get(r.enwiki);
-        if (!p) continue;
-        const overview = clean(p.extract) || null;
-        const credit = p.pageimage ? credits.get(p.pageimage) : null;
-        // Only keep an image when its license could be confirmed.
-        const poster = credit && p.thumbnail?.source ? p.thumbnail.source : null;
-        upd.run(overview, poster, poster ? credit : null, r.id);
-        if (overview) recordSource(db, r.id, 'wikipedia', p.pageid, p.fullurl || `https://en.wikipedia.org/wiki/${encodeURIComponent(r.enwiki)}`);
-        if (poster) recordSource(db, r.id, 'commons', p.pageimage, `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(p.pageimage)}`);
-      }
-    });
-    done += part.length;
-    if (done % 500 < 20) log(`wikipedia: ${done}/${rows.length}`);
-  }
-  log(`wikipedia: done (${done})`);
+function commonsFile(url) {
+  if (!url || !COMMONS.test(url)) return null;
+  // .../commons/a/ab/Name.jpg  or  .../commons/thumb/a/ab/Name.jpg/320px-Name.jpg
+  const parts = new URL(url).pathname.split('/');
+  const i = parts.indexOf('thumb');
+  return decodeURIComponent(i >= 0 ? parts[i + 3] : parts[parts.length - 1]);
 }
 
-async function imageCredits(files) {
-  const out = new Map();
-  for (const part of chunk(files, 50)) {
-    const params = new URLSearchParams({
-      action: 'query', format: 'json', formatversion: '2', prop: 'imageinfo', iiprop: 'extmetadata',
-      iiextmetadatafilter: 'LicenseShortName|Artist|NonFree|Restrictions',
-      titles: part.map((f) => `File:${f}`).join('|'),
-    });
-    const data = await getJSON(`${API}?${params}`);
-    for (const p of data?.query?.pages || []) {
-      const m = p.imageinfo?.[0]?.extmetadata;
-      if (!m || m.NonFree?.value === 'true' || m.NonFree?.value === true) continue;
-      const license = m.LicenseShortName?.value;
-      if (!license) continue;
-      const artist = textOnly(m.Artist?.value) || 'Unknown author';
-      out.set(p.title.replace(/^File:/, '').replace(/ /g, '_'), `${artist.slice(0, 120)} · ${license} · via Wikimedia Commons`);
-      out.set(p.title.replace(/^File:/, ''), out.get(p.title.replace(/^File:/, '').replace(/ /g, '_')));
+export async function enrichFromWikipedia(db, { concurrency = 4 } = {}) {
+  const rows = db.prepare("SELECT id, enwiki FROM titles WHERE enwiki IS NOT NULL AND overview IS NULL ORDER BY popularity DESC").all();
+  log(`wikipedia: ${rows.length} titles to enrich`);
+  const found = []; // { id, overview, url, image, file }
+  let next = 0, done = 0;
+
+  async function worker() {
+    while (next < rows.length) {
+      const r = rows[next++];
+      try {
+        const s = await getJSON(REST + encodeURIComponent(r.enwiki.replace(/ /g, '_')), { paceKey: 'en.wikipedia.org/rest', retries: 6 });
+        if (s && s.type !== 'disambiguation' && s.extract) {
+          const file = commonsFile(s.originalimage?.source || s.thumbnail?.source);
+          found.push({ id: r.id, overview: clean(s.extract), url: s.content_urls?.desktop?.page, file, image: file ? s.thumbnail?.source : null });
+        }
+      } catch (err) {
+        log(`  wikipedia: skipped ${r.enwiki} (${err.message.slice(0, 60)})`);
+      }
+      if (++done % 1000 === 0) { log(`wikipedia: ${done}/${rows.length}`); flush(); }
     }
   }
-  return out;
+
+  const credits = new Map();
+  async function fetchCredits(files) {
+    for (const part of chunk(files.filter((f) => !credits.has(f)), 50)) {
+      const params = new URLSearchParams({
+        action: 'query', format: 'json', formatversion: '2', prop: 'imageinfo', iiprop: 'extmetadata',
+        iiextmetadatafilter: 'LicenseShortName|Artist|NonFree', titles: part.map((f) => `File:${f}`).join('|'),
+      });
+      const data = await getJSON(`${API}?${params}`, { retries: 8 }).catch(() => null);
+      for (const p of data?.query?.pages || []) {
+        const m = p.imageinfo?.[0]?.extmetadata;
+        const name = p.title.replace(/^File:/, '');
+        if (!m || String(m.NonFree?.value) === 'true' || !m.LicenseShortName?.value) continue;
+        const credit = `${(textOnly(m.Artist?.value) || 'Unknown author').slice(0, 120)} · ${m.LicenseShortName.value} · via Wikimedia Commons`;
+        credits.set(name, credit);
+        credits.set(name.replace(/ /g, '_'), credit);
+      }
+    }
+  }
+
+  let flushed = 0;
+  function flush() {
+    const batch = found.slice(flushed);
+    flushed = found.length;
+    transaction(db, () => {
+      const upd = db.prepare('UPDATE titles SET overview = ? WHERE id = ?');
+      for (const f of batch) {
+        upd.run(f.overview, f.id);
+        recordSource(db, f.id, 'wikipedia', '', f.url);
+      }
+    });
+  }
+
+  await Promise.all(Array.from({ length: concurrency }, worker));
+  flush();
+
+  // Images: confirm each Commons file's license, then store it with its credit.
+  const withImages = found.filter((f) => f.file);
+  log(`wikipedia: ${withImages.length} free-licensed lead images to credit`);
+  await fetchCredits([...new Set(withImages.map((f) => f.file))]);
+  let kept = 0;
+  transaction(db, () => {
+    const upd = db.prepare('UPDATE titles SET poster = ?, poster_credit = ? WHERE id = ?');
+    for (const f of withImages) {
+      const credit = credits.get(f.file) || credits.get(f.file.replace(/_/g, ' '));
+      if (!credit) continue;
+      upd.run(f.image, credit, f.id);
+      recordSource(db, f.id, 'commons', f.file, `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(f.file.replace(/ /g, '_'))}`);
+      kept++;
+    }
+  });
+  log(`wikipedia: done (${found.length} summaries, ${kept} credited images)`);
 }
