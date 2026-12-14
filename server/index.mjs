@@ -82,8 +82,8 @@ const SECTIONS = {
   },
   // Curated show lists leave out talk, news, game, sports and award shows (still searchable).
   tv: {
-    popular: [`type = 'tv' AND ${SERIES}`, () => [], 'popularity DESC'],
-    airing: [`type = 'tv' AND status = 'Running' AND ${SERIES}`, () => [], 'popularity DESC'],
+    popular: [`type = 'tv' AND ${SERIES}`, () => [], 'popularity DESC, rating IS NULL, rating DESC'],
+    airing: [`type = 'tv' AND status = 'Running' AND ${SERIES}`, () => [], 'popularity DESC, rating IS NULL, rating DESC'],
     top_rated: [`type = 'tv' AND rating IS NOT NULL AND popularity >= 85 AND ${SERIES} AND IFNULL(subtype, '') != 'Reality'`, () => [], 'rating DESC, popularity DESC'],
     recent: [`type = 'tv' AND date >= ? AND ${SERIES}`, () => [shiftYears(-2)], 'popularity DESC'],
     classics: [`type = 'tv' AND year < 2000 AND ${SERIES}`, () => [], 'popularity DESC'],
@@ -118,17 +118,23 @@ function search(q, types) {
 
 function recommendations(r) {
   const genres = JSON.parse(r.genres || '[]');
-  if (!genres.length) return [];
-  // Same type, overlapping genres; boost shared director/creator and similar era.
-  const rows = db.prepare(`
+  const dirs = (r.director || '').split(', ').filter((d) => d.length > 2);
+  // Candidates: best genre matches (scored in SQL, so popular titles with partial overlap still make the cut)
+  // plus everything by the same director/creator.
+  const byGenre = genres.length ? db.prepare(`
     SELECT t.*, COUNT(g.genre) AS shared FROM title_genres g JOIN titles t ON t.id = g.title_id
     WHERE g.genre IN (${genres.map(() => '?').join(',')}) AND t.type = ? AND t.id != ?
-    GROUP BY t.id ORDER BY shared DESC, t.popularity DESC LIMIT 200`).all(...genres, r.type, r.id);
-  const dir = (r.director || '').split(', ').filter(Boolean);
-  const scored = rows.map((x) => {
+    GROUP BY t.id ORDER BY COUNT(g.genre) * 8 + t.popularity * 0.5 DESC LIMIT 150`).all(...genres, r.type, r.id) : [];
+  const byPerson = dirs.flatMap((d) => db.prepare(`SELECT *, 0 AS shared FROM titles
+    WHERE type = ? AND id != ? AND director LIKE ? ORDER BY popularity DESC LIMIT 15`).all(r.type, r.id, `%${d}%`));
+
+  const seen = new Map();
+  for (const x of [...byGenre, ...byPerson]) if (!seen.has(x.id)) seen.set(x.id, x);
+  const scored = [...seen.values()].map((x) => {
+    const shared = x.shared || JSON.parse(x.genres || '[]').filter((g) => genres.includes(g)).length;
     // Popularity matters more than it seems: obscure titles share genres with everything.
-    let s = x.shared * 8 + x.popularity * 0.5;
-    if (dir.length && dir.some((d) => (x.director || '').includes(d))) s += 25;
+    let s = shared * 8 + x.popularity * 0.5;
+    if (dirs.some((d) => (x.director || '').includes(d))) s += 25;
     if (r.year && x.year) s -= Math.min(10, Math.abs(r.year - x.year) / 3);
     return [s, x];
   });
