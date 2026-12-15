@@ -63,6 +63,18 @@ Every actor, director, creator and credited crew member has a page. It shows the
   - **Bios** come from the intro of the person's English Wikipedia article (CC BY-SA).
   - Show actors also get their TVmaze photos.
 
+### Trailers and where to watch
+
+`npm run ingest -- --extras` adds both from Wikidata (CC0), with no keys and no scraping. Movies are matched by Wikidata ID, shows by IMDb ID. The step resumes if interrupted.
+
+- **Trailers:** Wikidata's "YouTube video ID", usually the official trailer. Title pages have a Trailer button and a click-to-play player using YouTube's privacy-enhanced mode, which loads nothing from YouTube until you press play.
+- **Where to watch:** each title's page on Netflix, Prime Video, Disney+, Max, Hulu and Apple TV, built from the service IDs Wikidata stores and each service's own link format, plus Plex's "where to stream" page. These are the title's pages on each service, not a guarantee it's streaming in your region, so the app says "Find on…" and notes that availability varies.
+- **Free to watch:** public-domain films that have a video on Wikimedia Commons get a "Free to watch" link.
+
+### Fair-use images (private deployments)
+
+`npm run ingest -- --people-images` adds Wikipedia images for people with no free photo, the same way `--wiki-posters` does for films. These are mostly copyrighted images that Wikipedia uses under fair use, so they're labelled "© its copyright holder · via Wikipedia". This suits a private deployment; before making the site public, decide whether to keep them. `--remove-people-images` and `--remove-wiki-posters` take them out again.
+
 ### Snapshot for static hosting and offline use
 
 `npm run snapshot` exports the most popular titles (about 420 movies and 150 shows, with summaries, genres and cast) to `web/data/snapshot.json`. With no catalog server reachable, the app uses it automatically, so a plain static deployment, the extension offline and previews all show real data.

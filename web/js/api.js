@@ -259,6 +259,7 @@ function snapMedia(t) {
   return {
     votes: 0, runtime: 0, episodes: 0, seasons: 0, rating: 0, poster: '', backdrop: '', originalTitle: '', cast: [], seasonList: [], ...t,
     ratingSource: t.rating ? (t.type === 'tv' ? 'TVmaze' : 'Rating') : '', links,
+    extra: { trailer: t.trailer, watch: t.watch, freeVideo: t.freeVideo },
     sources: (t.sources || []).map(([key, sourceUrl]) => ({ ...L[key], key, sourceUrl })),
   };
 }

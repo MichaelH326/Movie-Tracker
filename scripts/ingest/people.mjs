@@ -133,3 +133,50 @@ export async function enrichPeople(db, { limit = 3000, bioLimit = 1500 } = {}) {
   const s = db.prepare('SELECT COUNT(qid) q, COUNT(photo) ph, COUNT(NULLIF(bio, \'\')) b FROM people').get();
   log(`people: ${s.q} linked to Wikidata, ${s.ph} with photos, ${s.b} with bios`);
 }
+
+/**
+ * Wikipedia images for people who have no free photo (private / fair-use deployments). Uses the public API
+ * (pilicense=any), 50 people per request; stores only the link, labelled as a copyrighted image.
+ * Free Commons images found this way are labelled as such. Resumable; remove with --remove-people-images.
+ */
+export async function wikipediaPersonImages(db, { limit = 5000 } = {}) {
+  const rows = db.prepare(`SELECT id, enwiki FROM people WHERE enwiki IS NOT NULL AND photo IS NULL AND (photo_credit IS NULL OR photo_credit != 'none')
+    ORDER BY score DESC LIMIT ?`).all(limit);
+  log(`people images: ${rows.length} people to check`);
+  let found = 0;
+  for (const part of chunk(rows, 50)) {
+    const params = new URLSearchParams({
+      action: 'query', format: 'json', formatversion: '2', redirects: '1',
+      prop: 'pageimages', piprop: 'thumbnail', pithumbsize: '400', pilicense: 'any', pilimit: '50',
+      titles: part.map((r) => r.enwiki).join('|'),
+    });
+    const data = await getJSON(`https://en.wikipedia.org/w/api.php?${params}`, { retries: 6 }).catch(() => null);
+    if (!data?.query) continue;
+    const alias = new Map();
+    for (const n of [...(data.query.normalized || []), ...(data.query.redirects || [])]) alias.set(n.to, alias.get(n.from) || n.from);
+    const pages = new Map();
+    for (const p of data.query.pages || []) {
+      let asked = p.title;
+      while (alias.has(asked)) asked = alias.get(asked);
+      pages.set(asked, p);
+      pages.set(p.title, p);
+    }
+    transaction(db, () => {
+      const upd = db.prepare('UPDATE people SET photo = ?, photo_credit = ? WHERE id = ?');
+      for (const r of part) {
+        const src = pages.get(r.enwiki)?.thumbnail?.source;
+        if (src) {
+          const free = /\/wikipedia\/commons\//.test(src);
+          upd.run(src.replace(/\?.*$/, ''), free ? 'Via Wikimedia Commons' : '© its copyright holder · via Wikipedia', r.id);
+          found++;
+        } else upd.run(null, 'none', r.id); // checked, no image
+      }
+    });
+  }
+  log(`people images: ${found} added`);
+}
+
+export function removeWikipediaPersonImages(db) {
+  const n = db.prepare("UPDATE people SET photo = NULL, photo_credit = NULL WHERE photo_credit IN ('© its copyright holder · via Wikipedia', 'Via Wikimedia Commons', 'none')").run().changes;
+  log(`people images: removed ${n}`);
+}

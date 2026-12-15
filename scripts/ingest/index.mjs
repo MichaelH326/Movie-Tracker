@@ -21,6 +21,8 @@
 //   --wiki-posters               store poster links from Wikipedia film infoboxes (no key); --wp-limit N caps a run
 //   --remove-wiki-posters        remove all of those links again
 //   --people                     enrich people pages (Wikidata facts, Commons photos, Wikipedia bios); --people-limit N, --bio-limit N
+//   --extras                     trailers (YouTube) and where-to-watch links from Wikidata; --show-limit N
+//   --people-images              Wikipedia images for people without a free photo (fair use); --remove-people-images undoes it
 //   --relist                     fetch the movie list again instead of using the cached one
 //   --refresh                    re-fetch details for movies already in the catalog
 
@@ -32,7 +34,8 @@ import { listShows, ingestShows } from './tvmaze.mjs';
 import { freePosters, tmdbArtwork } from './posters.mjs';
 import { refineGenres } from './genres.mjs';
 import { buildPeople } from '../../server/people.mjs';
-import { enrichPeople } from './people.mjs';
+import { enrichPeople, wikipediaPersonImages, removeWikipediaPersonImages } from './people.mjs';
+import { mediaExtras } from './extras.mjs';
 import { extendedMovies } from './extended.mjs';
 import { wikipediaPosters, removeWikipediaPosters } from './wikiposters.mjs';
 import { log, USER_AGENT } from './http.mjs';
@@ -44,7 +47,7 @@ const opt = (name, def) => {
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? Number(args[i + 1]) : def;
 };
 
-const only = ['movies', 'shows', 'wikipedia', 'posters', 'tmdb-images', 'extended', 'wiki-posters', 'remove-wiki-posters', 'people'].filter(flag);
+const only = ['movies', 'shows', 'wikipedia', 'posters', 'tmdb-images', 'extended', 'wiki-posters', 'remove-wiki-posters', 'people', 'extras', 'people-images', 'remove-people-images'].filter(flag);
 const run = (step) => only.length === 0 || only.includes(step);
 const nextYear = new Date().getFullYear() + 1;
 
@@ -95,6 +98,11 @@ log(`genres: refined for ${refineGenres(db)} movies`);
 log('people:', buildPeople(db));
 // Photos, dates, birthplaces and bios for the most popular people (free sources; resumable).
 if (flag('people')) await enrichPeople(db, { limit: opt('people-limit', 3000), bioLimit: opt('bio-limit', 1500) });
+// Fair-use people images from Wikipedia, for people without a free photo (private deployments; removable).
+if (flag('people-images')) await wikipediaPersonImages(db, { limit: opt('people-limit', 5000) });
+if (flag('remove-people-images')) removeWikipediaPersonImages(db);
+// Trailers and where-to-watch links from Wikidata.
+if (flag('extras')) await mediaExtras(db, { showLimit: opt('show-limit', 6000), refresh: flag('refresh') });
 log('rebuilding search index');
 rebuildSearch(db);
 setMeta(db, 'built_at', new Date().toISOString());

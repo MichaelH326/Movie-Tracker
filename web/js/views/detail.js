@@ -62,7 +62,8 @@ export default async function detail({ params: [id], query }) {
           h('span.fmt', media.format || (isTv ? 'TV' : 'Movie')),
           media.year && h('span', media.year),
           isTv ? media.episodes && h('span', `${media.episodes} episodes`) : media.runtime && h('span', runtime(media.runtime)),
-          media.rating ? h('span.score-chip', { title: `${media.ratingSource || 'Score'}` }, icon('star'), `${media.rating}%`) : null),
+          media.rating ? h('span.score-chip', { title: `${media.ratingSource || 'Score'}` }, icon('star'), `${media.rating}%`) : null,
+          media.extra?.trailer && h('button.trailer-btn', { type: 'button', onclick: () => openTrailer(media) }, icon('play'), 'Trailer')),
         description(media.overview || media.description || 'No description yet.'),
         h('nav.media-tabs', { 'aria-label': 'Sections' }, tabs.map(([k, label]) =>
           h(`a${k === tab ? '.on' : ''}`, { href: `#/title/${id}${k === 'overview' ? '' : `?tab=${k}`}`, 'aria-current': k === tab ? 'page' : null }, label))))));
@@ -146,8 +147,6 @@ function sidebar(media, staff) {
       `#${r.rank} ${r.kind === 'rated' ? 'Highest rated' : 'Most popular'} ${r.scope === 'all' ? 'all time' : r.scope}`))) : null,
     h('div.data-card', rows.map(([k, v]) => h('div.data-row', h('div.data-type', k), h('div.data-value', v)))),
     tags.length ? h('div.side-block', h('h3', 'Tags'), h('div.tag-list', tags.slice(0, 16).map((t) => h('span.tag-item', t)))) : null,
-    x.watch?.length ? h('div.side-block', h('h3', 'Where to watch'), h('div.ext-list', x.watch.map((w) =>
-      h('a.ext-link', { href: w.url, target: '_blank', rel: 'noopener' }, icon('play'), w.name)))) : null,
     links.length || x.website ? h('div.side-block', h('h3', 'External links'), h('div.ext-list',
       x.website && h('a.ext-link', { href: x.website, target: '_blank', rel: 'noopener' }, icon('ext'), 'Official site'),
       links.map(([k, url]) => h('a.ext-link', { href: url, target: '_blank', rel: 'noopener' }, icon('ext'), LINK_NAMES[k] || k)))) : null);
@@ -161,6 +160,8 @@ function mainFor(tab, media, staff) {
 
   const x = media.extra || {};
   const out = [];
+  if (x.watch?.length || x.freeVideo) out.push(section('Where to watch', watchRow(x)));
+  if (x.trailer) out.push(section('Trailer', liteTrailer(x.trailer, media.title)));
   const relations = [
     x.prequel && { ...x.prequel, rel: 'Prequel' },
     x.sequel && { ...x.sequel, rel: 'Sequel' },
@@ -225,4 +226,47 @@ function episodes(media) {
       ep.rating ? h('span.ep-rating', icon('star'), ep.rating.toFixed(1)) : h('span'),
       h('span.ep-date', fmtDate(ep.date)));
   })))));
+}
+
+// ---------- trailers & where to watch ----------
+
+const SERVICE_COLORS = { Netflix: '#e50914', 'Prime Video': '#00a8e1', 'Disney+': '#1a3fd1', 'Apple TV': '#444b55', Hulu: '#1ce783', Max: '#2a3bff', Plex: '#e5a00d' };
+
+// These are the title's pages on each service (from Wikidata), not a promise it's streaming in your region,
+// so the wording says "Find on"; Plex's page lists where it can be streamed, rented or bought.
+const WATCH_ORDER = ['Netflix', 'Prime Video', 'Disney+', 'Max', 'Hulu', 'Apple TV', 'Plex'];
+function watchRow(x) {
+  const watch = [...(x.watch || [])].sort((a, b) => WATCH_ORDER.indexOf(a.name) - WATCH_ORDER.indexOf(b.name));
+  return h('div',
+    h('div.watch-row',
+    watch.map((w) => h('a.watch-link', { href: w.url, target: '_blank', rel: 'noopener', style: { '--svc': SERVICE_COLORS[w.name] || 'var(--accent)' } },
+      h('span.watch-dot'), h('span', h('small', w.name === 'Plex' ? 'Where to stream' : 'Find on'), w.name), icon('ext'))),
+    x.freeVideo && h('a.watch-link.free', { href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(x.freeVideo)}`, target: '_blank', rel: 'noopener', style: { '--svc': '#4fcf8a' } },
+      h('span.watch-dot'), h('span', h('small', 'Free to watch'), 'Wikimedia Commons'), icon('ext'))),
+    watch.length ? h('p.watch-note.small.muted', 'Links open each service’s page for this title. What’s available depends on your region and subscription.') : null);
+}
+
+const ytEmbed = (id) => `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0`;
+
+/** Click-to-play: shows YouTube's thumbnail; the player (and any YouTube request) only loads on click. */
+function liteTrailer(id, title) {
+  const box = h('div.trailer');
+  const btn = h('button.trailer-play', { type: 'button', 'aria-label': `Play trailer for ${title}`, style: { backgroundImage: `url("https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg")` },
+    onclick: () => box.replaceChildren(h('iframe', { src: ytEmbed(id), title: `${title} trailer`, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowFullscreen: true, referrerPolicy: 'strict-origin-when-cross-origin' })),
+  }, h('span.trailer-icon', icon('play')));
+  box.append(btn, h('a.trailer-yt.small', { href: `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`, target: '_blank', rel: 'noopener' }, 'Watch on YouTube'));
+  return box;
+}
+
+function openTrailer(media) {
+  const id = media.extra.trailer;
+  const dlg = h('dialog.modal.trailer-modal', { 'aria-label': `${media.title} trailer` });
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.append(h('header.modal-head', h('div', h('h2', `${media.title}`), h('div.muted.small', 'Trailer')),
+    h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: close }, icon('x'))),
+    h('div.trailer', h('iframe', { src: ytEmbed(id), title: `${media.title} trailer`, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowFullscreen: true, referrerPolicy: 'strict-origin-when-cross-origin' })));
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
+  dlg.addEventListener('cancel', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
 }

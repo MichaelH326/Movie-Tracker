@@ -29,6 +29,7 @@ const titles = [...movies, ...upcoming, ...shows].map((r) => ({
   popularity: r.popularity, poster: r.poster || undefined, posterCredit: r.poster_credit || undefined, backdrop: r.backdrop || undefined,
   imdbId: r.imdb_id || undefined, tmdbId: r.tmdb_id || undefined, enwiki: r.enwiki || undefined, wikidataId: r.wikidata_id || undefined, tvmazeId: r.tvmaze_id || undefined,
   sources: srcStmt.all(r.id).map((s) => [s.source, s.url]),
+  ...(() => { const x = r.extra ? JSON.parse(r.extra) : {}; return { trailer: x.trailer || undefined, watch: x.watch?.length ? x.watch : undefined, freeVideo: x.freeVideo || undefined }; })(),
 }));
 
 // Enriched details for the people in these titles (photos, dates, bios), most popular first.
