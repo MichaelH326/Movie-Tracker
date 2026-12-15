@@ -106,8 +106,9 @@ async function bios(db, limit) {
 
 export async function enrichPeople(db, { limit = 3000, bioLimit = 1500 } = {}) {
   db.exec(PEOPLE_SCHEMA);
-  const people = db.prepare('SELECT id, name FROM people WHERE enriched_at IS NULL ORDER BY score DESC LIMIT ?').all(limit);
-  if (people.length) {
+  const all = db.prepare('SELECT id, name FROM people WHERE enriched_at IS NULL ORDER BY score DESC LIMIT ?').all(limit);
+  log(`people: ${all.length} to enrich, in groups of 500 (each group is saved as it finishes)`);
+  for (const people of chunk(all, 500)) {
     const ids = await matchIds(db, people);
     log(`people: matched ${ids.size} of ${people.length} to Wikidata`);
     const f = await facts([...new Set(ids.values())]);

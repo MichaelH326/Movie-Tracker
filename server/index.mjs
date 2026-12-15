@@ -29,6 +29,8 @@ if (!existsSync(DB_PATH)) {
 const db = openDb();
 db.exec(PEOPLE_SCHEMA);
 const hasPeople = () => Boolean(db.prepare('SELECT 1 FROM people LIMIT 1').get());
+const photoStmt = db.prepare('SELECT photo FROM people WHERE id = ?');
+const photoOf = (id) => photoStmt.get(id)?.photo || '';
 
 // ---------- row → API shape (matches the app's normalized media objects) ----------
 
@@ -46,8 +48,8 @@ function toMedia(r, { full = false } = {}) {
     ...m,
     description: r.description || '',
     director: r.director || '',
-    cast: JSON.parse(r.cast_json || '[]').map((c) => ({ ...c, personId: personId(c.name) })),
-    crew: (r.director || '').split(', ').filter(Boolean).map((name) => ({ name, role: r.type === 'tv' ? 'Creator' : 'Director', personId: personId(name) })),
+    cast: JSON.parse(r.cast_json || '[]').map((c) => ({ ...c, personId: personId(c.name), photo: c.photo || photoOf(personId(c.name)) })),
+    crew: (r.director || '').split(', ').filter(Boolean).map((name) => ({ name, role: r.type === 'tv' ? 'Creator' : 'Director', personId: personId(name), photo: photoOf(personId(name)) })),
     seasonList: r.season_json ? JSON.parse(r.season_json) : [],
     episodeList: r.episode_json ? JSON.parse(r.episode_json) : [],
     extra: r.extra ? JSON.parse(r.extra) : {},
