@@ -51,6 +51,18 @@ Deliberately not used:
 
   Existing free images (Commons posters, TVmaze) are kept; TMDB only fills gaps. Check [TMDB's API terms](https://www.themoviedb.org/api-terms-of-use) for your use; commercial use needs a TMDB licence.
 
+### People
+
+Every actor, director, creator and credited crew member has a page. It shows their photo and details, "Known for", a full filmography grouped by role (with characters, filterable by movies or shows, sortable by newest, oldest or popular), frequent collaborators and a genre mix. A **People** page ranks everyone by how popular their work is, search includes people, and every cast and crew card on a title page links through.
+
+- **The index is built from the catalog itself:** cast lists, directors, creators and staff become `people` and `credits` tables (about 57,000 people and 216,000 credits). It needs no network and is rebuilt automatically at the end of every ingest.
+- **Enrichment from free sources:** `npm run ingest -- --people [--people-limit 5000] [--bio-limit 2500]`, most popular first, resumable.
+  - People are matched to Wikidata through the films they're credited on, so a name only links to the person actually credited.
+  - **Facts** come from Wikidata (CC0): description, birth and death dates, birthplace and occupations.
+  - **Photos** come from Wikimedia Commons, free licenses only, with each file's author and license confirmed and shown.
+  - **Bios** come from the intro of the person's English Wikipedia article (CC BY-SA).
+  - Show actors also get their TVmaze photos.
+
 ### Snapshot for static hosting and offline use
 
 `npm run snapshot` exports the most popular titles (about 420 movies and 150 shows, with summaries, genres and cast) to `web/data/snapshot.json`. With no catalog server reachable, the app uses it automatically, so a plain static deployment, the extension offline and previews all show real data.

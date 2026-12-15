@@ -29,7 +29,7 @@ export function commonsThumb(file, width = 500) {
   return `https://upload.wikimedia.org/wikipedia/commons/thumb/${md5[0]}/${md5.slice(0, 2)}/${enc}/${thumbName}`;
 }
 
-async function credits(files) {
+export async function credits(files) {
   const out = new Map();
   for (const part of chunk(files, 50)) {
     const params = new URLSearchParams({

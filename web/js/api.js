@@ -426,3 +426,95 @@ export async function fetchCovers(items) {
   }));
   return out;
 }
+
+// ================================== people ==================================
+
+export const personSlug = (name) => 'person:' + name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+const ROLE_GROUP = { Actor: 'Acting', Director: 'Directing', Creator: 'Creating' };
+
+/** People index over the bundled snapshot (the server has a full one over the whole catalog). */
+let snapPeople = null;
+function snapshotPeople() {
+  if (snapPeople) return snapPeople;
+  snapPeople = new Map();
+  const add = (name, t, role, character, ord) => {
+    if (!name) return;
+    const id = personSlug(name);
+    const p = snapPeople.get(id) || { id, name, score: 0, credits: [], roles: {} };
+    p.score += t.popularity * (role === 'Actor' ? 1 / (1 + ord * 0.35) : 0.9);
+    p.credits.push({ role, group: ROLE_GROUP[role] || 'Crew', character: character || '', billing: ord, t });
+    p.roles[ROLE_GROUP[role]] = (p.roles[ROLE_GROUP[role]] || 0) + 1;
+    snapPeople.set(id, p);
+  };
+  for (const t of snap.titles) {
+    (t.cast || []).forEach((c, i) => add(c.name, t, 'Actor', c.character, i));
+    (t.director || '').split(', ').filter(Boolean).forEach((n) => add(n, t, t.type === 'tv' ? 'Creator' : 'Director', '', 0));
+  }
+  return snapPeople;
+}
+const snapCard = (p) => ({ id: p.id, name: p.name, department: Object.entries(p.roles).sort((a, b) => b[1] - a[1])[0][0], photo: '', credits: p.credits.length });
+
+export function peopleAvailable() {
+  return (active === 'reeltrack' && meta?.people) || active === 'snapshot';
+}
+
+export async function person(id) {
+  if (active === 'reeltrack') {
+    return rt(`/person/${id}`).catch((err) => { throw err.status === 404 ? new Error('No one by that name in the catalog.') : err; });
+  }
+  if (active === 'snapshot') {
+    const p = snapshotPeople().get(id);
+    if (!p) throw new Error('This person isn’t in the bundled catalog. Connect a Reeltrack server to see everyone.');
+    const credits = p.credits.map((c) => ({ ...c, media: snapMedia(c.t) })).sort((a, b) => (b.media.date || '').localeCompare(a.media.date || ''));
+    const knownFor = [...new Map([...p.credits].sort((a, b) => b.t.popularity - a.t.popularity).map((c) => [c.t.id, snapMedia(c.t)])).values()].slice(0, 8);
+    const shared = new Map();
+    for (const c of p.credits) {
+      for (const o of [...(c.t.cast || []).map((x) => x.name), ...(c.t.director || '').split(', ')]) {
+        if (!o || personSlug(o) === id) continue;
+        shared.set(o, (shared.get(o) || 0) + 1);
+      }
+    }
+    const genres = {};
+    for (const c of credits) for (const g of c.media.genres || []) genres[g] = (genres[g] || 0) + 1;
+    const years = credits.map((c) => c.media.year).filter(Boolean);
+    return {
+      ...snapCard(p), description: '', bio: '', occupations: [], links: {},
+      stats: {
+        titles: new Set(credits.map((c) => c.media.id)).size,
+        movies: new Set(credits.filter((c) => c.media.type === 'movie').map((c) => c.media.id)).size,
+        shows: new Set(credits.filter((c) => c.media.type === 'tv').map((c) => c.media.id)).size,
+        firstYear: years.length ? Math.min(...years) : null, lastYear: years.length ? Math.max(...years) : null,
+        genres: Object.entries(genres).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, count]) => ({ name, count })),
+      },
+      knownFor, credits,
+      collaborators: [...shared].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 12)
+        .map(([name, n]) => ({ id: personSlug(name), name, department: '', photo: '', shared: n })),
+    };
+  }
+  throw new Error('Person pages need the Reeltrack catalog.');
+}
+
+export async function popularPeople({ department = '', page = 1 } = {}) {
+  if (active === 'reeltrack') return rt('/people', { department, page });
+  if (active === 'snapshot') {
+    let all = [...snapshotPeople().values()].map((p) => ({ ...snapCard(p), score: p.score })).sort((a, b) => b.score - a.score);
+    if (department) all = all.filter((p) => p.department === department);
+    const size = 30, pg = Math.max(1, Number(page) || 1);
+    return { items: all.slice((pg - 1) * size, pg * size), totalPages: Math.max(1, Math.ceil(all.length / size)) };
+  }
+  return { items: [], totalPages: 1 };
+}
+
+export async function searchPeople(q, types = ['movie']) {
+  const text = q.trim().toLowerCase();
+  if (!text) return [];
+  if (active === 'reeltrack') return (await rt('/search', { q: text, types: types.join(',') })).people || [];
+  if (active === 'snapshot') {
+    const words = text.split(/\s+/);
+    return [...snapshotPeople().values()].filter((p) => words.every((w) => p.name.toLowerCase().includes(w)))
+      .sort((a, b) => b.score - a.score).slice(0, 8).map(snapCard);
+  }
+  return [];
+}

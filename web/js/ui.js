@@ -55,6 +55,7 @@ export const icon = (name) => {
     play: 'M8 5v14l11-7z',
     ext: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
     home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
+    user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
     library: 'M5 4h4v16H5zM11 4h4v16h-4zM16.5 5.2l3.4-.9 3.1 15.5-3.4.9z',
     star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z',
     chevron: 'M6 9l6 6 6-6',
@@ -408,4 +409,21 @@ export function quickRating(media) {
         toast(v ? `Rated ${label(Number(v)).split(' – ')[0]}` : 'Rating cleared');
       },
     }, h('option', { value: '' }, 'Not rated'), steps.map((v) => h('option', { value: v, selected: String(v) === String(current) }, label(v)))));
+}
+
+// ---------- people ----------
+
+/** Person tile: portrait photo (or initials on a tint from their name), name, and what they're known for. */
+export function personCard(p, sub) {
+  const initials = p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
+  const tint = [...p.name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
+  const face = h('div.person-face', { style: { '--tint': tint } }, h('span', initials));
+  if (p.photo) {
+    const img = h('img', { src: p.photo, alt: '', loading: 'lazy', decoding: 'async' });
+    img.addEventListener('error', () => img.remove(), { once: true });
+    face.append(img);
+  }
+  return h('a.person-card', { href: `#/person/${p.id}` }, face,
+    h('div.person-name', p.name),
+    h('div.person-sub', sub ?? [p.department, p.credits ? `${p.credits} credits` : ''].filter(Boolean).join(' ⋅ ')));
 }

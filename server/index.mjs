@@ -16,6 +16,7 @@ import { existsSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { openDb, getMeta, LICENSES, DB_PATH } from './db.mjs';
 import { coversEnabled, lookupCovers, storeCovers, pendingCoverRows } from './covers.mjs';
+import { PEOPLE_SCHEMA, personId, popularPeople, searchPeople, personDetail } from './people.mjs';
 
 const PORT = Number(process.env.PORT) || 8787;
 const WEB = resolve('web');
@@ -26,6 +27,8 @@ if (!existsSync(DB_PATH)) {
   process.exit(1);
 }
 const db = openDb();
+db.exec(PEOPLE_SCHEMA);
+const hasPeople = () => Boolean(db.prepare('SELECT 1 FROM people LIMIT 1').get());
 
 // ---------- row → API shape (matches the app's normalized media objects) ----------
 
@@ -36,14 +39,15 @@ function toMedia(r, { full = false } = {}) {
     genres: JSON.parse(r.genres || '[]'), rating: r.rating || 0, votes: 0,
     runtime: r.runtime || 0, episodes: r.episodes || 0, seasons: r.seasons || 0,
     director: r.director || '',
-    tmdbId: r.tmdb_id || '', imdbId: r.imdb_id || '',
+    tmdbId: r.tmdb_id || '', imdbId: r.imdb_id || '', popularity: r.popularity,
   };
   if (!full) return m;
   return {
     ...m,
     description: r.description || '',
     director: r.director || '',
-    cast: JSON.parse(r.cast_json || '[]'),
+    cast: JSON.parse(r.cast_json || '[]').map((c) => ({ ...c, personId: personId(c.name) })),
+    crew: (r.director || '').split(', ').filter(Boolean).map((name) => ({ name, role: r.type === 'tv' ? 'Creator' : 'Director', personId: personId(name) })),
     seasonList: r.season_json ? JSON.parse(r.season_json) : [],
     episodeList: r.episode_json ? JSON.parse(r.episode_json) : [],
     extra: r.extra ? JSON.parse(r.extra) : {},
@@ -179,7 +183,10 @@ const routes = [
     counts: Object.fromEntries(db.prepare('SELECT type, COUNT(*) AS n FROM titles GROUP BY type').all().map((r) => [r.type, r.n])),
     sources: Object.values(LICENSES),
     covers: coversEnabled(),
+    people: hasPeople(),
   })],
+  [/^\/api\/people$/, (_, q) => popularPeople(db, { department: q.get('department') || '', page: q.get('page') })],
+  [/^\/api\/person\/(person:[a-z0-9-]+)$/, ([id]) => personDetail(db, id, (r) => toMedia(r))],
   // Cover links: served from the catalog. Titles without one are looked up through TMDB's API once (write-through),
   // so later requests never call a third party. /api/covers?ids=movie:Q25188,tv:tvm169
   [/^\/api\/covers$/, async (_, q) => {
@@ -227,7 +234,7 @@ const routes = [
   }],
   [/^\/api\/search$/, (_, q) => {
     const types = (q.get('types') || 'movie').split(',').filter((t) => t === 'movie' || t === 'tv');
-    return { items: search(q.get('q') || '', types.length ? types : ['movie']) };
+    return { items: search(q.get('q') || '', types.length ? types : ['movie']), people: searchPeople(db, q.get('q') || '', 8) };
   }],
   [/^\/api\/title\/((?:movie|tv):[\w-]+)$/, ([id]) => {
     const r = db.prepare('SELECT * FROM titles WHERE id = ?').get(id);

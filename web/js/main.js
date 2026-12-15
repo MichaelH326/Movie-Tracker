@@ -9,11 +9,15 @@ import library from './views/library.js';
 import stats from './views/stats.js';
 import settings from './views/settings.js';
 import topView from './views/top.js';
+import personView from './views/person.js';
+import peopleView from './views/people.js';
 
 const routes = [
   [/^\/?$/, home, 'home'],
   [/^\/browse$/, browse, 'browse'],
   [/^\/top$/, topView, 'top'],
+  [/^\/people$/, peopleView, 'people'],
+  [/^\/person\/(person:[a-z0-9-]+)$/, personView, 'people'],
   [/^\/search$/, search, 'search'],
   [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, 'browse'],
   [/^\/list$/, library, 'list'],
@@ -30,11 +34,12 @@ const NAV = [
   ['home', '#/', 'Home'],
   ['browse', '#/browse', 'Browse'],
   ['top', '#/top', 'Top 100'],
+  ['people', '#/people', 'People'],
   ['list', '#/list', 'Library'],
   ['stats', '#/stats', 'Stats'],
 ];
-const TAB_ICONS = { home: 'home', browse: 'search', top: 'trophy', list: 'library', settings: 'gear' };
-const MOBILE_NAV = [...NAV.filter(([k]) => k !== 'stats'), ['settings', '#/settings', 'Settings']];
+const TAB_ICONS = { home: 'home', browse: 'search', top: 'trophy', people: 'user', list: 'library', settings: 'gear' };
+const MOBILE_NAV = [...NAV.filter(([k]) => k !== 'stats' && k !== 'top'), ['settings', '#/settings', 'Settings']];
 
 function parseHash() {
   const raw = location.hash.replace(/^#/, '') || '/';
@@ -76,7 +81,7 @@ function applySettings() {
   const s = getSettings();
   document.documentElement.dataset.theme = s.theme;
   document.documentElement.dataset.shows = s.showsEnabled ? 'on' : 'off';
-  searchInput.placeholder = s.showsEnabled ? 'Search movies & shows…' : 'Search movies…';
+  searchInput.placeholder = s.showsEnabled ? 'Search titles & people…' : 'Search movies & people…';
 }
 
 async function render({ keepScroll = false } = {}) {

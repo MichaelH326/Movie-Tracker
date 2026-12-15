@@ -1,8 +1,8 @@
 // Browse / search, after AniList's search page: a labelled filter bar (search, genre, year, status, sort,
 // format), active-filter chips, then either section rows or a results grid.
 import { getSettings } from '../store.js';
-import { h, icon, shelf, cardGrid } from '../ui.js';
-import { sectionsFor, sortsFor, section, genres, discover, search, provider } from '../api.js';
+import { h, icon, shelf, cardGrid, personCard } from '../ui.js';
+import { sectionsFor, sortsFor, section, genres, discover, search, searchPeople, provider } from '../api.js';
 
 /** Movies | Shows switch, shown only when shows are enabled. */
 export function typeSwitch(current, hrefFor) {
@@ -70,6 +70,8 @@ export default async function browse({ query }) {
 
   // Text search, narrowed by the other filters.
   if (q) {
+    const people = await searchPeople(q, [type]).catch(() => []);
+    if (people.length) root.append(h('section.shelf', h('header.shelf-head', h('h2', 'People')), h('div.people-grid.row-scroll', people.map((p) => personCard(p)))));
     let items = await search(q, { types: [type] });
     items = items.filter((m) => (!genreName || m.genres?.includes(genreName)) && (!year || m.year === Number(year)));
     root.append(cardGrid(items, 'No matches.'));

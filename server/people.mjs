@@ -1,0 +1,166 @@
+// People: actors, directors, creators and crew, with their own pages.
+// buildPeople() derives everyone from the catalog itself (cast lists, directors, creators, staff), so it needs
+// no network and can be re-run after any ingest. Enrichment (photos, dates, bios) comes from scripts/ingest/people.mjs.
+
+const ROLE_GROUP = {
+  Actor: 'Acting', Director: 'Directing', Creator: 'Creating', Screenplay: 'Writing', Writer: 'Writing',
+  Producer: 'Production', 'Executive Producer': 'Production', 'Co-Executive Producer': 'Production',
+  Music: 'Music', Composer: 'Music', Cinematography: 'Camera', 'Director of Photography': 'Camera', Editing: 'Editing',
+};
+export const groupOf = (role) => ROLE_GROUP[role] || 'Crew';
+
+export const personId = (name) => 'person:' + name.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+export const PEOPLE_SCHEMA = `
+CREATE TABLE IF NOT EXISTS people (
+  id          TEXT PRIMARY KEY,           -- person:keanu-reeves
+  name        TEXT NOT NULL,
+  department  TEXT,                       -- Acting | Directing | Writing | ... (most frequent)
+  score       REAL NOT NULL DEFAULT 0,    -- popularity: credits weighted by title popularity and billing
+  credits     INTEGER NOT NULL DEFAULT 0,
+  photo       TEXT,
+  photo_credit TEXT,
+  qid         TEXT,                       -- Wikidata id, from enrichment
+  description TEXT,
+  bio         TEXT,
+  born        TEXT,
+  died        TEXT,
+  birthplace  TEXT,
+  occupations TEXT,                       -- JSON array
+  enwiki      TEXT,
+  enriched_at TEXT
+);
+CREATE INDEX IF NOT EXISTS people_score ON people(score DESC);
+CREATE TABLE IF NOT EXISTS credits (
+  person_id TEXT NOT NULL,
+  title_id  TEXT NOT NULL,
+  role      TEXT NOT NULL,                -- Actor | Director | Creator | Screenplay | Producer | Music | ...
+  character TEXT,
+  ord       INTEGER NOT NULL DEFAULT 0,   -- billing order within the title
+  PRIMARY KEY (person_id, title_id, role)
+);
+CREATE INDEX IF NOT EXISTS credits_title ON credits(title_id);
+CREATE VIRTUAL TABLE IF NOT EXISTS people_fts USING fts5(id UNINDEXED, name, tokenize = 'unicode61 remove_diacritics 2');
+`;
+
+/** Rebuild people and credits from the catalog. Enrichment fields of existing people are kept. */
+export function buildPeople(db) {
+  db.exec(PEOPLE_SCHEMA);
+  const people = new Map(); // id -> { name, score, credits, roles: Map, photo }
+  const credits = [];
+  const add = (name, titleId, role, character, ord, popularity, photo) => {
+    name = (name || '').trim();
+    if (!name || name.length > 80) return;
+    const id = personId(name);
+    if (id === 'person:') return;
+    const p = people.get(id) || { name, score: 0, credits: 0, roles: new Map(), photo: '' };
+    // Leads of popular titles count most; a long tail of small parts still adds up.
+    p.score += popularity * (role === 'Actor' ? 1 / (1 + ord * 0.35) : 0.9);
+    p.credits++;
+    const g = groupOf(role);
+    p.roles.set(g, (p.roles.get(g) || 0) + 1);
+    if (photo && !p.photo) p.photo = photo;
+    people.set(id, p);
+    credits.push([id, titleId, role, character || null, ord]);
+  };
+
+  for (const t of db.prepare('SELECT id, type, popularity, cast_json, director, extra FROM titles').iterate()) {
+    const cast = JSON.parse(t.cast_json || '[]');
+    cast.forEach((c, i) => add(c.name, t.id, 'Actor', c.character, i, t.popularity, c.photo));
+    for (const name of (t.director || '').split(', ')) add(name, t.id, t.type === 'tv' ? 'Creator' : 'Director', null, 0, t.popularity);
+    const extra = t.extra ? JSON.parse(t.extra) : {};
+    (extra.staff || []).forEach((s, i) => add(s.name, t.id, s.role, null, i, t.popularity * 0.6));
+  }
+
+  db.exec('BEGIN');
+  try {
+    db.exec('DELETE FROM credits');
+    const ins = db.prepare('INSERT OR IGNORE INTO credits (person_id, title_id, role, character, ord) VALUES (?, ?, ?, ?, ?)');
+    for (const c of credits) ins.run(...c);
+    const up = db.prepare(`INSERT INTO people (id, name, department, score, credits, photo) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET name = excluded.name, department = excluded.department, score = excluded.score,
+        credits = excluded.credits, photo = COALESCE(people.photo, excluded.photo)`);
+    for (const [id, p] of people) {
+      const department = [...p.roles].sort((a, b) => b[1] - a[1])[0][0];
+      up.run(id, p.name, department, Math.round(p.score * 10) / 10, p.credits, p.photo || null);
+    }
+    // People no longer credited anywhere.
+    db.exec('DELETE FROM people WHERE id NOT IN (SELECT DISTINCT person_id FROM credits)');
+    db.exec('DELETE FROM people_fts');
+    const fts = db.prepare('INSERT INTO people_fts (id, name) VALUES (?, ?)');
+    for (const r of db.prepare('SELECT id, name FROM people').iterate()) fts.run(r.id, r.name);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  return { people: people.size, credits: credits.length };
+}
+
+// ---------- queries for the API ----------
+
+export function personCard(r) {
+  return { id: r.id, name: r.name, department: r.department || '', photo: r.photo || '', credits: r.credits, born: r.born || '', died: r.died || '' };
+}
+
+export function popularPeople(db, { department = '', page = 1, size = 30 } = {}) {
+  const p = Math.max(1, Number(page) || 1);
+  const where = department ? 'WHERE department = ?' : '';
+  const params = department ? [department] : [];
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM people ${where}`).get(...params).n;
+  const rows = db.prepare(`SELECT * FROM people ${where} ORDER BY score DESC LIMIT ? OFFSET ?`).all(...params, size, (p - 1) * size);
+  return { items: rows.map(personCard), page: p, totalPages: Math.max(1, Math.ceil(total / size)), total };
+}
+
+export function searchPeople(db, q, limit = 12) {
+  const terms = q.normalize('NFKD').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 6);
+  if (!terms.length) return [];
+  return db.prepare(`SELECT p.* FROM people_fts JOIN people p ON p.id = people_fts.id WHERE people_fts MATCH ?
+    ORDER BY bm25(people_fts) - p.score / 400.0 LIMIT ?`).all(terms.map((t) => `"${t}"*`).join(' '), limit).map(personCard);
+}
+
+/** Everything for a person page; titles come back through toMedia so cards render as usual. */
+export function personDetail(db, id, toMedia) {
+  const p = db.prepare('SELECT * FROM people WHERE id = ?').get(id);
+  if (!p) return null;
+  const rows = db.prepare(`SELECT c.role, c.character, c.ord, t.* FROM credits c JOIN titles t ON t.id = c.title_id
+    WHERE c.person_id = ? ORDER BY t.date DESC`).all(id);
+  const credits = rows.map((r) => ({ role: r.role, group: groupOf(r.role), character: r.character || '', billing: r.ord, media: toMedia(r) }));
+
+  // Known for: their most popular titles, favouring leading roles.
+  const seen = new Set();
+  const knownFor = [...credits]
+    .sort((a, b) => (b.media.popularity ?? 0) * (b.group === 'Acting' ? 1 / (1 + b.billing * 0.25) : 1) - (a.media.popularity ?? 0) * (a.group === 'Acting' ? 1 / (1 + a.billing * 0.25) : 1))
+    .filter((c) => !seen.has(c.media.id) && seen.add(c.media.id)).slice(0, 8).map((c) => c.media);
+
+  // Frequent collaborators: people sharing the most titles.
+  const collaborators = db.prepare(`SELECT p.*, COUNT(DISTINCT c2.title_id) AS shared FROM credits c1
+    JOIN credits c2 ON c2.title_id = c1.title_id AND c2.person_id != c1.person_id
+    JOIN people p ON p.id = c2.person_id
+    WHERE c1.person_id = ? GROUP BY p.id HAVING shared >= 2 ORDER BY shared DESC, p.score DESC LIMIT 12`).all(id)
+    .map((r) => ({ ...personCard(r), shared: r.shared }));
+
+  const genres = {};
+  for (const c of credits) for (const g of c.media.genres || []) genres[g] = (genres[g] || 0) + 1;
+  const years = credits.map((c) => c.media.year).filter(Boolean);
+
+  return {
+    ...personCard(p),
+    score: p.score, qid: p.qid || '', description: p.description || '', bio: p.bio || '', birthplace: p.birthplace || '',
+    occupations: p.occupations ? JSON.parse(p.occupations) : [], photoCredit: p.photo_credit || '',
+    links: {
+      wikipedia: p.enwiki ? `https://en.wikipedia.org/wiki/${encodeURIComponent(p.enwiki.replace(/ /g, '_'))}` : '',
+      wikidata: p.qid ? `https://www.wikidata.org/wiki/${p.qid}` : '',
+    },
+    stats: {
+      titles: new Set(credits.map((c) => c.media.id)).size,
+      movies: new Set(credits.filter((c) => c.media.type === 'movie').map((c) => c.media.id)).size,
+      shows: new Set(credits.filter((c) => c.media.type === 'tv').map((c) => c.media.id)).size,
+      firstYear: years.length ? Math.min(...years) : null,
+      lastYear: years.length ? Math.max(...years) : null,
+      genres: Object.entries(genres).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, count]) => ({ name, count })),
+    },
+    knownFor, credits, collaborators,
+  };
+}

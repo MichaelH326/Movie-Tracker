@@ -2,7 +2,7 @@
 // (navy cards, ranking badges, two-sided cast cards), information density after MyAnimeList (data sidebar).
 import { getEntry, getSettings, saveEntry, statusLabel, STATUSES } from '../store.js';
 import { h, icon, poster, runtime, cardGrid, progressBar, plusOne, paletteFor, toast, statusPicker, quickRating } from '../ui.js';
-import { details, coverSource } from '../api.js';
+import { details, coverSource, personSlug, peopleAvailable } from '../api.js';
 import { requestCover } from '../covers.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
@@ -122,7 +122,11 @@ function sidebar(media, staff) {
     [isTv ? 'Network' : 'Studios', (x.studios?.length ? x.studios : isTv ? [media.network] : []).filter(Boolean).join(', ')],
     ['Distributors', (x.distributors || []).join(', ')],
     ['Source', (x.source || []).join(', ')],
-    [isTv ? 'Created by' : 'Director', staff.filter((s) => s.role === 'Director' || s.role === 'Creator').map((s) => s.name).join(', ')],
+    [isTv ? 'Created by' : 'Director', (() => {
+      const names = staff.filter((s) => s.role === 'Director' || s.role === 'Creator').map((s) => s.name);
+      if (!names.length) return '';
+      return peopleAvailable() ? h('span.genre-links', names.map((n, i) => [i ? ', ' : '', h('a', { href: `#/person/${personSlug(n)}` }, n)])) : names.join(', ');
+    })()],
     ['Genres', media.genres?.length ? h('span.genre-links', media.genres.map((g, i) => [i ? ', ' : '', h('a', { href: `#/browse?type=${media.type}&genre=${encodeURIComponent(g)}` }, g)])) : ''],
     ['Country', (x.countries || []).join(', ')],
     ['Language', (x.languages || []).join(', ') || media.language],
@@ -184,14 +188,19 @@ function section(title, body, moreHref) {
   return h('section.m-section', h('header.m-head', h('h2', title), moreHref && h('a.more', { href: moreHref }, 'View all')), body);
 }
 
+// Cast and crew link to their person pages when the catalog has people.
+const personHref = (name, id) => (peopleAvailable() ? `#/person/${id || personSlug(name)}` : null);
+
 function charCard(c) {
-  return h('div.char-card',
+  const href = personHref(c.name, c.personId);
+  return h(href ? 'a.char-card' : 'div.char-card', href ? { href, title: `${c.name}${c.character ? ` as ${c.character}` : ''}` } : null,
     h('div.char-side', avatar(c.character || c.name, c.characterPhoto, '.sq'), h('div', h('div.char-name', c.character || '—'), h('div.char-role', 'Character'))),
     h('div.char-side.actor', h('div', h('div.char-name', c.name), h('div.char-role', 'Cast')), avatar(c.name, c.photo, '.sq')));
 }
 
 function staffCard(s) {
-  return h('div.staff-card', avatar(s.name, s.photo, '.sq'), h('div', h('div.char-name', s.name), h('div.char-role', s.role)));
+  const href = personHref(s.name, s.personId);
+  return h(href ? 'a.staff-card' : 'div.staff-card', href ? { href } : null, avatar(s.name, s.photo, '.sq'), h('div', h('div.char-name', s.name), h('div.char-role', s.role)));
 }
 
 /** Episode guide with watched state: clicking an episode sets progress to it (MAL-style episode list). */

@@ -20,6 +20,7 @@
 //   --tmdb-limit N               with --tmdb-images: store cover links for the N most popular titles missing one
 //   --wiki-posters               store poster links from Wikipedia film infoboxes (no key); --wp-limit N caps a run
 //   --remove-wiki-posters        remove all of those links again
+//   --people                     enrich people pages (Wikidata facts, Commons photos, Wikipedia bios); --people-limit N, --bio-limit N
 //   --relist                     fetch the movie list again instead of using the cached one
 //   --refresh                    re-fetch details for movies already in the catalog
 
@@ -30,6 +31,8 @@ import { enrichFromWikipedia } from './wikipedia.mjs';
 import { listShows, ingestShows } from './tvmaze.mjs';
 import { freePosters, tmdbArtwork } from './posters.mjs';
 import { refineGenres } from './genres.mjs';
+import { buildPeople } from '../../server/people.mjs';
+import { enrichPeople } from './people.mjs';
 import { extendedMovies } from './extended.mjs';
 import { wikipediaPosters, removeWikipediaPosters } from './wikiposters.mjs';
 import { log, USER_AGENT } from './http.mjs';
@@ -41,7 +44,7 @@ const opt = (name, def) => {
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? Number(args[i + 1]) : def;
 };
 
-const only = ['movies', 'shows', 'wikipedia', 'posters', 'tmdb-images', 'extended', 'wiki-posters', 'remove-wiki-posters'].filter(flag);
+const only = ['movies', 'shows', 'wikipedia', 'posters', 'tmdb-images', 'extended', 'wiki-posters', 'remove-wiki-posters', 'people'].filter(flag);
 const run = (step) => only.length === 0 || only.includes(step);
 const nextYear = new Date().getFullYear() + 1;
 
@@ -89,6 +92,9 @@ if (process.env.TMDB_API_KEY && (run('tmdb-images') || only.length === 0)) {
 else if (flag('tmdb-images')) log('tmdb: set TMDB_API_KEY to fetch TMDB artwork');
 
 log(`genres: refined for ${refineGenres(db)} movies`);
+log('people:', buildPeople(db));
+// Photos, dates, birthplaces and bios for the most popular people (free sources; resumable).
+if (flag('people')) await enrichPeople(db, { limit: opt('people-limit', 3000), bioLimit: opt('bio-limit', 1500) });
 log('rebuilding search index');
 rebuildSearch(db);
 setMeta(db, 'built_at', new Date().toISOString());
