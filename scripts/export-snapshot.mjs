@@ -4,6 +4,7 @@
 //   npm run snapshot -- --movies 400 --shows 150
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { openDb, LICENSES, getMeta } from '../server/db.mjs';
+import { PEOPLE_SCHEMA, personId } from '../server/people.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 ? Number(args[i + 1]) : def; };
@@ -30,7 +31,18 @@ const titles = [...movies, ...upcoming, ...shows].map((r) => ({
   sources: srcStmt.all(r.id).map((s) => [s.source, s.url]),
 }));
 
+// Enriched details for the people in these titles (photos, dates, bios), most popular first.
+db.exec(PEOPLE_SCHEMA);
+const ids = [...new Set(titles.flatMap((t) => [...(t.cast || []).map((c) => c.name), ...(t.director || '').split(', ')]).filter(Boolean).map(personId))];
+const pstmt = db.prepare('SELECT * FROM people WHERE id = ? AND (photo IS NOT NULL OR description IS NOT NULL)');
+const people = ids.map((id) => pstmt.get(id)).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 800).map((p) => ({
+  id: p.id, photo: p.photo || undefined, photoCredit: p.photo_credit || undefined, description: p.description || undefined,
+  born: p.born || undefined, died: p.died || undefined, birthplace: p.birthplace || undefined,
+  occupations: p.occupations ? JSON.parse(p.occupations) : undefined, bio: p.bio ? trim(p.bio, 600) : undefined,
+  enwiki: p.enwiki || undefined, qid: p.qid || undefined,
+}));
+
 mkdirSync('web/data', { recursive: true });
-const out = { builtAt: getMeta(db, 'built_at'), exportedAt: new Date().toISOString(), licenses: LICENSES, titles };
+const out = { builtAt: getMeta(db, 'built_at'), exportedAt: new Date().toISOString(), licenses: LICENSES, titles, people };
 writeFileSync('web/data/snapshot.json', JSON.stringify(out));
-console.log(`web/data/snapshot.json: ${movies.length + upcoming.length} movies, ${shows.length} shows, ${(JSON.stringify(out).length / 1024).toFixed(0)} KB`);
+console.log(`web/data/snapshot.json: ${movies.length + upcoming.length} movies, ${shows.length} shows, ${people.length} people, ${(JSON.stringify(out).length / 1024).toFixed(0)} KB`);

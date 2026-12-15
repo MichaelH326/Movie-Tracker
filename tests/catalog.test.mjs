@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { normalizeGenres } from '../scripts/ingest/genres.mjs';
 import { openDb, upsertTitle, recordSource, rebuildSearch } from '../server/db.mjs';
+import { buildPeople, personId } from '../server/people.mjs';
 
 test('genres: fine-grained labels map to a short, distinctive list', () => {
   assert.deepEqual(
@@ -37,6 +38,7 @@ before(async () => {
   recordSource(db, 'movie:Q25188', 'wikidata', 'Q25188', 'https://www.wikidata.org/wiki/Q25188');
   recordSource(db, 'movie:Q25188', 'wikipedia', '1', 'https://en.wikipedia.org/wiki/Inception');
   rebuildSearch(db);
+  buildPeople(db);
   db.close();
 
   server = spawn(process.execPath, ['server/index.mjs'], { env: { ...process.env, REELTRACK_DB: dbPath, PORT: String(PORT), NODE_NO_WARNINGS: '1' }, stdio: 'pipe' });
@@ -88,4 +90,34 @@ test('api: title detail includes attribution and recommendations', async () => {
 test('api: discover by genre and IMDb lookup', async () => {
   assert.deepEqual((await get('/discover/movie?genre=Thriller')).body.items.map((i) => i.title), ['Inception']);
   assert.equal((await get('/find/imdb/tt0903747')).body.id, 'tv:tvm169');
+});
+
+test('people: ids are stable slugs', () => {
+  assert.equal(personId('Christopher Nolan'), 'person:christopher-nolan');
+  assert.equal(personId('Penélope Cruz'), 'person:penelope-cruz');
+  assert.equal(personId("Lupita Nyong'o"), 'person:lupita-nyongo');
+});
+
+test('api: person page has filmography, known for and collaborators', async () => {
+  const { body } = await get('/person/person:christopher-nolan');
+  assert.equal(body.name, 'Christopher Nolan');
+  assert.equal(body.department, 'Directing');
+  assert.deepEqual(body.knownFor.map((m) => m.title), ['Inception', 'Interstellar']);
+  assert.equal(body.credits.length, 2);
+  assert.equal(body.credits[0].role, 'Director');
+  assert.equal(body.stats.firstYear, 2010);
+  const actor = await get('/person/person:leonardo-dicaprio');
+  assert.equal(actor.body.credits[0].character, 'Cobb');
+  assert.equal(actor.body.collaborators.length, 0); // only one shared title, below the threshold
+  assert.equal((await get('/person/person:nobody')).status, 404);
+});
+
+test('api: people ranking, search, and person ids on title pages', async () => {
+  const { body } = await get('/people');
+  assert.equal(body.items[0].name, 'Christopher Nolan'); // two popular films outrank one
+  assert.deepEqual((await get('/people?department=Acting')).body.items.map((p) => p.name), ['Leonardo DiCaprio']);
+  assert.deepEqual((await get('/search?q=dicap')).body.people.map((p) => p.name), ['Leonardo DiCaprio']);
+  const title = (await get('/title/movie:Q25188')).body;
+  assert.equal(title.cast[0].personId, 'person:leonardo-dicaprio');
+  assert.equal(title.crew[0].personId, 'person:christopher-nolan');
 });

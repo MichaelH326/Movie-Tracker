@@ -454,7 +454,11 @@ function snapshotPeople() {
   }
   return snapPeople;
 }
-const snapCard = (p) => ({ id: p.id, name: p.name, department: Object.entries(p.roles).sort((a, b) => b[1] - a[1])[0][0], photo: '', credits: p.credits.length });
+const snapExtra = (id) => {
+  snap.peopleById ||= new Map((snap.people || []).map((x) => [x.id, x]));
+  return snap.peopleById.get(id) || {};
+};
+const snapCard = (p) => ({ id: p.id, name: p.name, department: Object.entries(p.roles).sort((a, b) => b[1] - a[1])[0][0], photo: snapExtra(p.id).photo || '', credits: p.credits.length });
 
 export function peopleAvailable() {
   return (active === 'reeltrack' && meta?.people) || active === 'snapshot';
@@ -479,8 +483,11 @@ export async function person(id) {
     const genres = {};
     for (const c of credits) for (const g of c.media.genres || []) genres[g] = (genres[g] || 0) + 1;
     const years = credits.map((c) => c.media.year).filter(Boolean);
+    const x = snapExtra(id);
     return {
-      ...snapCard(p), description: '', bio: '', occupations: [], links: {},
+      ...snapCard(p), description: x.description || '', bio: x.bio || '', occupations: x.occupations || [], born: x.born || '', died: x.died || '',
+      birthplace: x.birthplace || '', photoCredit: x.photoCredit || '',
+      links: { wikipedia: x.enwiki ? `https://en.wikipedia.org/wiki/${encodeURIComponent(x.enwiki.replace(/ /g, '_'))}` : '', wikidata: x.qid ? `https://www.wikidata.org/wiki/${x.qid}` : '' },
       stats: {
         titles: new Set(credits.map((c) => c.media.id)).size,
         movies: new Set(credits.filter((c) => c.media.type === 'movie').map((c) => c.media.id)).size,
@@ -490,7 +497,7 @@ export async function person(id) {
       },
       knownFor, credits,
       collaborators: [...shared].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 12)
-        .map(([name, n]) => ({ id: personSlug(name), name, department: '', photo: '', shared: n })),
+        .map(([name, n]) => ({ id: personSlug(name), name, department: '', photo: snapExtra(personSlug(name)).photo || '', shared: n })),
     };
   }
   throw new Error('Person pages need the Reeltrack catalog.');
