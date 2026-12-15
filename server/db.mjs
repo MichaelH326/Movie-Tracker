@@ -133,13 +133,18 @@ export function getMeta(db, key) {
 
 /** Rebuild the full-text index from the titles table. */
 export function rebuildSearch(db) {
+  // One transaction: a failure part-way (e.g. a lock) leaves the old index intact instead of half-empty.
+  transaction(db, () => rebuildSearchInner(db));
+  db.exec("INSERT INTO titles_fts(titles_fts) VALUES ('optimize')");
+}
+
+function rebuildSearchInner(db) {
   db.exec('DELETE FROM titles_fts');
   const ins = db.prepare('INSERT INTO titles_fts (id, title, original_title, people) VALUES (?, ?, ?, ?)');
   for (const r of db.prepare('SELECT id, title, original_title, director, cast_json FROM titles').iterate()) {
     const cast = JSON.parse(r.cast_json || '[]').slice(0, 6).map((c) => c.name).join(' ');
     ins.run(r.id, r.title, r.original_title && r.original_title !== r.title ? r.original_title : '', `${r.director || ''} ${cast}`);
   }
-  db.exec("INSERT INTO titles_fts(titles_fts) VALUES ('optimize')");
 }
 
 export function transaction(db, fn) {
