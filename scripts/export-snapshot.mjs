@@ -36,10 +36,10 @@ const titles = [...movies, ...upcoming, ...shows].map((r) => ({
 db.exec(PEOPLE_SCHEMA);
 const ids = [...new Set(titles.flatMap((t) => [...(t.cast || []).map((c) => c.name), ...(t.director || '').split(', ')]).filter(Boolean).map(personId))];
 const pstmt = db.prepare('SELECT * FROM people WHERE id = ? AND (photo IS NOT NULL OR description IS NOT NULL)');
-const people = ids.map((id) => pstmt.get(id)).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 800).map((p) => ({
+const people = ids.map((id) => pstmt.get(id)).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 600).map((p) => ({
   id: p.id, photo: p.photo || undefined, photoCredit: p.photo_credit || undefined, description: p.description || undefined,
   born: p.born || undefined, died: p.died || undefined, birthplace: p.birthplace || undefined,
-  occupations: p.occupations ? JSON.parse(p.occupations) : undefined, bio: p.bio ? trim(p.bio, 600) : undefined,
+  occupations: p.occupations ? JSON.parse(p.occupations) : undefined, bio: p.bio ? trim(p.bio, 380) : undefined,
   enwiki: p.enwiki || undefined, qid: p.qid || undefined,
 }));
 
