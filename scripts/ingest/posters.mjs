@@ -20,7 +20,10 @@ const fileOf = (uri) => decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1)).
 const textOnly = (html) => (html || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 
 /** Direct thumbnail URL on upload.wikimedia.org (the path is derived from the md5 of the file name). */
+// Wikimedia only serves thumbnails at standard widths; any other width is rejected (HTTP 400).
+const THUMB_STEPS = [120, 250, 330, 500, 960, 1280];
 export function commonsThumb(file, width = 500) {
+  width = THUMB_STEPS.find((s) => s >= width) || 1280;
   const name = file.replace(/ /g, '_');
   const md5 = createHash('md5').update(name).digest('hex');
   const enc = encodeURIComponent(name);

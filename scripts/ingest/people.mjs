@@ -126,7 +126,7 @@ export async function enrichPeople(db, { limit = 3000, bioLimit = 1500 } = {}) {
         if (!x) { mark.run(now, p.id); continue; }
         const credit = x.image && lic.get(x.image);
         upd.run(q, x.description || null, x.born || null, x.died || null, x.birthplace || null, JSON.stringify(x.occupations || []), x.enwiki || null,
-          credit ? commonsThumb(x.image, 400) : null, credit || null, now, p.id);
+          credit ? commonsThumb(x.image, 330) : null, credit || null, now, p.id);
       }
     });
   }
@@ -148,7 +148,7 @@ export async function wikipediaPersonImages(db, { limit = 5000 } = {}) {
   for (const part of chunk(rows, 50)) {
     const params = new URLSearchParams({
       action: 'query', format: 'json', formatversion: '2', redirects: '1',
-      prop: 'pageimages', piprop: 'thumbnail', pithumbsize: '400', pilicense: 'any', pilimit: '50',
+      prop: 'pageimages', piprop: 'thumbnail', pithumbsize: '330', pilicense: 'any', pilimit: '50',
       titles: part.map((r) => r.enwiki).join('|'),
     });
     const data = await getJSON(`https://en.wikipedia.org/w/api.php?${params}`, { retries: 6 }).catch(() => null);

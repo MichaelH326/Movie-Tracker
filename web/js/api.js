@@ -347,7 +347,11 @@ const snapshot = {
     if (pop <= 100) rankings.push({ kind: 'popular', scope: 'all', rank: pop });
     if (t.year) { const py = same.filter((x) => x.year === t.year && x.popularity > t.popularity).length + 1; if (py <= 20) rankings.push({ kind: 'popular', scope: t.year, rank: py }); }
     if (t.rating) { const rr = same.filter((x) => x.rating > t.rating).length + 1; if (rr <= 100) rankings.push({ kind: 'rated', scope: 'all', rank: rr }); }
-    return { ...snapMedia(t), format: t.type === 'tv' ? (t.format || 'TV') : 'Movie', rankings: rankings.sort((a, b) => a.rank - b.rank), recommendations: recs };
+    const media = snapMedia(t);
+    // Cast and crew photos from the bundled people data.
+    media.cast = (media.cast || []).map((c) => ({ ...c, personId: personSlug(c.name), photo: c.photo || snapExtra(personSlug(c.name)).photo || '' }));
+    media.crew = (t.director || '').split(', ').filter(Boolean).map((name) => ({ name, role: t.type === 'tv' ? 'Creator' : 'Director', personId: personSlug(name), photo: snapExtra(personSlug(name)).photo || '' }));
+    return { ...media, format: t.type === 'tv' ? (t.format || 'TV') : 'Movie', rankings: rankings.sort((a, b) => a.rank - b.rank), recommendations: recs };
   },
   async findByImdb(imdb) {
     const t = snap.titles.find((x) => x.imdbId === imdb);
