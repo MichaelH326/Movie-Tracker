@@ -77,7 +77,7 @@ Every actor, director, creator and credited crew member has a page. It shows the
 
 ### Snapshot for static hosting and offline use
 
-`npm run snapshot` exports the most popular titles (about 420 movies and 150 shows, with summaries, genres and cast) to `web/data/snapshot.json`. With no catalog server reachable, the app uses it automatically, so a plain static deployment, the extension offline and previews all show real data.
+`npm run snapshot` exports the most popular titles (about 420 movies and 150 shows, with summaries, genres and cast), plus up to four best-known titles for each of the 300 most popular people, to `web/data/snapshot.json`. Everyone credited in those titles (about 3,700 people) gets a page; options: `--movies`, `--shows`, `--stars`, `--people`. With no catalog server reachable, the app uses it automatically, so a plain static deployment, the extension offline and previews all show real data.
 
 Every title records which sources it came from (`sources` table). The app shows that attribution, with licenses, on each title page, as CC BY-SA requires.
 

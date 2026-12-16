@@ -19,10 +19,21 @@ const shows = db.prepare(`SELECT * FROM titles WHERE type = 'tv' AND overview IS
 const srcStmt = db.prepare('SELECT source, url FROM sources WHERE title_id = ?');
 const trim = (text, n) => (text && text.length > n ? text.slice(0, text.lastIndexOf(' ', n)) + '…' : text || '');
 
-const titles = [...movies, ...upcoming, ...shows].map((r) => ({
+// The best-known people always make it in, with a few of their best-known titles so their pages have a filmography.
+db.exec(PEOPLE_SCHEMA);
+const stars = db.prepare('SELECT id FROM people WHERE photo IS NOT NULL OR description IS NOT NULL ORDER BY score DESC LIMIT ?').all(opt('stars', 300)).map((r) => r.id);
+const starSet = new Set(stars);
+const picked = new Set([...movies, ...upcoming, ...shows].map((r) => r.id));
+const starTitles = db.prepare(`SELECT t.* FROM credits c JOIN titles t ON t.id = c.title_id
+  WHERE c.person_id = ? AND t.overview IS NOT NULL AND t.date <= ? GROUP BY t.id ORDER BY t.popularity DESC, t.awards DESC LIMIT 4`);
+const extraTitles = [];
+for (const id of stars) for (const r of starTitles.all(id, today)) if (!picked.has(r.id)) { picked.add(r.id); extraTitles.push(r); }
+const castOf = (r) => JSON.parse(r.cast_json || '[]').filter((c, i) => i < 8 || starSet.has(personId(c.name))).slice(0, 12);
+
+const titles = [...movies, ...upcoming, ...shows, ...extraTitles].map((r) => ({
   id: r.id, type: r.type, title: r.title, originalTitle: r.original_title || undefined, year: r.year, date: r.date || undefined,
   overview: trim(r.overview || r.description, 700), genres: JSON.parse(r.genres || '[]'), director: r.director || undefined,
-  cast: JSON.parse(r.cast_json || '[]').slice(0, 8).map(({ name, character }) => ({ name, character })),
+  cast: castOf(r).map(({ name, character }) => ({ name, character })),
   runtime: r.runtime || undefined, episodes: r.episodes || undefined, seasons: r.seasons || undefined,
   seasonList: r.season_json ? JSON.parse(r.season_json) : undefined,
   status: r.status || undefined, network: r.network || undefined, rating: r.rating || undefined, awards: r.awards || undefined,
@@ -32,11 +43,10 @@ const titles = [...movies, ...upcoming, ...shows].map((r) => ({
   ...(() => { const x = r.extra ? JSON.parse(r.extra) : {}; return { trailer: x.trailer || undefined, watch: x.watch?.length ? x.watch : undefined, freeVideo: x.freeVideo || undefined }; })(),
 }));
 
-// Enriched details for the people in these titles (photos, dates, bios), most popular first.
-db.exec(PEOPLE_SCHEMA);
+// Enriched details for everyone credited in these titles (photos, dates, bios), most popular first.
 const ids = [...new Set(titles.flatMap((t) => [...(t.cast || []).map((c) => c.name), ...(t.director || '').split(', ')]).filter(Boolean).map(personId))];
 const pstmt = db.prepare('SELECT * FROM people WHERE id = ? AND (photo IS NOT NULL OR description IS NOT NULL)');
-const people = ids.map((id) => pstmt.get(id)).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 600).map((p) => ({
+const people = ids.map((id) => pstmt.get(id)).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, opt('people', 5000)).map((p) => ({
   id: p.id, photo: p.photo || undefined, photoCredit: p.photo_credit || undefined, description: p.description || undefined,
   born: p.born || undefined, died: p.died || undefined, birthplace: p.birthplace || undefined,
   occupations: p.occupations ? JSON.parse(p.occupations) : undefined, bio: p.bio ? trim(p.bio, 380) : undefined,
@@ -46,4 +56,4 @@ const people = ids.map((id) => pstmt.get(id)).filter(Boolean).sort((a, b) => b.s
 mkdirSync('web/data', { recursive: true });
 const out = { builtAt: getMeta(db, 'built_at'), exportedAt: new Date().toISOString(), licenses: LICENSES, titles, people };
 writeFileSync('web/data/snapshot.json', JSON.stringify(out));
-console.log(`web/data/snapshot.json: ${movies.length + upcoming.length} movies, ${shows.length} shows, ${people.length} people, ${(JSON.stringify(out).length / 1024).toFixed(0)} KB`);
+console.log(`web/data/snapshot.json: ${titles.filter((t) => t.type === 'movie').length} movies, ${titles.filter((t) => t.type === 'tv').length} shows, ${people.length} people, ${(JSON.stringify(out).length / 1024).toFixed(0)} KB`);
