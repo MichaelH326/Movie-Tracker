@@ -181,7 +181,7 @@ function mainFor(tab, media, staff) {
   if (tab === 'cast') {
     return [
       splitCast(media.cast).onScreen.length && section('Cast', h('div.cast-grid', splitCast(media.cast).onScreen.map((c) => castChip(c, c.character || 'Cast')))),
-      splitCast(media.cast).voices.length && section('Voice cast', h('div.cast-grid', splitCast(media.cast).voices.map((c) => castChip(c, c.character ? `Voice of ${c.character}` : 'Voice')))),
+      splitCast(media.cast).voices.length && section('Voice cast', h('div.cast-grid', splitCast(media.cast).voices.map((c) => castChip(c, voiceRole(c))))),
       staff.length && section('Crew', h('div.cast-grid', staff.map((s) => castChip(s, s.role)))),
     ].filter(Boolean);
   }
@@ -199,7 +199,7 @@ function mainFor(tab, media, staff) {
   const { onScreen, voices } = splitCast(media.cast);
   const more = (media.cast?.length > 12 || staff.length) && `#/title/${media.id}?tab=cast`;
   if (onScreen.length) out.push(section('Cast', h('div.cast-grid.cast-preview', onScreen.slice(0, 12).map((c) => castChip(c, c.character || 'Cast'))), more));
-  if (voices.length) out.push(section('Voice cast', h('div.cast-grid.cast-preview', voices.slice(0, 12).map((c) => castChip(c, c.character ? `Voice of ${c.character}` : 'Voice'))), !onScreen.length && more));
+  if (voices.length) out.push(section('Voice cast', h('div.cast-grid.cast-preview', voices.slice(0, 12).map((c) => castChip(c, voiceRole(c)))), !onScreen.length && more));
   if (staff.length) out.push(section('Crew', h('div.cast-grid', staff.slice(0, 6).map((s) => castChip(s, s.role)))));
   const relations = [x.prequel && { ...x.prequel, rel: 'Prequel' }, x.sequel && { ...x.sequel, rel: 'Sequel' }].filter(Boolean);
   if (relations.length || x.series) {
@@ -219,6 +219,7 @@ function mainFor(tab, media, staff) {
   return out;
 }
 
+const voiceRole = (c) => (!c.character ? 'Voice' : /voice/i.test(c.character) ? c.character[0].toUpperCase() + c.character.slice(1) : `Voice of ${c.character}`);
 const splitCast = (cast = []) => ({ onScreen: cast.filter((c) => !c.voice), voices: cast.filter((c) => c.voice) });
 
 function section(title, body, moreHref) {

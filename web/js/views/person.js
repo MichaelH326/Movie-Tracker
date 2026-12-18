@@ -39,7 +39,7 @@ export default async function personView({ params: [id], query }) {
     p.born && h('div.p-fact', h('span', 'Born'), h('strong', fmtDate(p.born), !p.died && a != null ? ` (age ${a})` : '')),
     p.died && h('div.p-fact', h('span', 'Died'), h('strong', fmtDate(p.died), a != null ? ` (aged ${a})` : '')),
     p.birthplace && h('div.p-fact', h('span', 'Birthplace'), h('strong', p.birthplace)),
-    h('div.p-fact', h('span', 'Known for'), h('strong', p.department || '—')),
+    h('div.p-fact', h('span', 'Known for'), h('strong', p.department === 'Voice' ? 'Voice acting' : p.department || '—')),
     h('div.p-fact', h('span', 'Titles'), h('strong', String(credits.length ? new Set(credits.map((c) => c.media.id)).size : 0))),
     p.stats?.firstYear && h('div.p-fact', h('span', 'Active'), h('strong', p.stats.firstYear === p.stats.lastYear ? p.stats.firstYear : `${p.stats.firstYear}–${p.stats.lastYear}`)),
   ].filter(Boolean);
@@ -112,6 +112,6 @@ function creditRow(c) {
     h('a.credit-cover', { href: titleHref(m), tabIndex: -1 }, poster(m, 'xs')),
     h('div.credit-main',
       h('a.credit-title', { href: titleHref(m) }, m.title),
-      h('div.credit-role', c.group === 'Acting' ? (c.character ? `as ${c.character}` : 'Cast') : c.group === 'Voice' ? (c.character ? `voice of ${c.character}` : 'Voice') : c.role, m.type === 'tv' ? h('span.credit-type', 'TV') : null)),
+      h('div.credit-role', c.group === 'Acting' ? (c.character ? `as ${c.character}` : 'Cast') : c.group === 'Voice' ? (!c.character ? 'Voice' : /voice/i.test(c.character) ? c.character : `voice of ${c.character}`) : c.role, m.type === 'tv' ? h('span.credit-type', 'TV') : null)),
     entry ? h('span.status-dot.small', { style: { '--c': STATUSES[entry.status].color } }, statusLabel(entry.status, m.type)) : h('span'));
 }

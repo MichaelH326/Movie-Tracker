@@ -1333,3 +1333,4 @@ html { scroll-behavior: smooth; }
   .stat-strip, .p-facts { width: 100%; gap: 12px 24px; }
   .stat-tile, .p-fact { min-width: 0; }
 }
+@media (pointer: coarse) { .card-quick { width: 36px; height: 36px; } }
