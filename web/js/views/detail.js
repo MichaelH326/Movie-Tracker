@@ -180,7 +180,8 @@ function mainFor(tab, media, staff) {
   const x = media.extra || {};
   if (tab === 'cast') {
     return [
-      media.cast?.length && section('Cast', h('div.char-grid', media.cast.map(charCard))),
+      splitCast(media.cast).onScreen.length && section('Cast', h('div.cast-grid', splitCast(media.cast).onScreen.map((c) => castChip(c, c.character || 'Cast')))),
+      splitCast(media.cast).voices.length && section('Voice cast', h('div.cast-grid', splitCast(media.cast).voices.map((c) => castChip(c, c.character ? `Voice of ${c.character}` : 'Voice')))),
       staff.length && section('Crew', h('div.cast-grid', staff.map((s) => castChip(s, s.role)))),
     ].filter(Boolean);
   }
@@ -194,10 +195,11 @@ function mainFor(tab, media, staff) {
   }
 
   const out = [section('Details', h('dl.spec', specRows(media, staff).map(([k, v]) => h('div.spec-row', h('dt', k), h('dd', v)))))];
-  if (media.cast?.length) {
-    out.push(section('Cast', h('div.cast-grid.cast-preview', media.cast.slice(0, 12).map((c) => castChip(c, c.character ? c.character : 'Cast'))),
-      (media.cast.length > 12 || staff.length) && `#/title/${media.id}?tab=cast`));
-  }
+  // Voice cast gets its own row (all of it, for animation); on-screen cast keeps the usual one.
+  const { onScreen, voices } = splitCast(media.cast);
+  const more = (media.cast?.length > 12 || staff.length) && `#/title/${media.id}?tab=cast`;
+  if (onScreen.length) out.push(section('Cast', h('div.cast-grid.cast-preview', onScreen.slice(0, 12).map((c) => castChip(c, c.character || 'Cast'))), more));
+  if (voices.length) out.push(section('Voice cast', h('div.cast-grid.cast-preview', voices.slice(0, 12).map((c) => castChip(c, c.character ? `Voice of ${c.character}` : 'Voice'))), !onScreen.length && more));
   if (staff.length) out.push(section('Crew', h('div.cast-grid', staff.slice(0, 6).map((s) => castChip(s, s.role)))));
   const relations = [x.prequel && { ...x.prequel, rel: 'Prequel' }, x.sequel && { ...x.sequel, rel: 'Sequel' }].filter(Boolean);
   if (relations.length || x.series) {
@@ -217,6 +219,8 @@ function mainFor(tab, media, staff) {
   return out;
 }
 
+const splitCast = (cast = []) => ({ onScreen: cast.filter((c) => !c.voice), voices: cast.filter((c) => c.voice) });
+
 function section(title, body, moreHref) {
   return h('section.m-section', h('header.m-head', h('h2', title), moreHref && h('a.more', { href: moreHref }, 'View all')), body);
 }
@@ -228,7 +232,7 @@ function charCard(c) {
   const href = personHref(c.name, c.personId);
   return h(href ? 'a.char-card' : 'div.char-card', href ? { href, title: `${c.name}${c.character ? ` as ${c.character}` : ''}` } : null,
     h('div.char-side', avatar(c.character || c.name, c.characterPhoto, '.sq'), h('div', h('div.char-name', c.character || '—'), h('div.char-role', 'Character'))),
-    h('div.char-side.actor', h('div', h('div.char-name', c.name), h('div.char-role', 'Cast')), avatar(c.name, c.photo, '.sq')));
+    h('div.char-side.actor', h('div', h('div.char-name', c.name), h('div.char-role', c.voice ? 'Voice' : 'Cast')), avatar(c.name, c.photo, '.sq')));
 }
 
 function staffCard(s) {

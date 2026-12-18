@@ -1159,6 +1159,78 @@ body.has-hero:not(.scrolled) .nav a.active { color: #fff; }
 [data-theme='light'] body.has-hero:not(.scrolled) .search input::placeholder { color: var(--muted); }
 
 /* =====================================================================================================
+   Compact. One spacing rhythm (8 · 16 · 24 · 32), smaller heroes and posters so more fits on a screen,
+   and motion that eases content in instead of popping it.
+   ===================================================================================================== */
+:root { --topbar: 60px; --card-w: clamp(112px, 10.5vw, 164px); --space: 32px; }
+body { font-size: 15px; }
+.page { padding-top: 32px; }
+.shelf, .m-section { margin-bottom: var(--space); }
+.shelf-head, .m-head { margin-bottom: 12px; }
+.shelf-head h2, .m-head h2 { font-size: 18px; }
+.rail-track { gap: 12px; padding-top: 4px; padding-bottom: 8px; }
+.card { gap: 8px; }
+.card-title { font-size: 14px; }
+.card-meta { font-size: 12px; margin-top: -4px; }
+.card:hover .card-art .poster { transform: translateY(-3px); }
+.card-quick { width: 30px; height: 30px; top: 6px; right: 6px; }
+.card-quick .icon { width: 16px; height: 16px; }
+
+/* billboard: shorter, quieter */
+.billboard { height: clamp(460px, 70vh, 700px); }
+.billboard + .page { margin-top: clamp(-150px, -14vh, -90px); }
+.bb-copy, .bb-poster { bottom: clamp(190px, 25vh, 250px); }
+.bb-poster { height: clamp(260px, 38vh, 420px); }
+.bb-thumbs { bottom: clamp(140px, 18vh, 190px); }
+.bb-tag { margin-bottom: 10px; font-size: 14px; color: var(--text); }
+.bb-rank { min-width: 0; height: auto; padding: 0; background: none; color: var(--accent); font-size: 14px; }
+.bb-title { font-size: clamp(32px, 4.2vw, 56px); margin-bottom: 12px; }
+.bb-facts { font-size: 14px; margin-bottom: 12px; }
+.bb-credit { display: none; }
+.bb-text { font-size: 15.5px; margin-bottom: 20px; -webkit-line-clamp: 2; }
+.btn-light, .btn-glass { height: 44px; font-size: 15px; padding: 0 20px 0 16px; }
+.bb-thumb { width: 32px; }
+
+/* title & person heroes */
+.t-head-grid { grid-template-columns: 200px minmax(0, 1fr); gap: 36px; padding-top: 40px; }
+.t-title { font-size: clamp(28px, 3.2vw, 44px); margin: 6px 0 4px; }
+.stat-strip, .p-facts { margin: 16px 0 14px; gap: 14px 32px; }
+.st-value, .p-fact strong { font-size: 18px; }
+.t-genres { margin-bottom: 8px; }
+.t-credit { margin-bottom: 10px; }
+.t-info .media-desc { font-size: 15px; }
+.media-desc.clamped { max-height: 5em; }
+.t-actions { margin-top: 18px; }
+.status-btn, .fav-btn, .t-trailer, .t-actions .quick-rate select, .t-actions .plus-one { height: 44px; }
+.fav-btn { width: 44px; }
+.media-tabs { margin-top: 12px; }
+.media-tabs a { padding: 12px 0 10px; font-size: 14.5px; }
+.t-body { padding-top: 28px; gap: 32px 44px; }
+.p-hero { padding-top: calc(var(--topbar) + 40px); }
+.p-hero .p-header { grid-template-columns: 200px minmax(0, 1fr); gap: 36px; }
+.p-name { font-size: clamp(30px, 3.6vw, 48px); }
+.p-desc { font-size: 15.5px; margin-bottom: 4px; }
+.p-bio.clamped { max-height: 6.4em; }
+
+/* people grids */
+.cast-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 20px 12px; }
+.cast-chip { gap: 8px; }
+.cast-chip .avatar.round { width: 80px; height: 80px; font-size: 22px; }
+.cast-name { font-size: 13.5px; }
+.cast-sub { font-size: 12px; }
+.spec-row { padding: 10px 0; }
+.rank-row { padding: 10px 0; }
+.side-card { padding-bottom: 16px; margin-bottom: 16px; }
+
+/* motion: views and images ease in; nothing moves for people who ask for less motion */
+@keyframes view-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.view-enter { animation: view-in 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.poster img, .person-face img, .avatar.round, .bb-poster img { transition: opacity 0.35s ease; }
+.poster img.loading, .person-face img.loading, img.avatar.loading { opacity: 0; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .view-enter { animation: none; } }
+
+/* =====================================================================================================
    Responsive rules. Kept last on purpose: earlier sections set desktop values unconditionally, so every
    size-specific override lives here where nothing later can undo it.
    ===================================================================================================== */
@@ -1226,3 +1298,38 @@ body.has-hero:not(.scrolled) .nav a.active { color: #fff; }
 .home-hint { display: block; line-height: 1.6; }
 .home-hint .icon { display: inline-block; vertical-align: -3px; margin-right: 6px; }
 .person-name, .card-title, .cast-name, .char-name, .rank-title, .credit-title { overflow-wrap: anywhere; }
+
+@media (max-width: 720px) {
+  :root { --space: 26px; --card-w: 104px; }
+  .billboard { height: auto; padding-bottom: 84px; }
+  .bb-copy, .bb-poster { bottom: auto; }
+  .bb-poster { width: min(176px, 46vw); height: auto; }
+  .bb-text { -webkit-line-clamp: 2; }
+  .t-cover, .p-hero .p-photo { width: min(150px, 42vw); }
+  .t-head-grid { gap: 16px; padding-top: 16px; }
+  .cast-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 16px 10px; }
+  .cast-chip .avatar.round { width: 68px; height: 68px; }
+}
+/* Restated after the compact section so tablet and phone layouts keep the last word. */
+@media (max-width: 860px) {
+  .billboard { height: auto; }
+  .bb-copy, .bb-poster, .bb-thumbs { bottom: auto; }
+  .bb-poster { height: auto; width: min(200px, 48vw); }
+  .bb-text { -webkit-line-clamp: 3; }
+  .billboard + .page { margin-top: -84px; }
+  .t-head-grid { grid-template-columns: 150px minmax(0, 1fr); gap: 22px; }
+  .p-hero .p-header { grid-template-columns: 150px minmax(0, 1fr); gap: 22px; }
+}
+@media (max-width: 720px) {
+  .billboard + .page { margin-top: -56px; }
+  .bb-poster { width: min(170px, 44vw); }
+  .bb-text { -webkit-line-clamp: 2; }
+  .btn-light, .btn-glass { height: 44px; padding: 0 16px 0 14px; font-size: 15px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(var(--card-w), 1fr)); gap: 20px 10px; }
+  .rail-track { gap: 10px; }
+  .t-head-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; padding-top: 16px; }
+  .p-hero { padding-top: calc(var(--topbar) + 20px); }
+  .p-hero .p-header { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .stat-strip, .p-facts { width: 100%; gap: 12px 24px; }
+  .stat-tile, .p-fact { min-width: 0; }
+}

@@ -4,8 +4,8 @@ import { getEntry, getSettings, statusLabel, STATUSES } from '../store.js';
 import { h, icon, poster, titleHref, card, personCard, shelf } from '../ui.js';
 import { person } from '../api.js';
 
-const GROUP_ORDER = ['Acting', 'Directing', 'Creating', 'Writing', 'Production', 'Music', 'Camera', 'Editing', 'Crew'];
-const GROUP_LABEL = { Acting: 'Acting', Directing: 'Directing', Creating: 'Created', Writing: 'Writing', Production: 'Production', Music: 'Music', Camera: 'Cinematography', Editing: 'Editing', Crew: 'Crew' };
+const GROUP_ORDER = ['Acting', 'Voice', 'Directing', 'Creating', 'Writing', 'Production', 'Music', 'Camera', 'Editing', 'Crew'];
+const GROUP_LABEL = { Acting: 'Acting', Voice: 'Voice acting', Directing: 'Directing', Creating: 'Created', Writing: 'Writing', Production: 'Production', Music: 'Music', Camera: 'Cinematography', Editing: 'Editing', Crew: 'Crew' };
 
 const fmtDate = (d) => {
   if (!d) return '';
@@ -54,7 +54,7 @@ export default async function personView({ params: [id], query }) {
   const header = h('section.p-header',
     photo,
     h('div.p-body',
-      h('div.eyebrow', p.department === 'Acting' ? 'Actor' : p.department === 'Directing' ? 'Director' : p.department || 'Person'),
+      h('div.eyebrow', p.department === 'Acting' ? 'Actor' : p.department === 'Voice' ? 'Voice actor' : p.department === 'Directing' ? 'Director' : p.department || 'Person'),
       h('h1.p-name', p.name),
       (p.description || p.occupations?.length > 0) ? h('p.p-desc', p.description || p.occupations.join(', ')) : null,
       h('div.p-facts', facts),
@@ -112,6 +112,6 @@ function creditRow(c) {
     h('a.credit-cover', { href: titleHref(m), tabIndex: -1 }, poster(m, 'xs')),
     h('div.credit-main',
       h('a.credit-title', { href: titleHref(m) }, m.title),
-      h('div.credit-role', c.group === 'Acting' ? (c.character ? `as ${c.character}` : 'Cast') : c.role, m.type === 'tv' ? h('span.credit-type', 'TV') : null)),
+      h('div.credit-role', c.group === 'Acting' ? (c.character ? `as ${c.character}` : 'Cast') : c.group === 'Voice' ? (c.character ? `voice of ${c.character}` : 'Voice') : c.role, m.type === 'tv' ? h('span.credit-type', 'TV') : null)),
     entry ? h('span.status-dot.small', { style: { '--c': STATUSES[entry.status].color } }, statusLabel(entry.status, m.type)) : h('span'));
 }

@@ -81,6 +81,7 @@ export async function ingestShows(db, shows, { detailLimit = 1000 } = {}) {
       row.extra.altTitles = [...new Set((full?._embedded?.akas || []).map((a) => a.name).filter((n) => n && n !== s.name))].slice(0, 8);
       row.cast = (full?._embedded?.cast || []).slice(0, 24).map((c) => ({
         name: c.person?.name, character: c.character?.name || '', photo: c.person?.image?.medium || '', characterPhoto: c.character?.image?.medium || '',
+        ...(c.voice ? { voice: true } : {}),
       })).filter((c) => c.name);
       const creators = (full?._embedded?.crew || []).filter((c) => c.type === 'Creator').map((c) => c.person?.name);
       row.director = [...new Set(creators)].join(', ') || null;

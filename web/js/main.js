@@ -112,6 +112,7 @@ async function render({ keepScroll = false } = {}) {
   }
   clearTimeout(spin);
   if (token !== renderToken) return;
+  if (!keepScroll && node instanceof Element) node.classList.add('view-enter');
   main.replaceChildren(node);
   // Pages that open on a full-bleed hero tuck it under a see-through top bar.
   document.body.classList.toggle('has-hero', Boolean(main.querySelector('.billboard, .t-head, .p-hero')));

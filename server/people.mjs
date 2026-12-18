@@ -3,7 +3,7 @@
 // no network and can be re-run after any ingest. Enrichment (photos, dates, bios) comes from scripts/ingest/people.mjs.
 
 const ROLE_GROUP = {
-  Actor: 'Acting', Director: 'Directing', Creator: 'Creating', Screenplay: 'Writing', Writer: 'Writing',
+  Actor: 'Acting', Voice: 'Voice', Director: 'Directing', Creator: 'Creating', Screenplay: 'Writing', Writer: 'Writing',
   Producer: 'Production', 'Executive Producer': 'Production', 'Co-Executive Producer': 'Production',
   Music: 'Music', Composer: 'Music', Cinematography: 'Camera', 'Director of Photography': 'Camera', Editing: 'Editing',
 };
@@ -35,7 +35,7 @@ CREATE INDEX IF NOT EXISTS people_score ON people(score DESC);
 CREATE TABLE IF NOT EXISTS credits (
   person_id TEXT NOT NULL,
   title_id  TEXT NOT NULL,
-  role      TEXT NOT NULL,                -- Actor | Director | Creator | Screenplay | Producer | Music | ...
+  role      TEXT NOT NULL,                -- Actor | Voice | Director | Creator | Screenplay | Producer | Music | ...
   character TEXT,
   ord       INTEGER NOT NULL DEFAULT 0,   -- billing order within the title
   PRIMARY KEY (person_id, title_id, role)
@@ -56,7 +56,7 @@ export function buildPeople(db) {
     if (id === 'person:') return;
     const p = people.get(id) || { name, score: 0, credits: 0, roles: new Map(), photo: '' };
     // Leads of popular titles count most; a long tail of small parts still adds up.
-    p.score += popularity * (role === 'Actor' ? 1 / (1 + ord * 0.35) : 0.9);
+    p.score += popularity * (role === 'Actor' || role === 'Voice' ? 1 / (1 + ord * 0.35) : 0.9);
     p.credits++;
     const g = groupOf(role);
     p.roles.set(g, (p.roles.get(g) || 0) + 1);
@@ -67,7 +67,7 @@ export function buildPeople(db) {
 
   for (const t of db.prepare('SELECT id, type, popularity, cast_json, director, extra FROM titles').iterate()) {
     const cast = JSON.parse(t.cast_json || '[]');
-    cast.forEach((c, i) => add(c.name, t.id, 'Actor', c.character, i, t.popularity, c.photo));
+    cast.forEach((c, i) => add(c.name, t.id, c.voice ? 'Voice' : 'Actor', c.character, i, t.popularity, c.photo));
     for (const name of (t.director || '').split(', ')) add(name, t.id, t.type === 'tv' ? 'Creator' : 'Director', null, 0, t.popularity);
     const extra = t.extra ? JSON.parse(t.extra) : {};
     (extra.staff || []).forEach((s, i) => add(s.name, t.id, s.role, null, i, t.popularity * 0.6));
@@ -131,7 +131,7 @@ export function personDetail(db, id, toMedia) {
   // Known for: their most popular titles, favouring leading roles.
   const seen = new Set();
   const knownFor = [...credits]
-    .sort((a, b) => (b.media.popularity ?? 0) * (b.group === 'Acting' ? 1 / (1 + b.billing * 0.25) : 1) - (a.media.popularity ?? 0) * (a.group === 'Acting' ? 1 / (1 + a.billing * 0.25) : 1))
+    .sort((a, b) => (b.media.popularity ?? 0) * (/Acting|Voice/.test(b.group) ? 1 / (1 + b.billing * 0.25) : 1) - (a.media.popularity ?? 0) * (/Acting|Voice/.test(a.group) ? 1 / (1 + a.billing * 0.25) : 1))
     .filter((c) => !seen.has(c.media.id) && seen.add(c.media.id)).slice(0, 8).map((c) => c.media);
 
   // Frequent collaborators: people sharing the most titles.

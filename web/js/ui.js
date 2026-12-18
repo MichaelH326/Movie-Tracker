@@ -140,7 +140,9 @@ function posterArt(media, wrap) {
 export function poster(media, size = '') {
   const wrap = h(`div.poster${size ? '.poster-' + size : ''}`);
   if (media.poster) {
-    const img = h('img', { src: media.poster, alt: '', loading: 'lazy', decoding: 'async' });
+    const img = h('img.loading', { src: media.poster, alt: '', loading: 'lazy', decoding: 'async' });
+    img.addEventListener('load', () => img.classList.remove('loading'), { once: true });
+    if (img.complete) img.classList.remove('loading');
     // A dead or blocked image falls back to generated art instead of a broken-image icon.
     img.addEventListener('error', () => { img.remove(); posterArt(media, wrap); }, { once: true });
     wrap.append(img);

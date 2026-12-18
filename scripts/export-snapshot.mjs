@@ -28,7 +28,8 @@ const starTitles = db.prepare(`SELECT t.* FROM credits c JOIN titles t ON t.id =
   WHERE c.person_id = ? AND t.overview IS NOT NULL AND t.date <= ? GROUP BY t.id ORDER BY t.popularity DESC, t.awards DESC LIMIT 4`);
 const extraTitles = [];
 for (const id of stars) for (const r of starTitles.all(id, today)) if (!picked.has(r.id)) { picked.add(r.id); extraTitles.push(r); }
-const castOf = (r) => JSON.parse(r.cast_json || '[]').filter((c, i) => i < 8 || starSet.has(personId(c.name))).slice(0, 12);
+// Leads plus any stars; voice casts of animated films are kept whole (up to 14), they're the whole cast.
+const castOf = (r) => JSON.parse(r.cast_json || '[]').filter((c, i) => i < 8 || (c.voice && i < 14) || starSet.has(personId(c.name))).slice(0, 14);
 
 const titles = [...movies, ...upcoming, ...shows, ...extraTitles].map((r) => ({
   id: r.id, type: r.type, title: r.title, originalTitle: r.original_title || undefined, year: r.year, date: r.date || undefined,

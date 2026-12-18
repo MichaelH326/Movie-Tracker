@@ -2,7 +2,7 @@
 import { h, personCard } from '../ui.js';
 import { popularPeople, peopleAvailable } from '../api.js';
 
-const DEPARTMENTS = [['', 'Everyone'], ['Acting', 'Actors'], ['Directing', 'Directors'], ['Creating', 'Creators']];
+const DEPARTMENTS = [['', 'Everyone'], ['Acting', 'Actors'], ['Voice', 'Voice actors'], ['Directing', 'Directors'], ['Creating', 'Creators']];
 
 export default async function peopleView({ query }) {
   const department = DEPARTMENTS.some(([d]) => d === query.department) ? query.department : '';

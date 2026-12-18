@@ -68,11 +68,11 @@ export async function listFilms({ from, to, minSitelinks, futureMinSitelinks }) 
 }
 
 // English label, falling back to the language-neutral "mul" label Wikidata now uses for many names.
-const label = (item, v) => `OPTIONAL { ${item} rdfs:label ?${v}En FILTER(LANG(?${v}En) = "en") }
+export const label = (item, v) => `OPTIONAL { ${item} rdfs:label ?${v}En FILTER(LANG(?${v}En) = "en") }
     OPTIONAL { ${item} rdfs:label ?${v}Mul FILTER(LANG(?${v}Mul) = "mul") }
     BIND(COALESCE(?${v}En, ?${v}Mul) AS ?${v})`;
 
-const values = (ids, v = 'film') => `VALUES ?${v} { ${ids.map((id) => 'wd:' + id).join(' ')} }`;
+export const values = (ids, v = 'film') => `VALUES ?${v} { ${ids.map((id) => 'wd:' + id).join(' ')} }`;
 
 const detailQueries = {
   // Genre ids only; their labels come from a shared cache (a few hundred genres cover everything).
@@ -88,9 +88,13 @@ const detailQueries = {
     ?film wdt:P57 ?p. ${label('?p', 'pl')} FILTER(BOUND(?pl))
   }`,
   // SPARQL can't see statement order, so order cast by the actor's own notability (a fair stand-in for billing).
-  cast: (ids) => `SELECT ?film ?pl ?sl ?role WHERE {
+  // Voice roles (P725) count as cast, flagged as voice; dubs into other languages are left out.
+  cast: (ids) => `SELECT ?film ?pl ?sl ?role ?voice WHERE {
     ${values(ids)}
-    ?film p:P161 ?st. ?st ps:P161 ?p. ${label('?p', 'pl')} FILTER(BOUND(?pl))
+    { ?film p:P161 ?st. ?st ps:P161 ?p. BIND(false AS ?voice) }
+    UNION { ?film p:P725 ?st. ?st ps:P725 ?p. BIND(true AS ?voice)
+      OPTIONAL { ?st pq:P407 ?lang } OPTIONAL { ?film wdt:P364 ?orig } FILTER(!BOUND(?lang) || ?lang = ?orig) }
+    ${label('?p', 'pl')} FILTER(BOUND(?pl))
     ?p wikibase:sitelinks ?sl.
     OPTIONAL { ?st pq:P453 ?r. ?r rdfs:label ?role FILTER(LANG(?role) = "en") }
     OPTIONAL { ?st pq:P4633 ?role }
@@ -155,10 +159,15 @@ export async function ingestFilmDetails(db, films, { batch = 100, refresh = fals
         for (const c of C[id] || []) {
           const name = val(c, 'pl');
           const prev = castMap.get(name);
-          if (!prev) castMap.set(name, { name, character: val(c, 'role') || '', sl: Number(val(c, 'sl')) || 0 });
-          else if (!prev.character && val(c, 'role')) prev.character = val(c, 'role');
+          const voice = val(c, 'voice') === 'true';
+          if (!prev) castMap.set(name, { name, character: val(c, 'role') || '', sl: Number(val(c, 'sl')) || 0, voice });
+          else {
+            if (!prev.character && val(c, 'role')) prev.character = val(c, 'role');
+            if (voice) prev.voice = true;
+          }
         }
-        const castList = [...castMap.values()].sort((x, y) => y.sl - x.sl).slice(0, 12).map(({ name, character }) => ({ name, character }));
+        const castList = [...castMap.values()].sort((x, y) => y.sl - x.sl).slice(0, 16)
+          .map(({ name, character, voice }) => ({ name, character, ...(voice ? { voice: true } : {}) }));
         const orig = rows.map((b) => val(b, 'orig')).find(Boolean);
         const desc = rows.map((b) => val(b, 'desc')).find(Boolean);
 

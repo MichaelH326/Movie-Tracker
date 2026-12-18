@@ -437,7 +437,7 @@ export async function fetchCovers(items) {
 export const personSlug = (name) => 'person:' + name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-const ROLE_GROUP = { Actor: 'Acting', Director: 'Directing', Creator: 'Creating' };
+const ROLE_GROUP = { Actor: 'Acting', Voice: 'Voice', Director: 'Directing', Creator: 'Creating' };
 
 /** People index over the bundled snapshot (the server has a full one over the whole catalog). */
 let snapPeople = null;
@@ -448,13 +448,13 @@ function snapshotPeople() {
     if (!name) return;
     const id = personSlug(name);
     const p = snapPeople.get(id) || { id, name, score: 0, credits: [], roles: {} };
-    p.score += t.popularity * (role === 'Actor' ? 1 / (1 + ord * 0.35) : 0.9);
+    p.score += t.popularity * (role === 'Actor' || role === 'Voice' ? 1 / (1 + ord * 0.35) : 0.9);
     p.credits.push({ role, group: ROLE_GROUP[role] || 'Crew', character: character || '', billing: ord, t });
     p.roles[ROLE_GROUP[role]] = (p.roles[ROLE_GROUP[role]] || 0) + 1;
     snapPeople.set(id, p);
   };
   for (const t of snap.titles) {
-    (t.cast || []).forEach((c, i) => add(c.name, t, 'Actor', c.character, i));
+    (t.cast || []).forEach((c, i) => add(c.name, t, c.voice ? 'Voice' : 'Actor', c.character, i));
     (t.director || '').split(', ').filter(Boolean).forEach((n) => add(n, t, t.type === 'tv' ? 'Creator' : 'Director', '', 0));
   }
   return snapPeople;
