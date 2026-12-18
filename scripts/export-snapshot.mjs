@@ -34,7 +34,7 @@ const castOf = (r) => JSON.parse(r.cast_json || '[]').filter((c, i) => i < 8 || 
 const titles = [...movies, ...upcoming, ...shows, ...extraTitles].map((r) => ({
   id: r.id, type: r.type, title: r.title, originalTitle: r.original_title || undefined, year: r.year, date: r.date || undefined,
   overview: trim(r.overview || r.description, 700), genres: JSON.parse(r.genres || '[]'), director: r.director || undefined,
-  cast: castOf(r).map(({ name, character }) => ({ name, character })),
+  cast: castOf(r).map(({ name, character, voice }) => ({ name, character, ...(voice ? { voice: true } : {}) })),
   runtime: r.runtime || undefined, episodes: r.episodes || undefined, seasons: r.seasons || undefined,
   seasonList: r.season_json ? JSON.parse(r.season_json) : undefined,
   status: r.status || undefined, network: r.network || undefined, rating: r.rating || undefined, awards: r.awards || undefined,
