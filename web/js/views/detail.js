@@ -2,7 +2,7 @@
 // your library card), then a details spec sheet, cast, crew, relations and similar titles. Where-to-watch
 // links and rankings sit in the side column; the trailer has its own Media tab.
 import { getEntry, getSettings, saveEntry, statusLabel, STATUSES } from '../store.js';
-import { h, icon, poster, runtime, card, progressBar, plusOne, paletteFor, toast, statusPicker, quickRating } from '../ui.js';
+import { h, icon, poster, runtime, card, shelf, progressBar, plusOne, paletteFor, toast, statusPicker, quickRating } from '../ui.js';
 import { details, coverSource, personSlug, peopleAvailable } from '../api.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
@@ -208,7 +208,7 @@ function mainFor(tab, media, staff) {
   }
   if (isTv && media.seasonList?.length) out.push(section('Seasons', h('div.season-strip', media.seasonList.map((s) =>
     h('a.season-pill', { href: `#/title/${media.id}?tab=episodes` }, h('strong', `S${s.n}`), h('span', `${s.episodes} eps`))))));
-  if (media.recommendations?.length) out.push(section(isTv ? 'Similar shows' : 'Similar movies', h('div.grid.grid-row', media.recommendations.slice(0, 6).map(card))));
+  if (media.recommendations?.length) out.push(shelf(isTv ? 'More like this' : 'More like this', media.recommendations));
   if (media.sources?.length) {
     out.push(h('footer.sources', coverSource() && h('div.muted', 'Cover art from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.'),
       h('div', h('span.muted', 'Data: '), media.sources.map((s, i) => [i ? ' ⋅ ' : '',

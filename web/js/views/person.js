@@ -1,7 +1,7 @@
 // Person page: who they are, what they're known for, everything they've been in (by role), and who they
 // work with most. Layout after AniList's staff pages, with Kitsu-style sections.
 import { getEntry, getSettings, statusLabel, STATUSES } from '../store.js';
-import { h, icon, poster, titleHref, card, personCard } from '../ui.js';
+import { h, icon, poster, titleHref, card, personCard, shelf } from '../ui.js';
 import { person } from '../api.js';
 
 const GROUP_ORDER = ['Acting', 'Directing', 'Creating', 'Writing', 'Production', 'Music', 'Camera', 'Editing', 'Crew'];
@@ -61,8 +61,12 @@ export default async function personView({ params: [id], query }) {
       p.bio && bio(p.bio),
       links.length ? h('div.row.p-links', links.map(([k, u]) => h('a.btn-ghost.small', { href: u, target: '_blank', rel: 'noopener' }, icon('ext'), k === 'wikipedia' ? 'Wikipedia' : 'Wikidata'))) : null));
 
-  const page = h('div.page.person', header);
-  if (knownFor.length) page.append(h('section.shelf', h('header.shelf-head', h('h2', 'Known for')), h('div.grid.grid-row', knownFor.slice(0, 6).map(card))));
+  // Full-bleed header: their photo (or best-known poster) blurred behind them.
+  const art = p.photo || knownFor.find((m) => m.poster)?.poster;
+  const hero = h('div.p-hero', { style: art ? { '--poster-img': `url("${art}")`, '--tint': tint } : { '--tint': tint } },
+    h('div.p-hero-art', { 'aria-hidden': 'true' }), h('div.container', header));
+  const page = h('div.page.person');
+  if (knownFor.length) page.append(shelf('Known for', knownFor));
 
   // Filmography, grouped by role.
   let list = credits.filter((c) => !type || c.media.type === type);
@@ -89,7 +93,7 @@ export default async function personView({ params: [id], query }) {
       h('span.bar-label', g.name), h('span.bar-track', h('span.bar-fill', { style: { width: `${(g.count / max) * 100}%` } })), h('span.bar-value', g.count))))));
   }
   if (side.childNodes.length) page.append(side);
-  return page;
+  return h('div.person-root', hero, page);
 }
 
 function bio(text) {

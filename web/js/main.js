@@ -113,8 +113,16 @@ async function render({ keepScroll = false } = {}) {
   clearTimeout(spin);
   if (token !== renderToken) return;
   main.replaceChildren(node);
+  // Pages that open on a full-bleed hero tuck it under a see-through top bar.
+  document.body.classList.toggle('has-hero', Boolean(main.querySelector('.billboard, .t-head, .p-hero')));
   window.scrollTo(0, keepScroll ? scrollY : 0);
+  syncBar();
 }
+
+function syncBar() {
+  document.body.classList.toggle('scrolled', window.scrollY > 24);
+}
+window.addEventListener('scroll', syncBar, { passive: true });
 
 function debounce(fn, ms) {
   let t;
