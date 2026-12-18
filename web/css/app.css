@@ -1175,6 +1175,7 @@ body.has-hero:not(.scrolled) .nav a.active { color: #fff; }
   .t-side { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); column-gap: 36px; padding-top: 24px; border-top: 1px solid var(--line); }
   .side-card, .side-card:last-child { border-bottom: 0; }
   .rank-row { grid-template-columns: 52px 52px minmax(0, 1fr) 90px 110px; }
+  .rank-list.no-scores .rank-row { grid-template-columns: 52px 52px minmax(0, 1fr) 110px; }
 }
 @media (max-width: 720px) {
   .main { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
@@ -1210,5 +1211,18 @@ body.has-hero:not(.scrolled) .nav a.active { color: #fff; }
   .btn.small, .btn-ghost.small { height: 40px; }
   .genre-chip, .t-credit a { display: inline-block; padding-block: 10px; }
   .t-genres { margin-block: -6px 4px; }
-  .continue-title { padding-block: 8px; }
+  .continue-title, .rank-title, .credit-title { padding-block: 8px; }
+  .source-list a { display: inline-block; padding-block: 10px; }
+  .rank-title { margin-bottom: 0; }
 }
+
+/* Top 10: each numeral has its own space beside its poster, so nothing overlaps at any width. */
+.rail-track.ranked { grid-auto-columns: auto; gap: 20px; }
+.rail-rank { grid-template-columns: auto var(--card-w); column-gap: 6px; }
+.rail-num { grid-area: auto; margin: calc(var(--card-w) * 0.55) 0 0; font-size: calc(var(--card-w) * 0.8); font-stretch: 100%; letter-spacing: -0.06em; line-height: 1; }
+.rail-rank .card { grid-area: auto; }
+
+/* One flowing sentence, not a flex row that breaks into pieces. */
+.home-hint { display: block; line-height: 1.6; }
+.home-hint .icon { display: inline-block; vertical-align: -3px; margin-right: 6px; }
+.person-name, .card-title, .cast-name, .char-name, .rank-title, .credit-title { overflow-wrap: anywhere; }
