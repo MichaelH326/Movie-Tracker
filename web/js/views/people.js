@@ -17,7 +17,7 @@ export default async function peopleView({ query }) {
       h('div.segmented', { role: 'tablist', 'aria-label': 'Department' }, DEPARTMENTS.map(([d, l]) =>
         h(`a${d === department ? '.on' : ''}`, { href: href({ department: d, page: '' }), role: 'tab' }, l)))));
   if (!peopleAvailable()) {
-    root.append(h('p.empty', 'People pages need the Reeltrack catalog (or its bundled snapshot).'));
+    root.append(h('p.empty', 'People pages need the Kinora catalog (or its bundled snapshot).'));
     return root;
   }
   const res = await popularPeople({ department, page });

@@ -1,5 +1,5 @@
 // Offline shell: cache the app files; network-first for everything else (TMDB data and images).
-const CACHE = 'reeltrack-v1';
+const CACHE = 'kinora-v1';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg',
   'js/main.js', 'js/store.js', 'js/api.js', 'js/seed.js', 'js/ui.js',

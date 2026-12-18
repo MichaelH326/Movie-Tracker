@@ -1,6 +1,6 @@
 // Lazy, batched cover requests for titles that don't have an image yet. Cards render generated art at once;
 // when one scrolls into view its cover link is requested (60 ms batches, 50 titles per request) and the image
-// fades in over the art. With a Reeltrack server the links come from the catalog (the server looks a title up
+// fades in over the art. With a Kinora server the links come from the catalog (the server looks a title up
 // once and stores it); without one, a TMDB key in Settings lets the browser look them up.
 import { coverSource, fetchCovers } from './api.js';
 

@@ -1,4 +1,4 @@
-# Reeltrack
+# Kinora
 
 A clean, local-first tracker for movies, and for TV shows if you want them. It's in the spirit of MyAnimeList, AniList and Kitsu, but for film.
 
@@ -6,7 +6,7 @@ It ships as three things from one codebase:
 
 - **Website**: a static app in `web/`, with no build step.
 - **Installable app (PWA)**: install it from the browser; it works offline.
-- **Browser extension** (Chrome/Edge/Brave, Manifest V3): a popup for quick adding and +1 episode, a right-click "Search Reeltrack", and a "Track" button on IMDb title pages.
+- **Browser extension** (Chrome/Edge/Brave, Manifest V3): a popup for quick adding and +1 episode, a right-click "Search Kinora", and a "Track" button on IMDb title pages.
 
 ## Movies first, shows when you want them
 
@@ -19,12 +19,12 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Score formats**: 10 point, 10 point decimal, 100 point or 5 stars. Scores are stored precisely, so switching formats loses nothing.
 - **Home**: summary numbers, a Continue watching list, Up next, trending titles and an activity feed.
 - **Stats**: time watched, mean score, score distribution, top genres with average score, release decades, titles finished per month, highest rated and favourites.
-- **Browse and search**: popular, recent, coming soon, award winners and classics (airing now and top rated for shows), with genre and sort filters, all from Reeltrack's own catalog.
+- **Browse and search**: popular, recent, coming soon, award winners and classics (airing now and top rated for shows), with genre and sort filters, all from Kinora's own catalog.
 - **Your data**: everything is stored in your browser. You can export or import JSON. There is no account and no server.
 
-## The catalog: Reeltrack's own open-data database
+## The catalog: Kinora's own open-data database
 
-Reeltrack builds its own movie and TV database from official sources that publish their data under licenses allowing reuse. It doesn't scrape and doesn't depend on any one company's API key.
+Kinora builds its own movie and TV database from official sources that publish their data under licenses allowing reuse. It doesn't scrape and doesn't depend on any one company's API key.
 
 | Source | License | What it contributes |
 |---|---|---|
@@ -37,7 +37,7 @@ Deliberately not used:
 
 - **IMDb datasets**: licensed for personal, non-commercial use only.
 - **TMDB**: its terms don't allow building a separate database from it. It remains an *optional* source with each user's own key.
-- **Fair-use posters**: most film posters are copyrighted. Reeltrack uses only posters on Wikimedia Commons, through Wikidata's *film poster* property, with each file's license confirmed. That's about 800 real posters, mostly public-domain classics.
+- **Fair-use posters**: most film posters are copyrighted. Kinora uses only posters on Wikimedia Commons, through Wikidata's *film poster* property, with each file's license confirmed. That's about 800 real posters, mostly public-domain classics.
 
 ### Artwork
 
@@ -45,7 +45,7 @@ Deliberately not used:
 - **Shows** use TVmaze images.
 - **Movie posters from Wikipedia (free, no key):** `npm run ingest -- --wiki-posters` stores the link to each film's Wikipedia infobox image, which is nearly always the theatrical poster. It uses Wikipedia's public API (no key, no scraping), batches 50 films per request, goes most popular first, and resumes. Only the link is stored; images load from Wikimedia's servers.
   - **Copyright:** most of these posters are *not* freely licensed. Wikipedia hosts them as non-free files under fair use (low resolution, for identification). They're stored with the credit "© its copyright holder · via Wikipedia" and their own source key, separate from free Commons posters. Showing them is the deployer's decision; `npm run ingest -- --remove-wiki-posters` takes them all out again.
-- **TMDB cover links (optional, needs a TMDB key):** with a TMDB key, Reeltrack gets each title's poster and backdrop links from TMDB's official API (no scraping) and **stores the links in the catalog**, so the app serves them from our database without calling any third-party API. Only the links are stored; the images stay on TMDB's image CDN, and the app shows TMDB's attribution. Lookups use each title's TMDB or IMDb ID (from Wikidata), not title searches, so matches are exact. There are two ways to fill them:
+- **TMDB cover links (optional, needs a TMDB key):** with a TMDB key, Kinora gets each title's poster and backdrop links from TMDB's official API (no scraping) and **stores the links in the catalog**, so the app serves them from our database without calling any third-party API. Only the links are stored; the images stay on TMDB's image CDN, and the app shows TMDB's attribution. Lookups use each title's TMDB or IMDb ID (from Wikidata), not title searches, so matches are exact. There are two ways to fill them:
   - all at once: `TMDB_API_KEY=your_key npm run ingest -- --tmdb-images`, most popular first. Add `--tmdb-limit N` to cap a run, or `--movies-only`. Re-runs skip titles already looked up, including ones TMDB has nothing for.
   - on demand: start the server with `TMDB_API_KEY=your_key npm start`. The first time a page shows a title without art, the server looks it up once and saves the link (write-through). Every later view reads it from the database.
 
@@ -84,7 +84,7 @@ Every title records which sources it came from (`sources` table). The app shows 
 ### Build it
 
 ```bash
-npm run ingest            # full build → data/reeltrack.db
+npm run ingest            # full build → data/kinora.db
 npm start                 # app + API at http://localhost:8787
 ```
 
@@ -101,7 +101,7 @@ npm run ingest -- --posters                           # free posters linked from
 npm run snapshot                                      # refresh web/data/snapshot.json
 ```
 
-Set `REELTRACK_CONTACT` to a URL or email address of your own so the APIs' operators can reach you, as Wikimedia's user-agent policy asks. Behind an HTTPS proxy, run with `NODE_USE_ENV_PROXY=1`.
+Set `KINORA_CONTACT` to a URL or email address of your own so the APIs' operators can reach you, as Wikimedia's user-agent policy asks. Behind an HTTPS proxy, run with `NODE_USE_ENV_PROXY=1`.
 
 ### API
 
@@ -120,7 +120,7 @@ The server (`server/index.mjs`, no dependencies, Node ≥ 22.13 for built-in SQL
 
 Settings → Catalog → Source, set to **Automatic** by default:
 
-1. The Reeltrack catalog, if a server answers on the same site or at the URL you enter in Settings.
+1. The Kinora catalog, if a server answers on the same site or at the URL you enter in Settings.
 2. TMDB, if you've saved your own key.
 3. The bundled snapshot of the catalog's top titles.
 4. The tiny built-in demo set, as a last resort.
@@ -135,7 +135,7 @@ npm run build:ext    # copies web/ into extension/app/
 
 Then open `chrome://extensions`, turn on Developer mode, click **Load unpacked** and pick the `extension/` folder.
 
-The popup and the full app (opened from the popup, at `app/index.html`) share the same library. The IMDb button opens the matching title. The extension talks to a Reeltrack server at `http://localhost:8787` by default; set another URL in the app's Settings → Catalog.
+The popup and the full app (opened from the popup, at `app/index.html`) share the same library. The IMDb button opens the matching title. The extension talks to a Kinora server at `http://localhost:8787` by default; set another URL in the app's Settings → Catalog.
 
 ## Project layout
 
@@ -144,7 +144,7 @@ web/
   index.html, manifest.webmanifest, sw.js   app shell, PWA manifest, offline cache
   css/app.css                               all styling (dark and light themes)
   js/store.js                               library, settings, activity, scores, import/export
-  js/api.js                                 catalog providers: Reeltrack server, TMDB, demo
+  js/api.js                                 catalog providers: Kinora server, TMDB, demo
   js/seed.js                                demo catalog
   js/ui.js                                  DOM helper, cards, entry editor, toasts
   js/views/*.js                             home, browse, search, detail, library, stats, settings

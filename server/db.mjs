@@ -1,12 +1,14 @@
-// Reeltrack catalog database (SQLite via Node's built-in node:sqlite; no dependencies).
+// Kinora catalog database (SQLite via Node's built-in node:sqlite; no dependencies).
 // One row per title, plus a provenance table recording where each title's data came from
 // and under which license, so the app can attribute every source.
 
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
-export const DB_PATH = resolve(process.env.REELTRACK_DB || 'data/reeltrack.db');
+// The app was called Reeltrack before: an existing data/reeltrack.db (or REELTRACK_DB) keeps working.
+const legacyDb = !existsSync('data/kinora.db') && existsSync('data/reeltrack.db') ? 'data/reeltrack.db' : null;
+export const DB_PATH = resolve(process.env.KINORA_DB || process.env.REELTRACK_DB || legacyDb || 'data/kinora.db');
 
 export const LICENSES = {
   wikidata: { name: 'Wikidata', license: 'CC0 1.0', url: 'https://www.wikidata.org/wiki/Wikidata:Licensing' },

@@ -1,8 +1,8 @@
 // Catalog access. Three providers, one normalized media shape ({ id: "movie:Q25188", type, title, year, ... }):
-//   reeltrack — our own open-data catalog (Wikidata + Wikipedia + TVmaze), served by server/index.mjs
+//   kinora — our own open-data catalog (Wikidata + Wikipedia + TVmaze), served by server/index.mjs
 //   tmdb      — optional, with the user's own TMDB key
 //   demo      — small built-in catalog, so the app always works offline
-// "auto" picks the Reeltrack server if one answers (same origin, or the URL in Settings), else TMDB if a key
+// "auto" picks the Kinora server if one answers (same origin, or the URL in Settings), else TMDB if a key
 // is set, else the demo catalog.
 
 import { getSettings } from './store.js';
@@ -18,10 +18,10 @@ export async function init() {
   if (s.catalog !== 'tmdb' && s.catalog !== 'demo') {
     try {
       meta = await fetchJSON(`${serverBase()}/api/meta`, 2500);
-      active = 'reeltrack';
+      active = 'kinora';
       return active;
     } catch {
-      // No Reeltrack server reachable.
+      // No Kinora server reachable.
     }
   }
   // TMDB as the whole catalog only when chosen; in Automatic mode a TMDB key just provides live covers.
@@ -60,14 +60,14 @@ async function fetchJSON(url, timeout = 15000, headers = {}) {
   return p;
 }
 
-// ============================ Reeltrack catalog ============================
+// ============================ Kinora catalog ============================
 
 const rt = (path, params = {}) => {
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== ''));
   return fetchJSON(`${serverBase()}/api${path}${qs.toString() ? '?' + qs : ''}`);
 };
 
-const reeltrack = {
+const kinora = {
   sections: {
     movie: [
       { key: 'popular', title: 'Popular' },
@@ -225,8 +225,8 @@ const demo = {
     return { items, totalPages: 1 };
   },
   top: async (type) => ({ items: seedOf(type), totalPages: 1, by: 'popular', hasRatings: false }),
-  details: async () => { throw new Error('This title isn’t in the demo catalog. Start the Reeltrack server or add a TMDB key in Settings.'); },
-  findByImdb: async () => { throw new Error('Opening IMDb titles needs the Reeltrack catalog or a TMDB key (see Settings).'); },
+  details: async () => { throw new Error('This title isn’t in the demo catalog. Start the Kinora server or add a TMDB key in Settings.'); },
+  findByImdb: async () => { throw new Error('Opening IMDb titles needs the Kinora catalog or a TMDB key (see Settings).'); },
 };
 
 // ============================ bundled snapshot ============================
@@ -287,7 +287,7 @@ const snapshot = {
       { key: 'classics', title: 'Classics' },
     ],
   },
-  sorts: reeltrack.sorts,
+  sorts: kinora.sorts,
   async section(type, key, page) {
     const all = snapList(type);
     const t = today();
@@ -333,7 +333,7 @@ const snapshot = {
   },
   async details(id) {
     const t = snap.byId.get(id);
-    if (!t) throw new Error('This title isn’t in the bundled catalog. Connect a Reeltrack server in Settings to see everything.');
+    if (!t) throw new Error('This title isn’t in the bundled catalog. Connect a Kinora server in Settings to see everything.');
     const dirs = (t.director || '').split(', ').filter(Boolean);
     const recs = snapList(t.type).filter((x) => x.id !== id).map((x) => {
       let s = x.genres.filter((g) => t.genres.includes(g)).length * 8 + x.popularity * 0.5;
@@ -360,7 +360,7 @@ const snapshot = {
   },
 };
 
-const P = { reeltrack, tmdb, snapshot, demo };
+const P = { kinora, tmdb, snapshot, demo };
 const current = () => P[active];
 
 // ================================ public API ================================
@@ -388,22 +388,22 @@ export async function details(id) {
     const recs = SEED.filter((x) => x.id !== id && x.type === type && x.genres.some((g) => item.genres.includes(g))).slice(0, 12);
     return { ...item, cast: [], recommendations: recs, trailer: '' };
   }
-  const isReeltrackId = /^Q\d+$|^tvm\d+$/.test(rawId);
-  if (isReeltrackId) {
-    if (active === 'reeltrack') return reeltrack.details(id);
+  const isKinoraId = /^Q\d+$|^tvm\d+$/.test(rawId);
+  if (isKinoraId) {
+    if (active === 'kinora') return kinora.details(id);
     if (snap?.byId.has(id) || await loadSnapshot().then(() => snap?.byId.has(id))) return snapshot.details(id);
-    throw new Error('This title comes from the Reeltrack catalog. Start the server or set its URL in Settings.');
+    throw new Error('This title comes from the Kinora catalog. Start the server or set its URL in Settings.');
   }
   if (!getSettings().tmdbKey) throw new Error('This title comes from TMDB. Add a TMDB key in Settings to open it.');
   return tmdb.details(id);
 }
 
 // ================================ live covers ================================
-// Real cover art, looked up when shown and never stored: through the Reeltrack server when it has a TMDB key,
+// Real cover art, looked up when shown and never stored: through the Kinora server when it has a TMDB key,
 // else straight from TMDB with the key saved in Settings.
 
 export function coverSource() {
-  if (active === 'reeltrack' && meta?.covers) return 'server';
+  if (active === 'kinora' && meta?.covers) return 'server';
   if (getSettings().tmdbKey && active !== 'tmdb') return 'tmdb';
   return null;
 }
@@ -466,16 +466,16 @@ const snapExtra = (id) => {
 const snapCard = (p) => ({ id: p.id, name: p.name, department: Object.entries(p.roles).sort((a, b) => b[1] - a[1])[0][0], photo: snapExtra(p.id).photo || '', credits: p.credits.length });
 
 export function peopleAvailable() {
-  return (active === 'reeltrack' && meta?.people) || active === 'snapshot';
+  return (active === 'kinora' && meta?.people) || active === 'snapshot';
 }
 
 export async function person(id) {
-  if (active === 'reeltrack') {
+  if (active === 'kinora') {
     return rt(`/person/${id}`).catch((err) => { throw err.status === 404 ? new Error('No one by that name in the catalog.') : err; });
   }
   if (active === 'snapshot') {
     const p = snapshotPeople().get(id);
-    if (!p) throw new Error('This person isn’t in the bundled catalog. Connect a Reeltrack server to see everyone.');
+    if (!p) throw new Error('This person isn’t in the bundled catalog. Connect a Kinora server to see everyone.');
     const credits = p.credits.map((c) => ({ ...c, media: snapMedia(c.t) })).sort((a, b) => (b.media.date || '').localeCompare(a.media.date || ''));
     const knownFor = [...new Map([...p.credits].sort((a, b) => b.t.popularity - a.t.popularity).map((c) => [c.t.id, snapMedia(c.t)])).values()].slice(0, 8);
     const shared = new Map();
@@ -505,11 +505,11 @@ export async function person(id) {
         .map(([name, n]) => ({ id: personSlug(name), name, department: '', photo: snapExtra(personSlug(name)).photo || '', shared: n })),
     };
   }
-  throw new Error('Person pages need the Reeltrack catalog.');
+  throw new Error('Person pages need the Kinora catalog.');
 }
 
 export async function popularPeople({ department = '', page = 1 } = {}) {
-  if (active === 'reeltrack') return rt('/people', { department, page });
+  if (active === 'kinora') return rt('/people', { department, page });
   if (active === 'snapshot') {
     let all = [...snapshotPeople().values()].map((p) => ({ ...snapCard(p), score: p.score })).sort((a, b) => b.score - a.score);
     if (department) all = all.filter((p) => p.department === department);
@@ -522,7 +522,7 @@ export async function popularPeople({ department = '', page = 1 } = {}) {
 export async function searchPeople(q, types = ['movie']) {
   const text = q.trim().toLowerCase();
   if (!text) return [];
-  if (active === 'reeltrack') return (await rt('/search', { q: text, types: types.join(',') })).people || [];
+  if (active === 'kinora') return (await rt('/search', { q: text, types: types.join(',') })).people || [];
   if (active === 'snapshot') {
     const words = text.split(/\s+/);
     return [...snapshotPeople().values()].filter((p) => words.every((w) => p.name.toLowerCase().includes(w)))

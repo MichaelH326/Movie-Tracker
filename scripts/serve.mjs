@@ -23,4 +23,4 @@ createServer(async (req, res) => {
     res.writeHead(404, { 'content-type': 'text/plain' });
     res.end('Not found');
   }
-}).listen(port, () => console.log(`Reeltrack running at http://localhost:${port}`));
+}).listen(port, () => console.log(`Kinora running at http://localhost:${port}`));

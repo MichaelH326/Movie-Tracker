@@ -19,7 +19,7 @@ test('genres: fine-grained labels map to a short, distinctive list', () => {
   assert.deepEqual(normalizeGenres([]), []);
 });
 
-const dir = mkdtempSync(join(tmpdir(), 'reeltrack-test-'));
+const dir = mkdtempSync(join(tmpdir(), 'kinora-test-'));
 const dbPath = join(dir, 'test.db');
 const PORT = 18000 + Math.floor(Math.random() * 1000);
 const base = `http://localhost:${PORT}/api`;
@@ -41,7 +41,7 @@ before(async () => {
   buildPeople(db);
   db.close();
 
-  server = spawn(process.execPath, ['server/index.mjs'], { env: { ...process.env, REELTRACK_DB: dbPath, PORT: String(PORT), NODE_NO_WARNINGS: '1' }, stdio: 'pipe' });
+  server = spawn(process.execPath, ['server/index.mjs'], { env: { ...process.env, KINORA_DB: dbPath, PORT: String(PORT), NODE_NO_WARNINGS: '1' }, stdio: 'pipe' });
   await new Promise((resolve, reject) => {
     server.stdout.on('data', (d) => d.toString().includes('http://localhost') && resolve());
     server.on('exit', (code) => reject(new Error(`server exited ${code}`)));

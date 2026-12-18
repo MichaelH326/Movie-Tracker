@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build or refresh the Reeltrack catalog from open sources.
+// Build or refresh the Kinora catalog from open sources.
 //
 //   npm run ingest                         full default build (movies + shows + summaries)
 //   npm run ingest -- --movies --from 2015 --to 2016   only movies, a year range

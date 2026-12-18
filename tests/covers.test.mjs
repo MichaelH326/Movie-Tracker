@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDb, upsertTitle, rebuildSearch } from '../server/db.mjs';
 
-const dir = mkdtempSync(join(tmpdir(), 'reeltrack-covers-'));
+const dir = mkdtempSync(join(tmpdir(), 'kinora-covers-'));
 const dbPath = join(dir, 'test.db');
 const PORT = 19000 + Math.floor(Math.random() * 500);
 const TMDB_PORT = PORT + 600;
@@ -36,7 +36,7 @@ before(async () => {
   }).listen(TMDB_PORT);
 
   server = spawn(process.execPath, ['server/index.mjs'], {
-    env: { ...process.env, REELTRACK_DB: dbPath, PORT: String(PORT), NODE_NO_WARNINGS: '1',
+    env: { ...process.env, KINORA_DB: dbPath, PORT: String(PORT), NODE_NO_WARNINGS: '1',
       TMDB_API_KEY: 'k', TMDB_API_BASE: `http://localhost:${TMDB_PORT}/3`, TMDB_IMAGE_BASE: 'https://img.example/t/p' },
     stdio: 'pipe',
   });

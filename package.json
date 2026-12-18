@@ -1,5 +1,5 @@
 {
-  "name": "reeltrack",
+  "name": "kinora",
   "version": "0.2.0",
   "private": true,
   "description": "A clean, local-first movie (and optional TV) tracker: web app, installable PWA and browser extension.",

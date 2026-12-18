@@ -42,7 +42,7 @@ export default async function settings() {
 
     h('section.panel',
       h('h2', 'Real cover art (TMDB)'),
-      h('p.muted', 'Real posters and backdrops come from the catalog: the Reeltrack server stores each title’s cover link (looked up once through TMDB’s API), so browsing needs no third-party API. Without a server, you can add a free TMDB key here (themoviedb.org → Settings → API) and this browser will look covers up as you browse. The key is stored only in this browser.'),
+      h('p.muted', 'Real posters and backdrops come from the catalog: the Kinora server stores each title’s cover link (looked up once through TMDB’s API), so browsing needs no third-party API. Without a server, you can add a free TMDB key here (themoviedb.org → Settings → API) and this browser will look covers up as you browse. The key is stored only in this browser.'),
       h('form.key-row', {
         onsubmit: async (e) => {
           e.preventDefault();
@@ -67,7 +67,7 @@ export default async function settings() {
       h('div.row',
         h('button.btn-ghost', { type: 'button', onclick: () => {
           const blob = new Blob([exportData()], { type: 'application/json' });
-          const a = h('a', { href: URL.createObjectURL(blob), download: `reeltrack-${new Date().toISOString().slice(0, 10)}.json` });
+          const a = h('a', { href: URL.createObjectURL(blob), download: `kinora-${new Date().toISOString().slice(0, 10)}.json` });
           a.click();
           URL.revokeObjectURL(a.href);
         } }, 'Export JSON'),
@@ -80,7 +80,7 @@ export default async function settings() {
 }
 
 const PROVIDER_LABEL = {
-  reeltrack: ['Reeltrack catalog', 'var(--st-completed)'],
+  kinora: ['Kinora catalog', 'var(--st-completed)'],
   tmdb: ['TMDB (your key)', 'var(--st-watching)'],
   snapshot: ['Bundled catalog snapshot (offline)', 'var(--st-watching)'],
   demo: ['Demo catalog (offline)', 'var(--st-paused)'],
@@ -89,16 +89,16 @@ const PROVIDER_LABEL = {
 function catalogPanel(s) {
   const meta = catalogMeta() || snapshotInfo();
   const [label, color] = PROVIDER_LABEL[provider()];
-  const urlInput = h('input', { type: 'url', value: s.serverUrl, placeholder: 'Same site (default), e.g. https://reeltrack.example.com', spellcheck: false });
+  const urlInput = h('input', { type: 'url', value: s.serverUrl, placeholder: 'Same site (default), e.g. https://kinora.example.com', spellcheck: false });
   const counts = meta?.counts ? [meta.counts.movie && `${meta.counts.movie.toLocaleString()} movies`, meta.counts.tv && `${meta.counts.tv.toLocaleString()} shows`].filter(Boolean).join(' ⋅ ') : '';
 
   return h('section.panel',
     h('h2', 'Catalog'),
-    h('p.muted', 'Reeltrack’s own catalog is built from open sources whose licenses allow reuse: Wikidata for movies, Wikipedia for summaries and free-licensed images, and TVmaze for shows. Run the catalog server (npm run serve) or point to one below.'),
+    h('p.muted', 'Kinora’s own catalog is built from open sources whose licenses allow reuse: Wikidata for movies, Wikipedia for summaries and free-licensed images, and TVmaze for shows. Run the catalog server (npm run serve) or point to one below.'),
     h('div.catalog-status', { style: { '--c': color } }, 'Using: ', label, counts && h('span.muted', ` ⋅ ${counts}`)),
     h('label.setting', h('div', h('div.setting-label', 'Source')),
       h('select', { onchange: (e) => updateSettings({ catalog: e.target.value }) },
-        [['auto', 'Automatic'], ['reeltrack', 'Reeltrack server'], ['tmdb', 'TMDB'], ['demo', 'Demo set']]
+        [['auto', 'Automatic'], ['kinora', 'Kinora server'], ['tmdb', 'TMDB'], ['demo', 'Demo set']]
           .map(([v, l]) => h('option', { value: v, selected: v === s.catalog }, l)))),
     h('form.key-row', { onsubmit: (e) => { e.preventDefault(); updateSettings({ serverUrl: urlInput.value.trim() }); toast('Catalog server saved'); } },
       urlInput, h('button.btn', { type: 'submit' }, 'Save')),

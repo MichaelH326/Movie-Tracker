@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Reeltrack server: serves the web app and a read-only JSON API over the open-data catalog.
-//   npm run serve   →  http://localhost:8787  (PORT, REELTRACK_DB to override)
+// Kinora server: serves the web app and a read-only JSON API over the open-data catalog.
+//   npm run serve   →  http://localhost:8787  (PORT, KINORA_DB to override)
 //
 // API (all GET, JSON, CORS-enabled for the browser extension):
 //   /api/meta                                   counts, build time, sources and licenses
@@ -289,4 +289,4 @@ createServer(async (req, res) => {
   } catch {
     send(res, 404, 'Not found', { 'content-type': 'text/plain' });
   }
-}).listen(PORT, () => console.log(`Reeltrack: http://localhost:${PORT}  (catalog: ${DB_PATH})`));
+}).listen(PORT, () => console.log(`Kinora: http://localhost:${PORT}  (catalog: ${DB_PATH})`));

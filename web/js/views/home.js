@@ -15,7 +15,7 @@ export default async function home() {
   const root = h('div.home-root');
 
   if (provider() === 'demo') {
-    page.append(h('div.notice', h('div', h('strong', 'Demo catalog. '), 'Showing a small built-in set of titles. Connect a Reeltrack catalog server in Settings to browse everything.'),
+    page.append(h('div.notice', h('div', h('strong', 'Demo catalog. '), 'Showing a small built-in set of titles. Connect a Kinora catalog server in Settings to browse everything.'),
       h('a.btn.small', { href: '#/settings' }, 'Settings')));
   }
 

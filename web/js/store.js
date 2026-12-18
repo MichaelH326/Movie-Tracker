@@ -1,7 +1,8 @@
 // Local-first state: library entries, settings and activity, persisted to localStorage.
 // Shared by the web app, the PWA and the browser extension (same origin inside the extension).
 
-const KEY = 'reeltrack:v1';
+const KEY = 'kinora:v1';
+const LEGACY_KEY = 'reeltrack:v1'; // the app's earlier name; read once, then saved under KEY
 
 export const STATUSES = {
   watching:  { label: 'Watching',      movieLabel: 'Watching',      color: 'var(--st-watching)' },
@@ -21,8 +22,8 @@ export function statusLabel(status, type) {
 const DEFAULT_SETTINGS = {
   showsEnabled: false,     // movies only until the user turns shows on
   scoreFormat: 'point10',  // point10 | point10d | point100 | star5
-  catalog: 'auto',        // auto | reeltrack | tmdb | demo
-  serverUrl: '',          // Reeltrack server; empty = same origin (or localhost:8787 inside the extension)
+  catalog: 'auto',        // auto | kinora | tmdb | demo
+  serverUrl: '',          // Kinora server; empty = same origin (or localhost:8787 inside the extension)
   tmdbKey: '',
   theme: 'dark',
   defaultListView: 'rows',
@@ -30,17 +31,19 @@ const DEFAULT_SETTINGS = {
 
 function load() {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY);
     if (raw) {
       const data = JSON.parse(raw);
+      const settings = { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
+      if (settings.catalog === 'reeltrack') settings.catalog = 'kinora';
       return {
         entries: data.entries || {},
         activity: data.activity || [],
-        settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}) },
+        settings,
       };
     }
   } catch (e) {
-    console.warn('Reeltrack: could not read saved data', e);
+    console.warn('Kinora: could not read saved data', e);
   }
   return { entries: {}, activity: [], settings: { ...DEFAULT_SETTINGS } };
 }
@@ -198,12 +201,12 @@ export function formatScore(score100, format = state.settings.scoreFormat) {
 // ---------- import / export ----------
 
 export function exportData() {
-  return JSON.stringify({ app: 'reeltrack', version: 1, exportedAt: new Date().toISOString(), ...state }, null, 2);
+  return JSON.stringify({ app: 'kinora', version: 1, exportedAt: new Date().toISOString(), ...state }, null, 2);
 }
 
 export function importData(json, { merge = true } = {}) {
   const data = JSON.parse(json);
-  if (!data || typeof data.entries !== 'object') throw new Error('Not a Reeltrack export');
+  if (!data || typeof data.entries !== 'object') throw new Error('Not a Kinora export');
   state = {
     entries: merge ? { ...state.entries, ...data.entries } : data.entries,
     activity: merge ? [...(data.activity || []), ...state.activity].sort((a, b) => b.ts - a.ts).slice(0, 300) : data.activity || [],

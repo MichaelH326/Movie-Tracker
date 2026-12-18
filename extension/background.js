@@ -2,11 +2,11 @@
 const appUrl = (path = '/') => chrome.runtime.getURL(`app/index.html#${path}`);
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({ id: 'reeltrack-search', title: 'Search Reeltrack for “%s”', contexts: ['selection'] });
+  chrome.contextMenus.create({ id: 'kinora-search', title: 'Search Kinora for “%s”', contexts: ['selection'] });
 });
 
 chrome.contextMenus.onClicked.addListener((info) => {
-  if (info.menuItemId === 'reeltrack-search' && info.selectionText) {
+  if (info.menuItemId === 'kinora-search' && info.selectionText) {
     chrome.tabs.create({ url: appUrl(`/search?q=${encodeURIComponent(info.selectionText.trim().slice(0, 100))}`) });
   }
 });

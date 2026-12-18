@@ -1,12 +1,12 @@
 {
-  "name": "Reeltrack",
-  "short_name": "Reeltrack",
+  "name": "Kinora",
+  "short_name": "Kinora",
   "description": "Track the movies and shows you watch.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0b1622",
-  "theme_color": "#0b1622",
+  "background_color": "#0c0c10",
+  "theme_color": "#0c0c10",
   "icons": [
     { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" },
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },

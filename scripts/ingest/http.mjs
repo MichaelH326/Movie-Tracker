@@ -1,8 +1,8 @@
 // Polite HTTP for ingestion: identifying User-Agent, per-host pacing, retries with backoff,
 // and Retry-After support. Every source we use asks for this in its API policy.
 
-const CONTACT = process.env.REELTRACK_CONTACT || 'https://github.com/MichaelH326/Movie-Tracker';
-export const USER_AGENT = `Reeltrack-ingest/0.2 (${CONTACT}) node/${process.versions.node}`;
+const CONTACT = process.env.KINORA_CONTACT || process.env.REELTRACK_CONTACT || 'https://github.com/MichaelH326/Movie-Tracker';
+export const USER_AGENT = `Kinora-ingest/0.2 (${CONTACT}) node/${process.versions.node}`;
 
 // Minimum gap between requests per host, in ms.
 const PACE = {
