@@ -1,5 +1,5 @@
-// Title page, laid out to present data: a compact header (cover, title, key numbers, genres, credits, summary,
-// your library card), then a details spec sheet, cast, crew, relations and similar titles. Where-to-watch
+// Title page, laid out to present data: a full-bleed header (cover, title, key numbers, genres, credits, summary,
+// then your library actions and the trailer in one row), then a details spec sheet, cast, crew, relations and similar titles. Where-to-watch
 // links and rankings sit in the side column; the trailer has its own Media tab.
 import { getEntry, getSettings, saveEntry, statusLabel, STATUSES } from '../store.js';
 import { h, icon, poster, runtime, card, shelf, progressBar, plusOne, paletteFor, toast, statusPicker, quickRating } from '../ui.js';
@@ -55,8 +55,8 @@ export default async function detail({ params: [id], query }) {
         media.genres?.length ? h('div.t-genres', media.genres.map((g) => h('a.genre-chip', { href: `#/browse?type=${media.type}&genre=${encodeURIComponent(g)}` }, g))) : null,
         directors.length ? h('div.t-credit', h('span.muted', isTv ? 'Created by ' : 'Directed by '), names(directors)) : null,
         description(media.overview || media.description || 'No description yet.'),
-        x.trailer && h('div.t-actions', h('button.btn-ghost.small', { type: 'button', onclick: () => openTrailer(media) }, icon('play'), 'Trailer'))),
-      h('aside.t-library', h('div.lib-card', h('div.lib-card-title', 'Your library'), entryBar(media)))),
+        h('div.t-actions', entryBar(media),
+          x.trailer && h('button.btn.btn-glass.t-trailer', { type: 'button', onclick: () => openTrailer(media) }, icon('play'), 'Trailer')))),
     h('div.container', h('nav.media-tabs', { 'aria-label': 'Sections' }, tabs.map(([k, label]) =>
       h(`a${k === tab ? '.on' : ''}`, { href: `#/title/${id}${k === 'overview' ? '' : `?tab=${k}`}`, 'aria-current': k === tab ? 'page' : null }, label)))));
 
