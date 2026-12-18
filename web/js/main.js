@@ -60,6 +60,7 @@ function shell() {
     const q = searchInput.value.trim();
     if (!q) return;
     const target = `#/search?q=${encodeURIComponent(q)}`;
+    if (replace && location.hash === target) return; // only whitespace changed: nothing new to search
     if (replace && location.hash.startsWith('#/search')) history.replaceState(null, '', target), render();
     else location.hash = target;
   }
@@ -95,8 +96,9 @@ async function render({ keepScroll = false } = {}) {
 
   for (const [k, el] of Object.entries(navEls)) el.classList.toggle('active', k === navKey);
   document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.key === navKey));
-  if (navKey !== 'search' && document.activeElement !== searchInput) searchInput.value = navKey === 'search' ? query.q || '' : '';
-  if (path === '/search') searchInput.value = query.q || '';
+  // Never rewrite the box while someone is typing in it: live search renders with the trimmed query, and
+  // writing that back would eat a space the moment it's typed.
+  if (document.activeElement !== searchInput) searchInput.value = path === '/search' ? query.q || '' : '';
 
   if (!view) { main.replaceChildren(h('div.page', h('h1', 'Not found'), h('a', { href: '#/' }, 'Go home'))); return; }
 

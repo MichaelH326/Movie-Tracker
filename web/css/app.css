@@ -1231,6 +1231,63 @@ html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .view-enter { animation: none; } }
 
 /* =====================================================================================================
+   Ambient glass. A fixed, low-contrast wash of the accent behind everything (it doesn't move as you scroll,
+   so it stays calm), frosted chrome on top, and heroes that fade to transparent so the wash shows through
+   without a seam. Content itself stays open; only bars, menus, dialogs and secondary controls are glass.
+   ===================================================================================================== */
+:root {
+  --glow-1: color-mix(in srgb, var(--accent) 15%, transparent);
+  --glow-2: color-mix(in srgb, var(--accent) 8%, transparent);
+  --glow-3: color-mix(in srgb, #6d2848 22%, transparent);
+  --glass: color-mix(in srgb, var(--surface) 52%, transparent);
+  --glass-strong: color-mix(in srgb, var(--surface) 78%, transparent);
+  --glass-line: rgb(255 255 255 / 0.08);
+  --glass-blur: blur(22px) saturate(1.5);
+}
+[data-theme='light'] {
+  --glow-1: color-mix(in srgb, var(--accent) 11%, transparent);
+  --glow-2: color-mix(in srgb, var(--accent) 6%, transparent);
+  --glow-3: color-mix(in srgb, #f3a6bd 26%, transparent);
+  --glass: rgb(255 255 255 / 0.55);
+  --glass-strong: rgb(255 255 255 / 0.8);
+  --glass-line: rgb(18 18 24 / 0.07);
+}
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(70vw 60vh at 88% -8%, var(--glow-1), transparent 70%),
+    radial-gradient(55vw 55vh at -12% 58%, var(--glow-2), transparent 70%),
+    radial-gradient(60vw 50vh at 70% 112%, var(--glow-3), transparent 70%);
+}
+
+/* heroes: the art and its shading fade out by mask, not by painting the page colour over them */
+.billboard, .t-head, .p-hero { background: transparent; }
+.bb-art, .t-head::before, .p-hero-art { -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent 94%); mask-image: linear-gradient(180deg, #000 45%, transparent 94%); }
+.bb-slide::after, .t-head::after, .p-hero::after {
+  background: linear-gradient(90deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 80%, transparent) 34%, color-mix(in srgb, var(--bg) 20%, transparent) 70%, transparent);
+  -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent 94%); mask-image: linear-gradient(180deg, #000 45%, transparent 94%);
+}
+
+/* frosted chrome */
+.topbar, body.has-hero.scrolled .topbar { background: color-mix(in srgb, var(--bg) 55%, transparent); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); box-shadow: 0 1px 0 var(--glass-line); }
+.tabbar { background: color-mix(in srgb, var(--bg) 62%, transparent) !important; backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); box-shadow: 0 -1px 0 var(--glass-line) !important; }
+.search, .filter select, .filter-search, input[type='text'], input[type='search'], input[type='url'], input[type='number'], input[type='password'], input[type='date'], select, textarea {
+  background: var(--glass); box-shadow: inset 0 0 0 1px var(--glass-line); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+}
+.search input[type='search'] { background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.search:focus-within, .filter-search:focus-within { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent), 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.btn-ghost, .plus-one { background: var(--glass); box-shadow: inset 0 0 0 1px var(--glass-line); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
+.btn-ghost:hover, .plus-one:hover { background: var(--glass-strong); }
+.picker, .modal, .toast { background: var(--glass-strong); border: 1px solid var(--glass-line); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
+.toast { color: var(--heading); }
+.notice, .error-box { background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
+.card-quick { background: color-mix(in srgb, var(--bg) 45%, transparent); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14); backdrop-filter: blur(10px) saturate(1.4); }
+
+/* pink, sparingly: focus, active marks, hover rings and the numerals already carry it */
+::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+:focus-visible { outline-color: color-mix(in srgb, var(--accent) 85%, transparent); }
+
+/* =====================================================================================================
    Responsive rules. Kept last on purpose: earlier sections set desktop values unconditionally, so every
    size-specific override lives here where nothing later can undo it.
    ===================================================================================================== */
@@ -1334,3 +1391,6 @@ html { scroll-behavior: smooth; }
   .stat-tile, .p-fact { min-width: 0; }
 }
 @media (pointer: coarse) { .card-quick { width: 36px; height: 36px; } }
+/* Centred phone/tablet heroes dim evenly (the text sits over the middle of the art, not on its left). */
+@media (max-width: 860px) { .bb-slide::after { background: color-mix(in srgb, var(--bg) 58%, transparent); } }
+@media (max-width: 720px) { .t-head::after, .p-hero::after { background: color-mix(in srgb, var(--bg) 62%, transparent); } }

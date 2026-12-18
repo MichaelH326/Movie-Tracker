@@ -19,13 +19,14 @@ const shows = db.prepare(`SELECT * FROM titles WHERE type = 'tv' AND overview IS
 const srcStmt = db.prepare('SELECT source, url FROM sources WHERE title_id = ?');
 const trim = (text, n) => (text && text.length > n ? text.slice(0, text.lastIndexOf(' ', n)) + '…' : text || '');
 
-// The best-known people always make it in, with a few of their best-known titles so their pages have a filmography.
+// The best-known people always make it in, with their six best-known titles so their pages have a filmography
+// (six, not four: voice roles in big animated films would otherwise crowd out live-action work).
 db.exec(PEOPLE_SCHEMA);
 const stars = db.prepare('SELECT id FROM people WHERE photo IS NOT NULL OR description IS NOT NULL ORDER BY score DESC LIMIT ?').all(opt('stars', 300)).map((r) => r.id);
 const starSet = new Set(stars);
 const picked = new Set([...movies, ...upcoming, ...shows].map((r) => r.id));
 const starTitles = db.prepare(`SELECT t.* FROM credits c JOIN titles t ON t.id = c.title_id
-  WHERE c.person_id = ? AND t.overview IS NOT NULL AND t.date <= ? GROUP BY t.id ORDER BY t.popularity DESC, t.awards DESC LIMIT 4`);
+  WHERE c.person_id = ? AND t.overview IS NOT NULL AND t.date <= ? GROUP BY t.id ORDER BY t.popularity DESC, t.awards DESC LIMIT 6`);
 const extraTitles = [];
 for (const id of stars) for (const r of starTitles.all(id, today)) if (!picked.has(r.id)) { picked.add(r.id); extraTitles.push(r); }
 // Leads plus any stars; voice casts of animated films are kept whole (up to 14), they're the whole cast.
