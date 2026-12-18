@@ -81,7 +81,7 @@ function applySettings() {
   const s = getSettings();
   document.documentElement.dataset.theme = s.theme;
   document.documentElement.dataset.shows = s.showsEnabled ? 'on' : 'off';
-  searchInput.placeholder = s.showsEnabled ? 'Search titles & people…' : 'Search movies & people…';
+  searchInput.placeholder = matchMedia('(max-width: 520px)').matches ? 'Search' : s.showsEnabled ? 'Search titles & people…' : 'Search movies & people…';
 }
 
 async function render({ keepScroll = false } = {}) {
