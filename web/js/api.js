@@ -314,7 +314,17 @@ const snapshot = {
       .slice(0, 40).map(snapMedia);
   },
   async genres(type) {
-    return [...new Set(snapList(type).flatMap((t) => t.genres))].sort().map((name) => ({ id: name, name }));
+    // Counts and the posters of each genre's three most popular titles, as the catalog servers return them.
+    const subs = new Set(snap.subgenres || []), stats = new Map();
+    for (const t of [...snapList(type)].sort(byPop)) {
+      for (const g of [...t.genres, ...(t.subgenres || [])]) {
+        const s = stats.get(g) || stats.set(g, { count: 0, posters: [] }).get(g);
+        s.count++;
+        if (t.poster && s.posters.length < 3) s.posters.push(t.poster);
+      }
+    }
+    return [...stats].sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, s]) => ({ id: name, name, count: s.count, posters: s.posters, kind: subs.has(name) ? 'subgenre' : 'genre' }));
   },
   async top(type, by, page) {
     const all = snapList(type).filter((t) => !t.date || t.date <= today());
@@ -325,7 +335,7 @@ const snapshot = {
   },
   async discover(type, { genre, sort, page, year, decade, status }) {
     const t0 = today();
-    let items = snapList(type).filter((t) => (!genre || t.genres.includes(genre))
+    let items = snapList(type).filter((t) => (!genre || t.genres.includes(genre) || t.subgenres?.includes(genre))
       && (!year || t.year === Number(year)) && (!decade || (t.year >= Number(decade) && t.year < Number(decade) + 10))
       && (status !== 'upcoming' || t.date > t0) && (status !== 'released' || !t.date || t.date <= t0) && (status !== 'airing' || t.status === 'Running'));
     const sorters = {

@@ -1288,6 +1288,67 @@ body::before {
 :focus-visible { outline-color: color-mix(in srgb, var(--accent) 85%, transparent); }
 
 /* =====================================================================================================
+   Genres. Each genre has its own calm hue (--tile-h, from its name); tiles fan its three best-known posters.
+   ===================================================================================================== */
+.genre-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; }
+.genre-grid.small { grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 12px; }
+.genre-tile {
+  --tile-h: 340; position: relative; isolation: isolate; display: flex; align-items: flex-end; min-height: 132px; padding: 16px 18px;
+  overflow: hidden; border-radius: 12px; color: #fff;
+  background: linear-gradient(135deg, hsl(var(--tile-h) 45% 26%), hsl(calc(var(--tile-h) + 30) 40% 12%));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06); transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.genre-tile:hover { color: #fff; transform: translateY(-3px); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12), 0 14px 30px rgb(0 0 0 / 0.35); }
+.genre-tile.small { min-height: 96px; padding: 12px 14px; }
+.gt-text { position: relative; z-index: 1; display: grid; gap: 2px; max-width: 60%; }
+.gt-name { font-family: var(--display); font-stretch: 112%; font-weight: 800; font-size: 20px; line-height: 1.1; letter-spacing: -0.01em; text-shadow: 0 1px 12px rgb(0 0 0 / 0.4); }
+.genre-tile.small .gt-name { font-size: 16px; }
+.gt-count { font-size: 12.5px; font-weight: 500; color: rgb(255 255 255 / 0.75); }
+.gt-fan { position: absolute; right: 10px; top: 50%; height: 118%; width: 50%; transform: translateY(-46%); z-index: 0; pointer-events: none; }
+.gt-fan img { position: absolute; top: 14%; height: 78%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; box-shadow: 0 10px 24px rgb(0 0 0 / 0.45); }
+.gt-fan img:nth-child(1) { right: 34%; transform: rotate(-12deg); opacity: 0.75; }
+.gt-fan img:nth-child(2) { right: 17%; transform: rotate(-4deg); opacity: 0.9; }
+.gt-fan img:nth-child(3) { right: 0; transform: rotate(5deg); }
+.genre-tile:hover .gt-fan img:nth-child(1) { transform: rotate(-16deg) translateX(-6px); }
+.genre-tile:hover .gt-fan img:nth-child(3) { transform: rotate(8deg) translateX(4px); }
+.gt-fan img, .gh-fan img { transition: transform 0.3s ease; background: hsl(var(--tile-h) 30% 18%); }
+.genre-tile.small .gt-fan img:nth-child(1) { display: none; }
+.genre-track { grid-auto-columns: clamp(220px, 22vw, 280px); }
+.genre-track .genre-tile { min-height: 120px; }
+.decade-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.decade-tile {
+  --tile-h: 340; display: grid; place-items: center; min-width: 96px; height: 56px; padding: 0 16px; border-radius: 10px; color: var(--heading);
+  background: color-mix(in srgb, hsl(var(--tile-h) 45% 40%) 22%, var(--glass)); box-shadow: inset 0 0 0 1px var(--glass-line); backdrop-filter: var(--glass-blur);
+}
+.decade-tile strong { font-family: var(--display); font-stretch: 112%; font-size: 17px; }
+.decade-tile:hover { color: var(--heading); background: color-mix(in srgb, hsl(var(--tile-h) 45% 45%) 38%, var(--glass)); }
+.genres-link { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--heading); font-weight: 600; }
+.genres-link .icon:last-child { width: 16px; height: 16px; transform: rotate(-90deg); color: var(--muted); }
+.genre-chip.sub { color: var(--text); }
+
+/* genre page header */
+.genre-hero { --tile-h: 340; position: relative; isolation: isolate; overflow: hidden; margin-top: calc(-1 * var(--topbar)); padding: calc(var(--topbar) + 36px) 0 28px; }
+.genre-hero::before { content: ''; position: absolute; inset: 0; z-index: -1;
+  background: radial-gradient(70% 120% at 85% 20%, hsl(var(--tile-h) 55% 35% / 0.55), transparent 70%), linear-gradient(180deg, hsl(var(--tile-h) 40% 18% / 0.5), transparent);
+  -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent); mask-image: linear-gradient(180deg, #000 55%, transparent); }
+.genre-hero-inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); gap: 32px; align-items: center; }
+.gh-back { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 10px; color: var(--muted); font-weight: 600; font-size: 14px; }
+.gh-back .icon { width: 16px; height: 16px; transform: rotate(90deg); }
+.gh-title { font-size: clamp(36px, 5vw, 64px); font-stretch: 120%; font-weight: 800; letter-spacing: -0.03em; line-height: 1; margin: 0 0 10px; }
+.gh-count { color: var(--heading); opacity: 0.8; font-size: 16px; margin: 0 0 12px; }
+.gh-related { margin-bottom: 18px; line-height: 1.8; }
+.gh-related a { color: var(--heading); font-weight: 600; }
+.gh-related a:hover { color: var(--accent); }
+.gh-related .dot { color: var(--muted); }
+.gh-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.gh-fan { position: relative; height: 240px; }
+.gh-fan img { position: absolute; top: 10px; height: 220px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; box-shadow: 0 24px 50px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06); }
+.gh-fan img:nth-child(1) { right: 44%; transform: rotate(-10deg); opacity: 0.8; }
+.gh-fan img:nth-child(2) { right: 22%; transform: rotate(-3deg); }
+.gh-fan img:nth-child(3) { right: 0; transform: rotate(6deg); }
+[data-theme='light'] .genre-hero::before { background: radial-gradient(70% 120% at 85% 20%, hsl(var(--tile-h) 60% 70% / 0.45), transparent 70%); }
+
+/* =====================================================================================================
    Responsive rules. Kept last on purpose: earlier sections set desktop values unconditionally, so every
    size-specific override lives here where nothing later can undo it.
    ===================================================================================================== */
@@ -1531,3 +1592,20 @@ body::before {
 .import-missing summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: 6px 0; }
 .import-missing ul { margin: 6px 0 0; padding-left: 18px; max-height: 240px; overflow-y: auto; color: var(--text); font-size: 14px; columns: 2 220px; }
 .inline-link { color: var(--accent); font-weight: 600; }
+
+@media (max-width: 720px) {
+  .genre-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .genre-grid.small { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .genre-tile { min-height: 104px; padding: 12px; }
+  .genre-tile.small { min-height: 84px; }
+  .gt-name { font-size: 16px; }
+  .genre-tile.small .gt-name { font-size: 14.5px; }
+  .gt-text { max-width: 70%; }
+  .gt-fan { width: 56%; right: -6px; }
+  .genre-track { grid-auto-columns: 180px; }
+  .genre-hero { padding-top: calc(var(--topbar) + 16px); }
+  .genre-hero-inner { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .gh-fan { display: none; }
+  .decade-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: calc(-1 * var(--gutter)); padding-right: var(--gutter); }
+  .decade-tile { flex: none; min-width: 84px; height: 48px; }
+}

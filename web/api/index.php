@@ -25,7 +25,14 @@ try {
   if ($route === 'genres') {
     $type = $g('type') === 'tv' ? 'tv' : 'movie';
     $rows = q('SELECT g.genre, COUNT(*) AS n FROM {T}title_genres g JOIN {T}titles t ON t.id = g.title_id WHERE t.type = ? GROUP BY g.genre ORDER BY g.genre', [$type]);
-    send(200, array_map(fn($r) => ['id' => $r['genre'], 'name' => $r['genre'], 'count' => (int)$r['n']], $rows));
+    // Posters of each genre's three most popular titles, for genre tiles (window functions: MySQL 8 / MariaDB 10.2+).
+    $posters = [];
+    try {
+      foreach (q('SELECT genre, poster FROM (SELECT g.genre, t.poster, ROW_NUMBER() OVER (PARTITION BY g.genre ORDER BY t.popularity DESC) AS rn
+          FROM {T}title_genres g JOIN {T}titles t ON t.id = g.title_id WHERE t.type = ? AND t.poster IS NOT NULL) x WHERE rn <= 3', [$type]) as $p) $posters[$p['genre']][] = $p['poster'];
+    } catch (Throwable $e) { /* older MySQL: tiles fall back to plain colour */ }
+    send(200, array_map(fn($r) => ['id' => $r['genre'], 'name' => $r['genre'], 'count' => (int)$r['n'],
+      'kind' => in_array($r['genre'], SUBGENRES, true) ? 'subgenre' : 'genre', 'posters' => $posters[$r['genre']] ?? []], $rows));
   }
 
   // ---- curated sections ----

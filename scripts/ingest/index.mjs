@@ -35,7 +35,7 @@ import { dirname, join } from 'node:path';
 import { enrichFromWikipedia } from './wikipedia.mjs';
 import { listShows, ingestShows } from './tvmaze.mjs';
 import { freePosters, tmdbArtwork } from './posters.mjs';
-import { refineGenres } from './genres.mjs';
+import { refineGenres, deriveSubgenres } from './genres.mjs';
 import { buildPeople } from '../../server/people.mjs';
 import { enrichPeople, wikipediaPersonImages, removeWikipediaPersonImages } from './people.mjs';
 import { mediaExtras } from './extras.mjs';
@@ -102,7 +102,7 @@ else if (flag('tmdb-images')) log('tmdb: set TMDB_API_KEY to fetch TMDB artwork'
 
 // Voice actors (Wikidata P725 for movies, TVmaze voice credits for animated shows) for an existing catalog.
 if (flag('voices')) { await movieVoices(db); await showVoices(db); }
-log(`genres: refined for ${refineGenres(db)} movies`);
+log(`genres: refined for ${refineGenres(db)} movies; subgenres for ${deriveSubgenres(db)} titles`);
 log('people:', buildPeople(db));
 // Photos, dates, birthplaces and bios for the most popular people (free sources; resumable).
 if (flag('people')) await enrichPeople(db, { limit: opt('people-limit', 3000), bioLimit: opt('bio-limit', 1500) });

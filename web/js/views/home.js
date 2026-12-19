@@ -2,7 +2,8 @@
 // that scroll sideways (Netflix-style), with a ranked Top 10 row.
 import { getEntries, getEntry, getSettings, saveEntry, statusLabel } from '../store.js';
 import { h, icon, poster, titleHref, shelf, metaLine, progressBar, plusOne, paletteFor, toast, runtime, statusPicker } from '../ui.js';
-import { section, sectionsFor, provider, top } from '../api.js';
+import { section, sectionsFor, provider, top, genres } from '../api.js';
+import { genreTile } from './genres.js';
 
 export default async function home() {
   const { showsEnabled } = getSettings();
@@ -24,9 +25,10 @@ export default async function home() {
     ['movie', 'popular', 'Trending now'], ['movie', 'recent', 'New releases'], ['movie', 'upcoming', 'Coming soon'],
     ...(showsEnabled ? [['tv', 'popular', 'Popular shows'], ['tv', 'airing', 'Airing now']] : []),
   ];
-  const [results, t10] = await Promise.all([
+  const [results, t10, gs] = await Promise.all([
     Promise.allSettled(rows.map(([t, k]) => section(t, k))),
     top('movie', 'rated').catch(() => ({ items: [] })),
+    genres('movie').catch(() => []),
   ]);
 
   const pool = (results[0]?.value?.items || []).filter((m) => m.overview && m.poster).slice(0, 6);
@@ -47,6 +49,7 @@ export default async function home() {
     if (r.status === 'fulfilled') page.append(shelf(title, r.value.items, `#/browse?${t === 'tv' ? 'type=tv&' : ''}section=${k}`));
     if (i === 0 && ranked) page.append(ranked);
     if (i === 0 && hint) page.append(hint);
+    if (i === 1 && gs.length) page.append(genreRail(gs));
   });
   root.append(page);
   return root;
@@ -111,4 +114,12 @@ function billboard(items) {
   }
   restart();
   return el;
+}
+
+/** Broad genres as poster tiles in a sideways row, largest first. */
+function genreRail(gs) {
+  const broad = gs.filter((g) => g.kind !== 'subgenre' && g.count).sort((a, b) => b.count - a.count);
+  return h('section.shelf.rail',
+    h('header.shelf-head', h('h2', 'Browse by genre'), h('a.more', { href: '#/genres' }, 'All genres', icon('chevron'))),
+    h('div.rail-body', h('div.rail-track.genre-track', broad.map((g) => genreTile(g, 'movie')))));
 }

@@ -35,7 +35,7 @@ const TABLE = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
 const schema = `
 CREATE TABLE {P}titles (
   id VARCHAR(40) NOT NULL PRIMARY KEY, type VARCHAR(8) NOT NULL, title TEXT NOT NULL, original_title TEXT,
-  year SMALLINT, date VARCHAR(10), runtime SMALLINT, overview TEXT, description TEXT, genres TEXT NOT NULL,
+  year SMALLINT, date VARCHAR(10), runtime SMALLINT, overview TEXT, description TEXT, genres TEXT NOT NULL, subgenres TEXT,
   director TEXT, cast_json MEDIUMTEXT, crew_json TEXT, poster TEXT, poster_credit TEXT, backdrop TEXT, seasons SMALLINT, episodes INT,
   season_json MEDIUMTEXT, episode_json MEDIUMTEXT, status VARCHAR(40), subtype VARCHAR(40), language VARCHAR(80),
   network TEXT, rating TINYINT UNSIGNED, awards SMALLINT NOT NULL DEFAULT 0, popularity FLOAT NOT NULL DEFAULT 0,
@@ -109,7 +109,7 @@ function table(name, cols, rows) {
   counts[name] = n;
 }
 
-const TITLE_COLS = ['id', 'type', 'title', 'original_title', 'year', 'date', 'runtime', 'overview', 'description', 'genres',
+const TITLE_COLS = ['id', 'type', 'title', 'original_title', 'year', 'date', 'runtime', 'overview', 'description', 'genres', 'subgenres',
   'director', 'cast_json', 'crew_json', 'poster', 'poster_credit', 'backdrop', 'seasons', 'episodes', 'season_json', 'episode_json', 'status',
   'subtype', 'language', 'network', 'rating', 'awards', 'popularity', 'imdb_id', 'tmdb_id', 'wikidata_id', 'tvmaze_id', 'enwiki',
   'extra', 'search_title', 'search_text'];

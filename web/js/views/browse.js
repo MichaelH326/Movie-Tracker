@@ -21,7 +21,7 @@ export default async function browse({ query }) {
   const showsOn = getSettings().showsEnabled;
   const type = showsOn && query.type === 'tv' ? 'tv' : 'movie';
   let genre = query.genre || '';
-  const { sort = '', section: sectionKey = '', year = '', status = '', q = '' } = query;
+  const { sort = '', section: sectionKey = '', year = '', decade = '', status = '', q = '' } = query;
   const page = Math.max(1, Number(query.page) || 1);
   const href = (patch) => {
     const p = new URLSearchParams({ ...query, ...patch });
@@ -40,6 +40,18 @@ export default async function browse({ query }) {
   const field = (label, control) => h('label.filter', h('span.filter-label', label), control);
   const select = (name, value, options, placeholder) => h('select', { 'aria-label': name, onchange: (e) => go({ [name]: e.target.value }) },
     h('option', { value: '' }, placeholder), options.map(([v, l]) => h('option', { value: v, selected: String(v) === String(value) }, l)));
+  // Genres first, then subgenres in their own group.
+  const genreSelect = () => h('select', { 'aria-label': 'genre', onchange: (e) => go({ genre: e.target.value }) },
+    h('option', { value: '' }, 'Genre'),
+    gs.filter((g) => g.kind !== 'subgenre').map((g) => h('option', { value: g.id, selected: String(g.id) === genre }, g.name)),
+    gs.some((g) => g.kind === 'subgenre') ? h('optgroup', { label: 'Subgenres' },
+      gs.filter((g) => g.kind === 'subgenre').map((g) => h('option', { value: g.id, selected: String(g.id) === genre }, g.name))) : null);
+  // Year select: decades first ("1990s"), then single years.
+  const yearValue = decade ? `d${decade}` : year;
+  const yearSelect = () => h('select', { 'aria-label': 'year', onchange: (e) => { const v = e.target.value; go(v.startsWith('d') ? { decade: v.slice(1), year: '' } : { year: v, decade: '' }); } },
+    h('option', { value: '' }, 'Year'),
+    h('optgroup', { label: 'Decades' }, [2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950, 1940, 1930, 1920].map((d) => h('option', { value: `d${d}`, selected: yearValue === `d${d}` }, `${d}s`))),
+    h('optgroup', { label: 'Years' }, years.map((y) => h('option', { value: y, selected: String(y) === yearValue }, y))));
 
   const searchBox = h('input', { type: 'search', value: q, placeholder: 'Any', 'aria-label': 'Search',
     onkeydown: (e) => { if (e.key === 'Enter') go({ q: e.target.value.trim() }); } });
@@ -48,22 +60,23 @@ export default async function browse({ query }) {
     field('Search', h('div.filter-search', icon('search'), searchBox)),
     // Grouped so phones can show them as one swipeable row of chips (on desktop the group is display: contents).
     h('div.filter-chips',
-      field('Genres', select('genre', genre, gs.map((g) => [g.id, g.name]), 'Genre')),
-      field('Year', select('year', year, years.map((y) => [y, y]), 'Year')),
+      field('Genres', genreSelect()),
+      field('Year', yearSelect()),
       field('Status', select('status', status, STATUS[type], 'Status')),
       field('Sort', select('sort', sort, sortsFor(type), 'Popularity')),
       showsOn && field('Format', typeSwitch(type, (t) => href({ type: t, genre: '', page: '' })))));
 
   const active = [
-    q && ['q', `“${q}”`], genre && ['genre', genreName], year && ['year', year],
+    q && ['q', `“${q}”`], genre && ['genre', genreName], year && ['year', year], decade && ['decade', `${decade}s`],
     status && ['status', STATUS[type].find(([v]) => v === status)?.[1] || status],
     sort && ['sort', sortsFor(type).find(([v]) => v === sort)?.[1] || sort],
   ].filter(Boolean);
   const chips = active.length ? h('div.active-filters', icon('grid'),
     active.map(([k, label]) => h('a.filter-chip', { href: href({ [k]: '', page: '' }), title: 'Remove filter' }, label, icon('x'))),
-    h('a.clear-all', { href: href({ q: '', genre: '', year: '', status: '', sort: '', page: '' }) }, 'Clear all')) : null;
+    h('a.clear-all', { href: href({ q: '', genre: '', year: '', decade: '', status: '', sort: '', page: '' }) }, 'Clear all')) : null;
 
-  const root = h('div.page.browse', h('h1.sr-only', type === 'tv' ? 'Browse shows' : 'Browse movies'), bar, chips); // h() skips null children
+  const root = h('div.page.browse', h('h1.sr-only', type === 'tv' ? 'Browse shows' : 'Browse movies'),
+    h('a.genres-link', { href: `#/genres${type === 'tv' ? '?type=tv' : ''}` }, icon('grid'), 'Explore genres', icon('chevron')), bar, chips); // h() skips null children
 
   const pager = (totalPages) => totalPages > 1 && h('nav.pager', { 'aria-label': 'Pages' },
     page > 1 && h('a.btn-ghost', { href: href({ page: page - 1 }) }, 'Previous'),
@@ -75,15 +88,15 @@ export default async function browse({ query }) {
     const people = await searchPeople(q, [type]).catch(() => []);
     if (people.length) root.append(h('section.shelf', h('header.shelf-head', h('h2', 'People')), h('div.people-grid.row-scroll', people.map((p) => personCard(p)))));
     let items = await search(q, { types: [type] });
-    items = items.filter((m) => (!genreName || m.genres?.includes(genreName)) && (!year || m.year === Number(year)));
+    items = items.filter((m) => (!genreName || m.genres?.includes(genreName) || m.subgenres?.includes(genreName)) && (!year || m.year === Number(year)));
     root.append(cardGrid(items, 'No matches.'));
     return root;
   }
 
-  if (genre || sort || year || status || sectionKey) {
+  if (genre || sort || year || decade || status || sectionKey) {
     const res = sectionKey
       ? await section(type, sectionKey, page)
-      : await discover(type, { genre, sort: sort || sortsFor(type)[0][0], page, year, status });
+      : await discover(type, { genre, sort: sort || sortsFor(type)[0][0], page, year, decade, status });
     const title = sectionKey ? sectionsFor(type).find((s) => s.key === sectionKey)?.title : null;
     // append() would print null/false, so drop the parts that don't apply.
     root.append(...[title && h('h2.section-title', title), cardGrid(res.items, 'No titles match these filters.'), pager(res.totalPages)].filter(Boolean));

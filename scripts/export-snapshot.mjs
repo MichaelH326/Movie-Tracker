@@ -2,6 +2,7 @@
 // Export the most popular titles from the catalog into web/data/snapshot.json, so the app has real data
 // (summaries, genres, cast, recommendations) with no server: static hosting, the extension offline, previews.
 //   npm run snapshot -- --movies 400 --shows 150
+import { SUBGENRE_NAMES } from './ingest/genres.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { openDb, LICENSES, getMeta } from '../server/db.mjs';
 import { PEOPLE_SCHEMA, personId } from '../server/people.mjs';
@@ -36,7 +37,7 @@ const castOf = (r) => JSON.parse(r.cast_json || '[]').filter((c, i) => i < 8 || 
 
 const titles = [...movies, ...upcoming, ...shows, ...extraTitles].map((r) => ({
   id: r.id, type: r.type, title: r.title, originalTitle: r.original_title || undefined, year: r.year, date: r.date || undefined,
-  overview: trim(r.overview || r.description, 700), genres: JSON.parse(r.genres || '[]'), director: r.director || undefined,
+  overview: trim(r.overview || r.description, 700), genres: JSON.parse(r.genres || '[]'), subgenres: r.subgenres ? JSON.parse(r.subgenres) : undefined, director: r.director || undefined,
   cast: castOf(r).map(({ name, character, voice }) => ({ name, character, ...(voice ? { voice: true } : {}) })),
   runtime: r.runtime || undefined, episodes: r.episodes || undefined, seasons: r.seasons || undefined,
   seasonList: r.season_json ? JSON.parse(r.season_json) : undefined,
@@ -74,6 +75,6 @@ const people = ids.map((id) => pstmt.get(id)).filter(Boolean).sort((a, b) => b.s
 }));
 
 mkdirSync('web/data', { recursive: true });
-const out = { builtAt: getMeta(db, 'built_at'), exportedAt: new Date().toISOString(), licenses: LICENSES, titles, people };
+const out = { builtAt: getMeta(db, 'built_at'), exportedAt: new Date().toISOString(), licenses: LICENSES, subgenres: SUBGENRE_NAMES, titles, people };
 writeFileSync('web/data/snapshot.json', JSON.stringify(out));
 console.log(`web/data/snapshot.json: ${titles.filter((t) => t.type === 'movie').length} movies, ${titles.filter((t) => t.type === 'tv').length} shows, ${people.length} people, ${(JSON.stringify(out).length / 1024).toFixed(0)} KB`);

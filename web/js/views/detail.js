@@ -52,7 +52,8 @@ export default async function detail({ params: [id], query }) {
         h('h1.t-title', media.title),
         media.originalTitle && media.originalTitle !== media.title && h('div.t-native', media.originalTitle),
         statStrip(media),
-        media.genres?.length ? h('div.t-genres', media.genres.map((g) => h('a.genre-chip', { href: `#/browse?type=${media.type}&genre=${encodeURIComponent(g)}` }, g))) : null,
+        media.genres?.length ? h('div.t-genres', media.genres.map((g) => h('a.genre-chip', { href: genreLink(g, media.type) }, g)),
+          (media.subgenres || []).filter((g) => !media.genres.includes(g)).map((g) => h('a.genre-chip.sub', { href: genreLink(g, media.type) }, g))) : null,
         directors.length ? h('div.t-credit', h('span.muted', isTv ? 'Created by ' : 'Directed by '), names(directors)) : null,
         description(media.overview || media.description || 'No description yet.'),
         h('div.t-actions', entryBar(media),
@@ -62,6 +63,8 @@ export default async function detail({ params: [id], query }) {
 
   return h('div.media', head, h('div.container.t-body', h('div.t-main', ...mainFor(tab, media, staff)), side(media)));
 }
+
+const genreLink = (g, type) => `#/genre/${encodeURIComponent(g)}${type === 'tv' ? '?type=tv' : ''}`;
 
 const yearSpan = (m) => {
   const end = m.extra?.ended?.slice(0, 4);

@@ -92,6 +92,7 @@ export function openDb(path = DB_PATH) {
   if (!cols.has('subtype')) db.exec('ALTER TABLE titles ADD COLUMN subtype TEXT');
   if (!cols.has('extra')) db.exec('ALTER TABLE titles ADD COLUMN extra TEXT');              // JSON: staff, studios, tags, reviews, watch links...
   if (!cols.has('episode_json')) db.exec('ALTER TABLE titles ADD COLUMN episode_json TEXT'); // JSON: episode guide for shows
+  if (!cols.has('subgenres')) db.exec('ALTER TABLE titles ADD COLUMN subgenres TEXT');       // JSON: finer genres (see genres.mjs)
   return db;
 }
 

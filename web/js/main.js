@@ -11,10 +11,13 @@ import settings from './views/settings.js';
 import topView from './views/top.js';
 import personView from './views/person.js';
 import peopleView from './views/people.js';
+import genresView, { genreView } from './views/genres.js';
 
 const routes = [
   [/^\/?$/, home, 'home'],
   [/^\/browse$/, browse, 'browse'],
+  [/^\/genres$/, genresView, 'genres'],
+  [/^\/genre\/([^/]+)$/, genreView, 'genres'],
   [/^\/top$/, topView, 'top'],
   [/^\/people$/, peopleView, 'people'],
   [/^\/person\/(person:[a-z0-9-]+)$/, personView, 'people'],
@@ -33,6 +36,7 @@ const routes = [
 const NAV = [
   ['home', '#/', 'Home'],
   ['browse', '#/browse', 'Browse'],
+  ['genres', '#/genres', 'Genres'],
   ['top', '#/top', 'Top 100'],
   ['people', '#/people', 'People'],
   ['list', '#/list', 'Library'],
@@ -40,7 +44,7 @@ const NAV = [
 ];
 const TAB_ICONS = { home: 'home', browse: 'grid', top: 'trophy', people: 'user', list: 'library', settings: 'gear' };
 // Phones: five tabs at the bottom; Settings sits behind the gear in the header.
-const MOBILE_NAV = NAV.filter(([k]) => k !== 'stats').map(([k, href, label]) => [k, href, k === 'top' ? 'Top' : label]);
+const MOBILE_NAV = NAV.filter(([k]) => k !== 'stats' && k !== 'genres').map(([k, href, label]) => [k, href, k === 'top' ? 'Top' : label]);
 
 function parseHash() {
   const raw = location.hash.replace(/^#/, '') || '/';
@@ -133,7 +137,7 @@ async function render({ keepScroll = false } = {}) {
   if (!keepScroll && node instanceof Element) node.classList.add('view-enter');
   main.replaceChildren(node);
   // Pages that open on a full-bleed hero tuck it under a see-through top bar.
-  document.body.classList.toggle('has-hero', Boolean(main.querySelector('.billboard, .t-head, .p-hero')));
+  document.body.classList.toggle('has-hero', Boolean(main.querySelector('.billboard, .t-head, .p-hero, .genre-hero')));
   window.scrollTo(0, keepScroll ? scrollY : 0);
   syncBar();
 }

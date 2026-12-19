@@ -17,6 +17,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { openDb, getMeta, LICENSES, DB_PATH } from './db.mjs';
 import { coversEnabled, lookupCovers, storeCovers, pendingCoverRows } from './covers.mjs';
 import { PEOPLE_SCHEMA, personId, popularPeople, searchPeople, personDetail } from './people.mjs';
+import { SUBGENRE_NAMES } from '../scripts/ingest/genres.mjs';
 
 const PORT = Number(process.env.PORT) || 8787;
 const WEB = resolve('web');
@@ -38,7 +39,7 @@ function toMedia(r, { full = false } = {}) {
   const m = {
     id: r.id, type: r.type, title: r.title, originalTitle: r.original_title || '', year: r.year, date: r.date || '',
     overview: r.overview || r.description || '', poster: r.poster || '', backdrop: r.backdrop || '',
-    genres: JSON.parse(r.genres || '[]'), rating: r.rating || 0, votes: 0,
+    genres: JSON.parse(r.genres || '[]'), subgenres: JSON.parse(r.subgenres || '[]'), rating: r.rating || 0, votes: 0,
     runtime: r.runtime || 0, episodes: r.episodes || 0, seasons: r.seasons || 0,
     director: r.director || '',
     tmdbId: r.tmdb_id || '', imdbId: r.imdb_id || '', popularity: r.popularity,
@@ -215,8 +216,17 @@ const routes = [
     const rows = db.prepare(`SELECT id, poster, backdrop FROM titles WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids);
     return { covers: Object.fromEntries(rows.map((r) => [r.id, r.poster || r.backdrop ? { poster: r.poster || '', backdrop: r.backdrop || '' } : null])), enabled: coversEnabled() };
   }],
-  [/^\/api\/genres$/, (_, q) => db.prepare(`SELECT genre, COUNT(*) AS n FROM title_genres g JOIN titles t ON t.id = g.title_id
-      WHERE t.type = ? GROUP BY genre ORDER BY genre`).all(typeOf(q.get('type'))).map((g) => ({ id: g.genre, name: g.genre, count: g.n }))],
+  // Genres and subgenres with title counts and the posters of their three most popular titles (for genre tiles).
+  [/^\/api\/genres$/, (_, q) => {
+    const type = typeOf(q.get('type'));
+    const posters = {};
+    for (const r of db.prepare(`SELECT genre, poster FROM (SELECT g.genre, t.poster, ROW_NUMBER() OVER (PARTITION BY g.genre ORDER BY t.popularity DESC) AS rn
+        FROM title_genres g JOIN titles t ON t.id = g.title_id WHERE t.type = ? AND t.poster IS NOT NULL) WHERE rn <= 3`).all(type)) (posters[r.genre] ||= []).push(r.poster);
+    return db.prepare(`SELECT genre, COUNT(*) AS n FROM title_genres g JOIN titles t ON t.id = g.title_id
+      WHERE t.type = ? GROUP BY genre ORDER BY genre`).all(type).map((g) => ({
+      id: g.genre, name: g.genre, count: g.n, kind: SUBGENRE_NAMES.includes(g.genre) ? 'subgenre' : 'genre', posters: posters[g.genre] || [],
+    }));
+  }],
   [/^\/api\/section\/(movie|tv)\/(\w+)$/, ([type, key], q) => {
     const s = SECTIONS[type][key];
     if (!s) return null;

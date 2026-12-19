@@ -10,6 +10,11 @@ const LIVE = 'k_';      // live tables
 const STAGE = 'kn_';    // staging tables while a new catalog loads
 const OLD = 'ko_';      // previous catalog, dropped after the swap
 const TABLES = ['titles', 'title_genres', 'people', 'credits', 'sources', 'meta'];
+// Finer genres (scripts/ingest/genres.mjs SUBGENRES); everything else in title_genres is a broad genre.
+const SUBGENRES = ['Anime', 'Superhero', 'Martial Arts', 'Heist', 'Noir', 'Spy', 'Biopic', 'Musical', 'Sports', 'Coming-of-Age', 'Teen',
+  'Romantic Comedy', 'Black Comedy', 'Satire & Parody', 'Buddy', 'Psychological', 'Political', 'Legal', 'Medical', 'Slasher', 'Supernatural',
+  'Zombie', 'Vampire', 'Monster', 'Found Footage', 'Dystopian', 'Cyberpunk', 'Space', 'Time Travel', 'Disaster', 'Survival', 'Epic',
+  'Period Piece', 'Fairy Tale', 'Pirates', 'Prison', 'Road Movie', 'Christmas', 'Silent', 'LGBTQ+', 'Food', 'Nature', 'Travel'];
 const SERIES = "IFNULL(subtype, '') NOT IN ('Talk Show', 'News', 'Game Show', 'Sports', 'Award Show', 'Variety', 'Panel Show')";
 
 const LICENSES = [
@@ -121,6 +126,7 @@ function to_media(array $r, bool $full = false): array {
     'id' => $r['id'], 'type' => $r['type'], 'title' => $r['title'], 'originalTitle' => $r['original_title'] ?? '',
     'year' => num($r['year']), 'date' => $r['date'] ?? '', 'overview' => ($r['overview'] ?? '') !== '' ? $r['overview'] : ($r['description'] ?? ''),
     'poster' => $r['poster'] ?? '', 'backdrop' => $r['backdrop'] ?? '', 'genres' => jdec($r['genres']) ?? [],
+    'subgenres' => jdec($r['subgenres'] ?? null) ?? [],
     'rating' => int_or_zero($r['rating']), 'votes' => 0, 'runtime' => int_or_zero($r['runtime']),
     'episodes' => int_or_zero($r['episodes']), 'seasons' => int_or_zero($r['seasons']), 'director' => $r['director'] ?? '',
     'tmdbId' => $r['tmdb_id'] ?? '', 'imdbId' => $r['imdb_id'] ?? '', 'popularity' => (float)$r['popularity'],

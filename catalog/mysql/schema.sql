@@ -1,6 +1,6 @@
 CREATE TABLE {P}titles (
   id VARCHAR(40) NOT NULL PRIMARY KEY, type VARCHAR(8) NOT NULL, title TEXT NOT NULL, original_title TEXT,
-  year SMALLINT, date VARCHAR(10), runtime SMALLINT, overview TEXT, description TEXT, genres TEXT NOT NULL,
+  year SMALLINT, date VARCHAR(10), runtime SMALLINT, overview TEXT, description TEXT, genres TEXT NOT NULL, subgenres TEXT,
   director TEXT, cast_json MEDIUMTEXT, crew_json TEXT, poster TEXT, poster_credit TEXT, backdrop TEXT, seasons SMALLINT, episodes INT,
   season_json MEDIUMTEXT, episode_json MEDIUMTEXT, status VARCHAR(40), subtype VARCHAR(40), language VARCHAR(80),
   network TEXT, rating TINYINT UNSIGNED, awards SMALLINT NOT NULL DEFAULT 0, popularity FLOAT NOT NULL DEFAULT 0,
