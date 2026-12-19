@@ -2,13 +2,38 @@
 // catalog, no server needed. Writes dist/site/ (upload its contents into the host's public folder, e.g. htdocs)
 // and dist/kinora-site.zip.
 //   npm run build:site
-import { cp, rm, mkdir, readdir, stat } from 'node:fs/promises';
+import { cp, rm, mkdir, readdir, stat, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist', { recursive: true });
 await cp('web', 'dist/site', { recursive: true });
+
+// Cache busting. Some hosts (InfinityFree among them) tell browsers to keep .js and .css for 30 days whatever the
+// site asks, so an update can leave a visitor with a mix of old and new modules and a blank page. Every reference to
+// a script, the stylesheet and the catalog gets ?v=<build id>, so each deploy is fetched fresh as a whole.
+const sources = [];
+async function collect(dir) {
+  for (const name of await readdir(dir)) {
+    const p = join(dir, name);
+    if ((await stat(p)).isDirectory()) await collect(p);
+    else sources.push(p);
+  }
+}
+await collect('dist/site');
+const hash = createHash('sha1');
+for (const p of sources.sort()) hash.update(p).update(await readFile(p));
+const v = hash.digest('hex').slice(0, 10);
+for (const p of sources.filter((f) => f.endsWith('.js') && !f.endsWith('sw.js'))) {
+  const code = await readFile(p, 'utf8');
+  // static imports, re-exports and dynamic import() of relative modules
+  await writeFile(p, code.replace(/((?:from|import)\s*\(?\s*)(['"])(\.{1,2}\/[^'"?]+\.js)\2/g, `$1$2$3?v=${v}$2`));
+}
+const html = await readFile('dist/site/index.html', 'utf8');
+await writeFile('dist/site/index.html', html.replace(/(href|src)="((?:css|js)\/[^"?]+\.(?:css|js))"/g, `$1="$2?v=${v}"`));
+console.log(`build id ${v}`);
 
 let files = 0, bytes = 0, biggest = ['', 0];
 async function walk(dir) {

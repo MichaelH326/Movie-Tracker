@@ -237,7 +237,7 @@ let snap = null;
 async function loadSnapshot() {
   if (snap) return true;
   try {
-    const data = await fetchJSON(new URL('../data/snapshot.json', import.meta.url).href, 8000);
+    const data = await fetchJSON(new URL('../data/snapshot.json' + new URL(import.meta.url).search, import.meta.url).href, 20000);
     const byId = new Map(data.titles.map((t) => [t.id, t]));
     const counts = { movie: 0, tv: 0 };
     for (const t of data.titles) counts[t.type]++;

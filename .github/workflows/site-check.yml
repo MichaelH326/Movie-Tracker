@@ -18,6 +18,9 @@ jobs:
     env:
       SITE: http://kinora.xo.je
     steps:
+      - name: Give a deploy started by the same push time to finish
+        if: github.event_name == 'push'
+        run: sleep 150
       - name: How the files are served
         run: |
           for path in / /index.html /js/main.js /js/api.js /css/app.css /data/snapshot.json /api/meta; do
