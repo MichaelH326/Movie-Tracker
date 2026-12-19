@@ -31,6 +31,12 @@ for (const p of sources.filter((f) => f.endsWith('.js') && !f.endsWith('sw.js'))
   // static imports, re-exports and dynamic import() of relative modules
   await writeFile(p, code.replace(/((?:from|import)\s*\(?\s*)(['"])(\.{1,2}\/[^'"?]+\.js)\2/g, `$1$2$3?v=${v}$2`));
 }
+// Stamp every script and stylesheet with the build id, so each deploy re-sends them all (a file that once arrived
+// broken on the host can't linger because its content looked unchanged).
+for (const p of sources.filter((f) => /\.(js|css)$/.test(f))) {
+  const code = await readFile(p, 'utf8');
+  await writeFile(p, `/* Kinora build ${v} */\n${code}`);
+}
 const html = await readFile('dist/site/index.html', 'utf8');
 await writeFile('dist/site/index.html', html.replace(/(href|src)="((?:css|js)\/[^"?]+\.(?:css|js))"/g, `$1="$2?v=${v}"`));
 console.log(`build id ${v}`);
