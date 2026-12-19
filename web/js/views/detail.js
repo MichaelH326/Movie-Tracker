@@ -80,7 +80,7 @@ function statStrip(m) {
   const rated = m.rankings?.find((r) => r.kind === 'rated' && r.scope === 'all');
   const popular = m.rankings?.find((r) => r.kind === 'popular' && r.scope === 'all');
   const tiles = [
-    m.rating ? ['Score', `${m.rating}%`, m.ratingSource || ''] : null,
+    m.rating ? ['Score', m.ratingSource === 'Metacritic' ? `${m.rating}/100` : `${m.rating}%`, m.ratingSource || ''] : null,
     rated ? ['Ranked', `#${rated.rank}`, 'highest rated'] : null,
     popular ? ['Popularity', `#${popular.rank}`, 'all time'] : null,
     isTv ? (m.episodes ? ['Episodes', String(m.episodes), m.seasons ? `${m.seasons} season${m.seasons > 1 ? 's' : ''}` : ''] : null)

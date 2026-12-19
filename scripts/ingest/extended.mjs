@@ -78,10 +78,11 @@ async function formatters() {
 
 const money = (n) => Math.round(Number(n));
 
-export async function extendedMovies(db, { limit = Infinity, refresh = false } = {}) {
+export async function extendedMovies(db, { limit = Infinity, refresh = false, only = null } = {}) {
   // Films whose extra JSON has no extendedAt yet; other passes (trailers, where-to-watch) may already have written to it.
   const rows = db.prepare(`SELECT id, wikidata_id, title, genres_raw, extra FROM titles WHERE type = 'movie' AND wikidata_id IS NOT NULL
-    ${refresh ? '' : "AND (extra IS NULL OR json_extract(extra, '$.extendedAt') IS NULL)"} ORDER BY popularity DESC`).all().slice(0, limit);
+    ${refresh ? '' : "AND (extra IS NULL OR json_extract(extra, '$.extendedAt') IS NULL)"} ORDER BY popularity DESC`).all()
+    .filter((r) => !only || only.has(r.id)).slice(0, limit);
   log(`extended: ${rows.length} movies`);
   const fmt = await formatters();
   let done = 0;

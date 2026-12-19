@@ -40,7 +40,7 @@ function rankRow(m, rank) {
     h('div.rank-main',
       h('a.rank-title', { href: titleHref(m) }, m.title),
       m.genres?.length ? h('div.rank-genres', m.genres.slice(0, 4).map((g) => h('span', g))) : null),
-    h('div.rank-col.rank-score', m.rating ? [h('strong', `${m.rating}%`), h('span.muted.small', isTv ? 'TVmaze' : 'critics')] : h('span.muted', '–')),
+    h('div.rank-col.rank-score', m.rating ? [h('strong', m.ratingSource === 'Metacritic' ? String(m.rating) : `${m.rating}%`), h('span.muted.small', isTv ? 'TVmaze' : m.ratingSource || 'critics')] : h('span.muted', '–')),
     h('div.rank-col', h('strong', isTv ? 'TV Show' : 'Movie'), h('span.muted.small', isTv ? (m.episodes ? `${m.episodes} episodes` : '') : m.runtime ? runtime(m.runtime) : '')),
     h('div.rank-col', h('strong', m.year || '–'), h('span.muted.small', m.director ? m.director.split(', ')[0] : '')),
     h('div.rank-col.rank-act', entry

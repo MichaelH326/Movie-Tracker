@@ -17,6 +17,7 @@
 //   --index-pages N              stop the TVmaze index walk after N pages (default: all)
 //   --wiki-limit N               only fetch summaries for the N most popular titles still missing one
 //   --ext-limit N                extended data (staff, studios, reviews...) for the N most popular movies missing it
+//   --ext-snapshot               extended data only for the movies in the bundled catalog (web/data/snapshot.json)
 //   --tmdb-limit N               with --tmdb-images: store cover links for the N most popular titles missing one
 //   --wiki-posters               store poster links from Wikipedia film infoboxes (no key); --wp-limit N caps a run
 //   --remove-wiki-posters        remove all of those links again
@@ -27,6 +28,7 @@
 //   --relist                     fetch the movie list again instead of using the cached one
 //   --refresh                    re-fetch details for movies already in the catalog
 
+import { readFileSync } from 'node:fs';
 import { openDb, rebuildSearch, setMeta, DB_PATH } from '../../server/db.mjs';
 import { listFilms, ingestFilmDetails, saveList, loadList } from './wikidata.mjs';
 import { dirname, join } from 'node:path';
@@ -89,7 +91,9 @@ if (run('posters') || run('movies')) await freePosters(db);
 if (flag('wiki-posters')) await wikipediaPosters(db, { limit: opt('wp-limit', -1) });
 if (flag('remove-wiki-posters')) removeWikipediaPosters(db);
 // Opt-in: extra title-page data (staff, studios, critic scores, streaming links) from Wikidata.
-if (flag('extended')) await extendedMovies(db, { limit: opt('ext-limit', Infinity), refresh: flag('refresh') });
+// --ext-snapshot limits it to the movies in the bundled catalog (web/data/snapshot.json), which is what a static site shows.
+const snapshotIds = () => new Set(JSON.parse(readFileSync('web/data/snapshot.json', 'utf8')).titles.map((t) => t.id));
+if (flag('extended')) await extendedMovies(db, { limit: opt('ext-limit', Infinity), refresh: flag('refresh'), only: flag('ext-snapshot') ? snapshotIds() : null });
 // Opt-in: TMDB artwork needs your own key and runs only when TMDB_API_KEY is set.
 if (process.env.TMDB_API_KEY && (run('tmdb-images') || only.length === 0)) {
   await tmdbArtwork(db, { limit: opt('tmdb-limit', -1), types: flag('movies-only') ? ['movie'] : ['movie', 'tv'] });
