@@ -124,6 +124,7 @@ function to_media(array $r, bool $full = false): array {
     'rating' => int_or_zero($r['rating']), 'votes' => 0, 'runtime' => int_or_zero($r['runtime']),
     'episodes' => int_or_zero($r['episodes']), 'seasons' => int_or_zero($r['seasons']), 'director' => $r['director'] ?? '',
     'tmdbId' => $r['tmdb_id'] ?? '', 'imdbId' => $r['imdb_id'] ?? '', 'popularity' => (float)$r['popularity'],
+    'ratingSource' => $r['rating'] ? ($r['type'] === 'tv' ? 'TVmaze' : rating_source($r)) : '',
   ];
   if (!$full) return $m;
   $cast = jdec($r['cast_json']) ?? [];

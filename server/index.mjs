@@ -42,6 +42,7 @@ function toMedia(r, { full = false } = {}) {
     runtime: r.runtime || 0, episodes: r.episodes || 0, seasons: r.seasons || 0,
     director: r.director || '',
     tmdbId: r.tmdb_id || '', imdbId: r.imdb_id || '', popularity: r.popularity,
+    ratingSource: ratingSourceOf(r),
   };
   if (!full) return m;
   return {
@@ -59,10 +60,7 @@ function toMedia(r, { full = false } = {}) {
     network: r.network || '',
     language: r.language || '',
     awards: r.awards || 0,
-    ratingSource: r.rating ? (r.type === 'tv' ? 'TVmaze' : (() => {
-      const rv = r.extra ? JSON.parse(r.extra).reviews || {} : {};
-      return rv.metacritic != null ? 'Metacritic' : rv.rottenTomatoes != null ? 'Rotten Tomatoes' : 'Critics';
-    })()) : '',
+    ratingSource: ratingSourceOf(r),
     posterCredit: r.poster_credit || '',
     imdbId: r.imdb_id || '',
     links: {
@@ -74,6 +72,14 @@ function toMedia(r, { full = false } = {}) {
     sources: db.prepare('SELECT source, url FROM sources WHERE title_id = ?').all(r.id)
       .map((s) => ({ ...LICENSES[s.source], key: s.source, sourceUrl: s.url })),
   };
+}
+
+// Where a 0–100 score comes from, so the app can show "Metacritic 82" or "92% critics".
+function ratingSourceOf(r) {
+  if (!r.rating) return '';
+  if (r.type === 'tv') return 'TVmaze';
+  const rv = r.extra ? JSON.parse(r.extra).reviews || {} : {};
+  return rv.metacritic != null ? 'Metacritic' : rv.rottenTomatoes != null ? 'Rotten Tomatoes' : 'Critics';
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
