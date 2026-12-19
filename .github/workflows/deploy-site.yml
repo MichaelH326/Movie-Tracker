@@ -110,10 +110,10 @@ jobs:
             lftp -c "set ftp:ssl-allow no; set net:max-retries 4; set net:timeout 60; set net:reconnect-interval-base 5;
               open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" ftp://ftpupload.net;
               mirror --reverse --delete --ignore-time --no-perms --parallel=2 dist/catalog-root $REMOTE_DIR/api/data" || true
-            remote=$(lftp -c "set ftp:ssl-allow no; open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" ftp://ftpupload.net; cls -l $REMOTE_DIR/api/data/$CATALOG/" | awk '{print $NF" "$5}' | sort)
+            remote=$(lftp -c "set ftp:ssl-allow no; open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" ftp://ftpupload.net; cls -l $REMOTE_DIR/api/data/$CATALOG/" | awk '{n=$NF; sub(/.*\//, "", n); print n" "$5}' | sort)
             local=$(cd "dist/catalog-root/$CATALOG" && for f in *; do echo "$f $(stat -c %s "$f")"; done | sort)
             if [ "$remote" = "$local" ]; then echo "All $(echo "$local" | wc -l) catalog files are on the server at full size."; exit 0; fi
-            diff <(echo "$local") <(echo "$remote") | head -20 || true
+            echo "Not yet matching (built ← → on server):"; diff <(echo "$local") <(echo "$remote") || true
           done
           echo "::error::Catalog files still incomplete on the server after three uploads."
           exit 1
