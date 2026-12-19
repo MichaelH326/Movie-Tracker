@@ -1,0 +1,49 @@
+# Builds the static site and uploads it to the InfinityFree account behind kinora.xo.je over FTP.
+# Runs when the web app changes on main or the working branch, and on demand (Actions → Deploy site → Run workflow).
+#
+# One-time setup, in the repository's Settings → Secrets and variables → Actions → New repository secret:
+#   FTP_USERNAME   the hosting account name (if0_...)
+#   FTP_PASSWORD   the FTP password from the InfinityFree control panel
+# The password stays in GitHub's encrypted secrets; it is never written to the repository or the logs.
+name: Deploy site
+
+on:
+  push:
+    branches: [main, claude/funny-hopper-oom1wi]
+    paths: ['web/**', 'scripts/build-site.mjs', '.github/workflows/deploy-site.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-site
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build
+        run: npm run build:site
+      - name: Check the FTP secrets are set
+        env:
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          if [ -z "$FTP_USERNAME" ] || [ -z "$FTP_PASSWORD" ]; then
+            echo "::error::Add the FTP_USERNAME and FTP_PASSWORD repository secrets (see the top of this file)."
+            exit 1
+          fi
+      - name: Upload to htdocs
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ftpupload.net
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./dist/site/
+          server-dir: /htdocs/
+          # Only changed files are sent after the first run (a small state file is kept on the server).
+          log-level: standard

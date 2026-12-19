@@ -144,6 +144,11 @@ client (host `ftpupload.net`, your `if0_...` account name and FTP password, fold
 `.htaccess` forces HTTPS, sets file types, compresses text and keeps the offline cache fresh. Turn on the host's free
 SSL certificate so the site can be installed as an app.
 
+**Automatic deploys.** `.github/workflows/deploy-site.yml` builds the site and uploads it to `htdocs` over FTP whenever
+the web app changes on `main` (or on demand from the Actions tab). Add two repository secrets first, under Settings →
+Secrets and variables → Actions: `FTP_USERNAME` (your `if0_...` account) and `FTP_PASSWORD` (the FTP password from the
+InfinityFree control panel).
+
 ## Browser extension
 
 ```bash
