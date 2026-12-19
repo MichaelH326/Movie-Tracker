@@ -127,6 +127,23 @@ Settings → Catalog → Source, set to **Automatic** by default:
 
 Library entries remember which catalog they came from, so switching sources never breaks your list.
 
+## Hosting it as a static site
+
+Any plain web host works (InfinityFree, GitHub Pages, Netlify, ...): with no server, the app uses the bundled catalog
+(`web/data/snapshot.json`, about 1,300 of the most popular titles and 4,300 people) and loads posters and photos
+straight from Wikimedia and TVmaze.
+
+```bash
+npm run snapshot      # optional: refresh the bundled catalog from your database
+npm run build:site    # → dist/site/ and dist/kinora-site.zip
+```
+
+Upload the **contents** of `dist/site/` (or the zip, extracted) into the host's public folder. On InfinityFree that is
+`htdocs`: delete the placeholder files there first, then upload with the control panel's Online File Manager or an FTP
+client (host `ftpupload.net`, your `if0_...` account name and FTP password, folder `htdocs`). The included
+`.htaccess` forces HTTPS, sets file types, compresses text and keeps the offline cache fresh. Turn on the host's free
+SSL certificate so the site can be installed as an app.
+
 ## Browser extension
 
 ```bash

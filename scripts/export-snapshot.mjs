@@ -17,6 +17,8 @@ const upcoming = db.prepare(`SELECT * FROM titles WHERE type = 'movie' AND date 
 const shows = db.prepare(`SELECT * FROM titles WHERE type = 'tv' AND overview IS NOT NULL AND ${SERIES} ORDER BY popularity DESC, rating DESC LIMIT ?`).all(opt('shows', 150));
 
 const srcStmt = db.prepare('SELECT source, url FROM sources WHERE title_id = ?');
+// Wikimedia serves the same thumbnails from upload.wikimedia.org; use that one host everywhere.
+const img = (u) => (u ? u.replace('//thumb.wikimedia.org/', '//upload.wikimedia.org/') : undefined);
 const trim = (text, n) => (text && text.length > n ? text.slice(0, text.lastIndexOf(' ', n)) + '…' : text || '');
 
 // The best-known people always make it in, with their six best-known titles so their pages have a filmography
@@ -39,7 +41,7 @@ const titles = [...movies, ...upcoming, ...shows, ...extraTitles].map((r) => ({
   runtime: r.runtime || undefined, episodes: r.episodes || undefined, seasons: r.seasons || undefined,
   seasonList: r.season_json ? JSON.parse(r.season_json) : undefined,
   status: r.status || undefined, network: r.network || undefined, rating: r.rating || undefined, awards: r.awards || undefined,
-  popularity: r.popularity, poster: r.poster || undefined, posterCredit: r.poster_credit || undefined, backdrop: r.backdrop || undefined,
+  popularity: r.popularity, poster: img(r.poster), posterCredit: r.poster_credit || undefined, backdrop: r.backdrop || undefined,
   imdbId: r.imdb_id || undefined, tmdbId: r.tmdb_id || undefined, enwiki: r.enwiki || undefined, wikidataId: r.wikidata_id || undefined, tvmazeId: r.tvmaze_id || undefined,
   sources: srcStmt.all(r.id).map((s) => [s.source, s.url]),
   ...(() => { const x = r.extra ? JSON.parse(r.extra) : {}; return { trailer: x.trailer || undefined, watch: x.watch?.length ? x.watch : undefined, freeVideo: x.freeVideo || undefined }; })(),
@@ -49,7 +51,7 @@ const titles = [...movies, ...upcoming, ...shows, ...extraTitles].map((r) => ({
 const ids = [...new Set(titles.flatMap((t) => [...(t.cast || []).map((c) => c.name), ...(t.director || '').split(', ')]).filter(Boolean).map(personId))];
 const pstmt = db.prepare('SELECT * FROM people WHERE id = ? AND (photo IS NOT NULL OR description IS NOT NULL)');
 const people = ids.map((id) => pstmt.get(id)).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, opt('people', 5000)).map((p) => ({
-  id: p.id, photo: p.photo || undefined, photoCredit: p.photo_credit || undefined, description: p.description || undefined,
+  id: p.id, photo: img(p.photo), photoCredit: p.photo_credit || undefined, description: p.description || undefined,
   born: p.born || undefined, died: p.died || undefined, birthplace: p.birthplace || undefined,
   occupations: p.occupations ? JSON.parse(p.occupations) : undefined, bio: p.bio ? trim(p.bio, 380) : undefined,
   enwiki: p.enwiki || undefined, qid: p.qid || undefined,
