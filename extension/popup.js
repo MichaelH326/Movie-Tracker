@@ -31,7 +31,7 @@ function quickActions(media) {
   const entry = getEntry(media.id);
   const set = (status) => () => { saveEntry(media, { status }); draw(); };
   return h('div.p-actions',
-    entry?.status !== 'planning' && h('button.btn-ghost', { type: 'button', onclick: set('planning') }, 'Plan'),
+    !entry && h('button.btn-ghost', { type: 'button', onclick: set('planning') }, 'Plan'),
     media.type === 'tv'
       ? entry?.status !== 'watching' && h('button.btn', { type: 'button', onclick: set('watching') }, 'Watching')
       : entry?.status !== 'completed' && h('button.btn', { type: 'button', onclick: set('completed') }, 'Watched'));
