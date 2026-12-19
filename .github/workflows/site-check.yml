@@ -4,6 +4,9 @@ name: Check live site
 
 on:
   workflow_dispatch:
+  push:
+    branches: [claude/funny-hopper-oom1wi]
+    paths: ['.github/workflows/site-check.yml', 'web/**']
   workflow_run:
     workflows: [Deploy site]
     types: [completed]
