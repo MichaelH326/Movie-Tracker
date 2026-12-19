@@ -381,23 +381,32 @@ export function statusPicker(media, anchor, { onDone } = {}) {
     h('hr'),
     h('button.picker-item.plain', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); openEditor(media); } }, icon('edit'), 'Rating, dates & notes…'),
     entry && h('button.picker-item.plain.danger', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); removeEntry(media.id); toast('Removed from your library'); close(); } }, 'Remove from library'));
+  // Phones get a bottom sheet with a backdrop; larger screens a small menu under the button.
+  const sheet = matchMedia('(max-width: 720px)').matches;
+  const backdrop = sheet ? h('div.sheet-backdrop', { onclick: () => close() }) : null;
   function close() {
-    menu.remove(); openPicker = null; document.body.classList.remove('picker-open');
+    menu.remove(); backdrop?.remove(); openPicker = null; document.body.classList.remove('picker-open');
     document.removeEventListener('click', outside, true); document.removeEventListener('keydown', esc); window.removeEventListener('scroll', close, true);
     onDone?.();
   }
   const outside = (e) => { if (!menu.contains(e.target) && !anchor.contains(e.target)) close(); };
   const esc = (e) => { if (e.key === 'Escape') { close(); anchor.focus({ preventScroll: true }); } };
-  // Fixed to the viewport, measured off-screen first, so opening it never scrolls or shifts the page.
-  Object.assign(menu.style, { position: 'fixed', left: '-9999px', top: '0px' });
-  document.body.append(menu);
-  const r = anchor.getBoundingClientRect();
-  const w = menu.offsetWidth, hgt = menu.offsetHeight;
-  const left = Math.min(window.innerWidth - w - 8, Math.max(8, r.right - w));
-  const top = r.bottom + 6 + hgt > window.innerHeight ? Math.max(8, r.top - hgt - 6) : r.bottom + 6;
-  Object.assign(menu.style, { left: `${left}px`, top: `${top}px` });
+  if (sheet) {
+    menu.classList.add('sheet');
+    menu.prepend(h('div.sheet-title', media.title));
+    document.body.append(backdrop, menu);
+  } else {
+    // Fixed to the viewport, measured off-screen first, so opening it never scrolls or shifts the page.
+    Object.assign(menu.style, { position: 'fixed', left: '-9999px', top: '0px' });
+    document.body.append(menu);
+    const r = anchor.getBoundingClientRect();
+    const w = menu.offsetWidth, hgt = menu.offsetHeight;
+    const left = Math.min(window.innerWidth - w - 8, Math.max(8, r.right - w));
+    const top = r.bottom + 6 + hgt > window.innerHeight ? Math.max(8, r.top - hgt - 6) : r.bottom + 6;
+    Object.assign(menu.style, { left: `${left}px`, top: `${top}px` });
+  }
   document.body.classList.add('picker-open');
-  setTimeout(() => { document.addEventListener('click', outside, true); document.addEventListener('keydown', esc); window.addEventListener('scroll', close, true); });
+  setTimeout(() => { document.addEventListener('click', outside, true); document.addEventListener('keydown', esc); if (!sheet) window.addEventListener('scroll', close, true); });
   menu.querySelector('.picker-item')?.focus({ preventScroll: true });
   openPicker = menu;
 }

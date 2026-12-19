@@ -89,6 +89,15 @@ function billboard(items) {
   const thumbs = items.map((m, i) => h(`button.bb-thumb${i ? '' : '.on'}`, { type: 'button', 'aria-label': `Show ${m.title}`, onclick: () => { show(i); restart(); } }, h('img', { src: m.poster, alt: '' })));
   const el = h('section.billboard', { 'aria-roledescription': 'carousel', 'aria-label': 'Featured', onmouseenter: () => stop(), onmouseleave: () => restart(), onfocusin: () => stop() },
     slides, h('div.bb-thumbs', thumbs), h('div.bb-fade', { 'aria-hidden': 'true' }));
+  // Swipe left or right on touch screens.
+  let x0 = null;
+  el.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; stop(); }, { passive: true });
+  el.addEventListener('touchend', (e) => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0; x0 = null;
+    if (Math.abs(dx) > 40) show(at + (dx < 0 ? 1 : -1));
+    restart();
+  }, { passive: true });
   function show(i) {
     at = (i + items.length) % items.length;
     slides.forEach((s, j) => { s.classList.toggle('on', j === at); s.setAttribute('aria-hidden', j === at ? 'false' : 'true'); });

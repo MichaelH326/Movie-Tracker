@@ -46,11 +46,13 @@ export default async function browse({ query }) {
 
   const bar = h('div.filter-bar',
     field('Search', h('div.filter-search', icon('search'), searchBox)),
-    field('Genres', select('genre', genre, gs.map((g) => [g.id, g.name]), 'Any')),
-    field('Year', select('year', year, years.map((y) => [y, y]), 'Any')),
-    field('Status', select('status', status, STATUS[type], 'Any')),
-    field('Sort', select('sort', sort, sortsFor(type), 'Popularity')),
-    showsOn && field('Format', typeSwitch(type, (t) => href({ type: t, genre: '', page: '' }))));
+    // Grouped so phones can show them as one swipeable row of chips (on desktop the group is display: contents).
+    h('div.filter-chips',
+      field('Genres', select('genre', genre, gs.map((g) => [g.id, g.name]), 'Genre')),
+      field('Year', select('year', year, years.map((y) => [y, y]), 'Year')),
+      field('Status', select('status', status, STATUS[type], 'Status')),
+      field('Sort', select('sort', sort, sortsFor(type), 'Popularity')),
+      showsOn && field('Format', typeSwitch(type, (t) => href({ type: t, genre: '', page: '' })))));
 
   const active = [
     q && ['q', `“${q}”`], genre && ['genre', genreName], year && ['year', year],

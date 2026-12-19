@@ -38,8 +38,9 @@ const NAV = [
   ['list', '#/list', 'Library'],
   ['stats', '#/stats', 'Stats'],
 ];
-const TAB_ICONS = { home: 'home', browse: 'search', top: 'trophy', people: 'user', list: 'library', settings: 'gear' };
-const MOBILE_NAV = [...NAV.filter(([k]) => k !== 'stats' && k !== 'top'), ['settings', '#/settings', 'Settings']];
+const TAB_ICONS = { home: 'home', browse: 'grid', top: 'trophy', people: 'user', list: 'library', settings: 'gear' };
+// Phones: five tabs at the bottom; Settings sits behind the gear in the header.
+const MOBILE_NAV = NAV.filter(([k]) => k !== 'stats').map(([k, href, label]) => [k, href, k === 'top' ? 'Top' : label]);
 
 function parseHash() {
   const raw = location.hash.replace(/^#/, '') || '/';
@@ -73,9 +74,23 @@ function shell() {
       h('a.brand', { href: '#/' }, h('span.brand-mark', { 'aria-hidden': 'true' }), 'Kinora'),
       nav,
       h('label.search', icon('search'), searchInput),
+      h('button.icon-btn.search-open', { type: 'button', 'aria-label': 'Search', onclick: () => openSearch() }, icon('search')),
+      h('button.search-cancel', { type: 'button', onclick: () => closeSearch() }, 'Cancel'),
       (navEls.settings = h('a.icon-btn.nav-gear', { href: '#/settings', 'aria-label': 'Settings', title: 'Settings' }, icon('gear')))),
     main,
     h('nav.tabbar', { 'aria-label': 'Main' }, MOBILE_NAV.map(([key, href, label]) => h('a', { href, dataset: { key } }, icon(TAB_ICONS[key]), h('span', label)))));
+}
+
+// Phones: the header shows a search icon; tapping it turns the bar into a full-width field with Cancel.
+function openSearch() {
+  document.body.classList.add('searching');
+  searchInput.focus();
+}
+function closeSearch() {
+  document.body.classList.remove('searching');
+  searchInput.value = '';
+  searchInput.blur();
+  if (location.hash.startsWith('#/search')) history.length > 1 ? history.back() : (location.hash = '#/');
 }
 
 function applySettings() {
@@ -99,6 +114,7 @@ async function render({ keepScroll = false } = {}) {
   // Never rewrite the box while someone is typing in it: live search renders with the trimmed query, and
   // writing that back would eat a space the moment it's typed.
   if (document.activeElement !== searchInput) searchInput.value = path === '/search' ? query.q || '' : '';
+  document.body.classList.toggle('searching', path === '/search' || (document.activeElement === searchInput && document.body.classList.contains('searching')));
 
   if (!view) { main.replaceChildren(h('div.page', h('h1', 'Not found'), h('a', { href: '#/' }, 'Go home'))); return; }
 
@@ -122,8 +138,15 @@ async function render({ keepScroll = false } = {}) {
   syncBar();
 }
 
+let lastY = 0;
 function syncBar() {
-  document.body.classList.toggle('scrolled', window.scrollY > 24);
+  const y = window.scrollY;
+  document.body.classList.toggle('scrolled', y > 24);
+  // Like a native app: the top bar slides away while you scroll down and comes back as soon as you scroll up.
+  if (Math.abs(y - lastY) > 6) {
+    document.body.classList.toggle('bar-hidden', y > lastY && y > 160 && !document.body.classList.contains('searching'));
+    lastY = y;
+  }
 }
 window.addEventListener('scroll', syncBar, { passive: true });
 
