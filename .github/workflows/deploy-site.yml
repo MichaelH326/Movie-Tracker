@@ -44,6 +44,7 @@ jobs:
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
           local-dir: ./dist/site/
-          server-dir: /htdocs/
+          # InfinityFree gives each domain its own folder; the site is served from <domain>/htdocs.
+          server-dir: /kinora.xo.je/htdocs/
           # Only changed files are sent after the first run (a small state file is kept on the server).
           log-level: standard

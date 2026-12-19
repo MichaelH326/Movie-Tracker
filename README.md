@@ -140,7 +140,7 @@ npm run build:site    # → dist/site/ and dist/kinora-site.zip
 
 Upload the **contents** of `dist/site/` (or the zip, extracted) into the host's public folder. On InfinityFree that is
 `htdocs`: delete the placeholder files there first, then upload with the control panel's Online File Manager or an FTP
-client (host `ftpupload.net`, your `if0_...` account name and FTP password, folder `htdocs`). The included
+client (host `ftpupload.net`, your `if0_...` account name and FTP password, folder `<your domain>/htdocs`, e.g. `kinora.xo.je/htdocs`). The included
 `.htaccess` forces HTTPS, sets file types, compresses text and keeps the offline cache fresh. Turn on the host's free
 SSL certificate so the site can be installed as an app.
 
