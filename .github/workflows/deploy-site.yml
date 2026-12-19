@@ -79,23 +79,36 @@ jobs:
               mirror --reverse --verbose --no-perms --parallel=2 dist/site $REMOTE_DIR"
           }
           verify() {
-            bad=0
+            : > /tmp/mismatch
             cd dist/site
             for f in $(find . -name '*.js' -o -name '*.css' | sed 's|^\./||'); do
               want=$(wc -c < "$f")
               got=$(curl -sS -m 30 -A 'Mozilla/5.0 Chrome/130' "$SITE/$f?verify=$RANDOM$RANDOM" | wc -c)
-              if [ "$want" != "$got" ]; then echo "  mismatch: $f (built $want bytes, live $got)"; bad=1; fi
+              if [ "$want" != "$got" ]; then echo "  mismatch: $f (built $want bytes, live $got)"; echo "$f" >> /tmp/mismatch; fi
             done
             cd - >/dev/null
-            return $bad
+            [ ! -s /tmp/mismatch ]
           }
-          for attempt in 1 2 3; do
-            echo "== upload, attempt $attempt"
-            upload || echo "lftp reported an error; checking what arrived"
-            sleep 5
+          # Re-send only the files that didn't arrive, one at a time with curl (a different client and connection
+          # pattern from lftp's parallel mirror, which sometimes leaves the same small file empty every time).
+          resend() {
+            while read -r f; do
+              echo "  re-sending $f"
+              curl -sS --retry 3 --retry-delay 3 -m 120 --ftp-create-dirs -T "dist/site/$f" \
+                --user "$FTP_USERNAME:$FTP_PASSWORD" "ftp://ftpupload.net$REMOTE_DIR/$f" || echo "  curl couldn't send $f"
+            done < /tmp/mismatch
+          }
+          echo "== upload"
+          upload || echo "lftp reported an error; checking what arrived"
+          sleep 5
+          for attempt in 1 2 3 4 5; do
             if verify; then echo "All scripts and stylesheets on the live site match the build."; exit 0; fi
+            echo "== re-send, round $attempt"
+            resend
+            sleep $((attempt * 4))
           done
-          echo "::error::Some files still don't match after three uploads (see the mismatches above)."
+          verify && { echo "All scripts and stylesheets on the live site match the build."; exit 0; }
+          echo "::error::Some files still don't match after five rounds of re-sending (see the mismatches above)."
           exit 1
       - name: Remove old build folders
         timeout-minutes: 5
