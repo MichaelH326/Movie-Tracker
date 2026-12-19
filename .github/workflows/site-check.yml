@@ -1,0 +1,57 @@
+# Opens the live site in a real browser and reports what it sees: how each file is served, JavaScript errors,
+# failed requests, and a screenshot (attached to the run as an artifact). Runs after each deploy and on demand.
+name: Check live site
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Deploy site]
+    types: [completed]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SITE: http://kinora.xo.je
+    steps:
+      - name: How the files are served
+        run: |
+          for path in / /index.html /js/main.js /js/api.js /css/app.css /data/snapshot.json /api/meta; do
+            echo "=== $SITE$path"
+            curl -sS -m 30 -o body -D headers -w 'status %{http_code}, %{size_download} bytes, %{time_total}s\n' -A 'Mozilla/5.0 (X11; Linux x86_64) Chrome/130 Safari/537.36' "$SITE$path" || true
+            grep -i -E '^(content-type|content-length|location|set-cookie|server|cache-control):' headers || true
+            echo "--- first bytes:"; head -c 300 body | tr '\n' ' '; echo; echo
+          done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Open it in a browser
+        run: |
+          npm init -y >/dev/null && npm i playwright@1.49.1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+          cat > check.cjs <<'JS'
+          const { chromium, devices } = require('playwright');
+          (async () => {
+            const b = await chromium.launch();
+            for (const [label, opts] of [['desktop', { viewport: { width: 1280, height: 800 } }], ['phone', devices['iPhone 13']]]) {
+              const ctx = await b.newContext(opts); const p = await ctx.newPage();
+              p.on('console', (m) => console.log(`[${label}] console.${m.type()}: ${m.text().slice(0, 300)}`));
+              p.on('pageerror', (e) => console.log(`[${label}] PAGE ERROR: ${e.message}`));
+              p.on('requestfailed', (r) => console.log(`[${label}] FAILED ${r.url()} ${r.failure()?.errorText}`));
+              p.on('response', (r) => { if (r.url().startsWith(process.env.SITE)) console.log(`[${label}] ${r.status()} ${r.headers()['content-type'] || '-'} ${r.url()}`); });
+              await p.goto(process.env.SITE + '/', { waitUntil: 'load', timeout: 45000 }).catch((e) => console.log(`[${label}] goto: ${e.message}`));
+              await p.waitForTimeout(15000);
+              const state = await p.evaluate(() => ({ url: location.href, title: document.title, app: document.getElementById('app')?.children.length ?? null, text: document.body.innerText.slice(0, 200), scripts: [...document.scripts].map((s) => s.src || 'inline:' + s.textContent.slice(0, 80)) })).catch((e) => ({ error: e.message }));
+              console.log(`[${label}] STATE ${JSON.stringify(state)}`);
+              await p.screenshot({ path: `${label}.png` });
+              await ctx.close();
+            }
+            await b.close();
+          })();
+          JS
+          SITE=$SITE node check.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: '*.png'
