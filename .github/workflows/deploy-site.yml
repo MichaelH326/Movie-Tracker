@@ -2,9 +2,11 @@
 # live copy. Runs when the web app changes on main or the working branch, and on demand.
 #
 # One-time setup, in the repository's Settings → Secrets and variables → Actions → New repository secret:
-#   FTP_USERNAME   the hosting account name (if0_...)
-#   FTP_PASSWORD   the FTP password from the InfinityFree control panel
-# The password stays in GitHub's encrypted secrets; it is never written to the repository or the logs.
+#   FTP_USERNAME     the hosting account name (if0_...)
+#   FTP_PASSWORD     the FTP password from the InfinityFree control panel
+#   MYSQL_PASSWORD   optional: the MySQL password; turns on the full catalog (PHP API + MySQL) instead of the
+#                    bundled one. Host, user and database name are set below (they aren't secret).
+# Passwords stay in GitHub's encrypted secrets; they're never written to the repository or the logs.
 #
 # Why lftp and a verify loop: FTP uploads to free hosts sometimes end as empty files when a connection drops. lftp's
 # mirror compares against the server's real listing (not a record of past uploads), so a broken file is sent again,
@@ -14,7 +16,7 @@ name: Deploy site
 on:
   push:
     branches: [main, claude/funny-hopper-oom1wi]
-    paths: ['web/**', 'scripts/build-site.mjs', '.github/workflows/deploy-site.yml']
+    paths: ['web/**', 'catalog/mysql/**', 'scripts/build-site.mjs', '.github/workflows/deploy-site.yml']
   workflow_dispatch:
 
 concurrency:
@@ -28,13 +30,33 @@ jobs:
     env:
       SITE: http://kinora.xo.je
       REMOTE_DIR: /kinora.xo.je/htdocs
+      MYSQL_HOST: sql110.infinityfree.com
+      MYSQL_USER: if0_42124257
+      MYSQL_DATABASE: if0_42124257_Movies
+      HAS_DB: ${{ secrets.MYSQL_PASSWORD != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Build
-        run: npm run build:site
+        run: KINORA_API=$([ "$HAS_DB" = true ] && echo 1 || echo 0) npm run build:site
+      - name: Database config and catalog files
+        if: env.HAS_DB == 'true'
+        env:
+          MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
+        run: |
+          export CATALOG="v-$(node -p "require('./catalog/mysql/manifest.json').version")"
+          echo "CATALOG=$CATALOG" >> "$GITHUB_ENV"
+          # var_export escapes the values for PHP, whatever characters the password has.
+          php -r 'echo "<?php\n// Written by the deploy workflow from repository secrets. Never commit.\nreturn " . var_export([
+            "host" => getenv("MYSQL_HOST"), "port" => 3306, "user" => getenv("MYSQL_USER"),
+            "password" => getenv("MYSQL_PASSWORD"), "database" => getenv("MYSQL_DATABASE"), "catalog" => getenv("CATALOG"),
+          ], true) . ";\n";' > dist/site/api/config.php
+          mkdir -p "dist/catalog-root/$CATALOG"
+          cp catalog/mysql/* "dist/catalog-root/$CATALOG/"
+          cp web/api/data/.htaccess dist/catalog-root/.htaccess
+          echo "Catalog data $CATALOG: $(ls catalog/mysql | wc -l) files, $(du -sh catalog/mysql | cut -f1)"
       - name: Check the FTP secrets are set
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
@@ -75,3 +97,32 @@ jobs:
           done
           echo "::error::Some files still don't match after three uploads (see the mismatches above)."
           exit 1
+      - name: Upload catalog data
+        if: env.HAS_DB == 'true'
+        env:
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          # A folder per data version: unchanged data isn't re-sent, older versions are removed (--delete).
+          # --ignore-time compares sizes only, so a file that arrived empty or cut short is sent again.
+          for attempt in 1 2 3; do
+            echo "== catalog upload, attempt $attempt"
+            lftp -c "set ftp:ssl-allow no; set net:max-retries 4; set net:timeout 60; set net:reconnect-interval-base 5;
+              open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" ftp://ftpupload.net;
+              mirror --reverse --delete --ignore-time --no-perms --parallel=2 dist/catalog-root $REMOTE_DIR/api/data" || true
+            remote=$(lftp -c "set ftp:ssl-allow no; open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" ftp://ftpupload.net; cls -l $REMOTE_DIR/api/data/$CATALOG/" | awk '{print $NF" "$5}' | sort)
+            local=$(cd "dist/catalog-root/$CATALOG" && for f in *; do echo "$f $(stat -c %s "$f")"; done | sort)
+            if [ "$remote" = "$local" ]; then echo "All $(echo "$local" | wc -l) catalog files are on the server at full size."; exit 0; fi
+            diff <(echo "$local") <(echo "$remote") | head -20 || true
+          done
+          echo "::error::Catalog files still incomplete on the server after three uploads."
+          exit 1
+      - name: Load the catalog into MySQL
+        if: env.HAS_DB == 'true'
+        env:
+          MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
+        run: |
+          TOKEN=$(printf 'kinora-install:%s' "$MYSQL_PASSWORD" | sha256sum | cut -c1-64)
+          echo "::add-mask::$TOKEN"
+          npm i --no-save --no-audit --no-fund playwright@1.49.1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+          TOKEN=$TOKEN node scripts/run-install.cjs

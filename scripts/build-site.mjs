@@ -40,8 +40,12 @@ for (const p of sources.filter((f) => /\.(js|css)$/.test(f))) {
 const html = await readFile('dist/site/index.html', 'utf8');
 await writeFile('dist/site/index.html', html
   .replace(/(href|src)="((?:css|js)\/[^"?]+\.(?:css|js))"/g, `$1="$2?v=${v}"`)
-  // tells the app there's no catalog server beside it, so it goes straight to the bundled catalog
-  .replace('</title>', '</title>\n  <meta name="kinora-static" content="1">'));
+  // Without the PHP catalog API (KINORA_API=1 when the deploy has database credentials), tell the app there's no
+  // server beside it, so it goes straight to the bundled catalog.
+  .replace('</title>', process.env.KINORA_API === '1' ? '</title>' : '</title>\n  <meta name="kinora-static" content="1">'));
+// Never ship a local database config, or catalog data meant for the separate upload step.
+await rm('dist/site/api/config.php', { force: true });
+for (const f of await readdir('dist/site/api/data').catch(() => [])) if (f !== '.htaccess') await rm(`dist/site/api/data/${f}`, { force: true });
 console.log(`build id ${v}`);
 
 let files = 0, bytes = 0, biggest = ['', 0];

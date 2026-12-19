@@ -149,6 +149,21 @@ the web app changes on `main` (or on demand from the Actions tab). Add two repos
 Secrets and variables → Actions: `FTP_USERNAME` (your `if0_...` account) and `FTP_PASSWORD` (the FTP password from the
 InfinityFree control panel).
 
+### The full catalog on PHP + MySQL hosting
+
+Hosts like InfinityFree can't run Node, but they do run PHP with MySQL. `web/api/` is a PHP version of the catalog API
+(same routes and JSON as `server/index.mjs`), and `npm run export:mysql` writes the catalog as compressed SQL chunks to
+`catalog/mysql/` (committed, about 20 MB). With a `MYSQL_PASSWORD` repository secret, the deploy workflow:
+
+1. writes `api/config.php` from the secret (never committed; `.htaccess` keeps it and the data from being served),
+2. uploads the chunks to `api/data/<version>/` and checks every file's size on the server,
+3. drives `api/install.php` from a headless browser: one chunk per request into staging tables, a row-count check,
+   then a single `RENAME TABLE` that swaps the new catalog in. It only runs when the data version changed.
+
+The site then searches and browses all titles and people; the bundled catalog remains the fallback if the API is
+unreachable. The database takes about 200 MB. To test locally: copy `web/api/config.sample.php` to `config.php`, then
+`php -S 127.0.0.1:8788 -t web tests/php-router.php`.
+
 ## Browser extension
 
 ```bash

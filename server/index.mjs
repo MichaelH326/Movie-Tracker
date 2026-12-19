@@ -59,7 +59,10 @@ function toMedia(r, { full = false } = {}) {
     network: r.network || '',
     language: r.language || '',
     awards: r.awards || 0,
-    ratingSource: r.rating ? (r.type === 'tv' ? 'TVmaze' : 'Critics') : '',
+    ratingSource: r.rating ? (r.type === 'tv' ? 'TVmaze' : (() => {
+      const rv = r.extra ? JSON.parse(r.extra).reviews || {} : {};
+      return rv.metacritic != null ? 'Metacritic' : rv.rottenTomatoes != null ? 'Rotten Tomatoes' : 'Critics';
+    })()) : '',
     posterCredit: r.poster_credit || '',
     imdbId: r.imdb_id || '',
     links: {

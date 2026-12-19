@@ -1,0 +1,43 @@
+// Drives web/api/install.php on the live site from the deploy workflow. A real (headless) browser is used because
+// InfinityFree answers scripted clients with a JavaScript check first; once the page has passed it, same-origin
+// fetch() calls go straight through. Runs only when the uploaded data version differs from the live one.
+//   SITE=http://kinora.xo.je TOKEN=… node scripts/run-install.cjs
+const { chromium } = require('playwright');
+
+(async () => {
+  const site = process.env.SITE, token = process.env.TOKEN;
+  if (!site || !token) throw new Error('SITE and TOKEN are required');
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  await page.goto(site + '/', { waitUntil: 'load', timeout: 60000 });
+  await page.waitForTimeout(3000);
+  const call = (step) => page.evaluate(async ([t, s]) => {
+    const r = await fetch(`api/install.php?token=${encodeURIComponent(t)}&step=${s}`, { cache: 'no-store' });
+    const text = await r.text();
+    try { return { status: r.status, body: JSON.parse(text) }; } catch { return { status: r.status, body: { error: text.slice(0, 200) } }; }
+  }, [token, String(step)]);
+  const step = async (s) => {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const res = await call(s).catch((e) => ({ status: 0, body: { error: e.message } }));
+      if (res.status === 200 && res.body.ok) return res.body;
+      console.log(`  step ${s}, attempt ${attempt}: ${res.status} ${res.body.error || ''}`);
+      await page.waitForTimeout(3000 * attempt);
+    }
+    throw new Error(`Install step ${s} failed three times; the live catalog is unchanged.`);
+  };
+
+  const status = await call('status');
+  if (status.status !== 200) throw new Error(`install.php status: ${status.status} ${status.body.error || ''}`);
+  const { live, uploaded, chunks } = status.body;
+  console.log(`Live catalog: ${live || 'none'}; uploaded: ${uploaded} (${chunks} chunks)`);
+  if (live === uploaded) { console.log('Already up to date.'); await browser.close(); return; }
+  const t0 = Date.now();
+  await step(0);
+  for (let i = 1; i <= chunks; i++) {
+    const r = await step(i);
+    console.log(`  chunk ${i}/${chunks}: ${r.statements} statements`);
+  }
+  const done = await step('finish');
+  console.log(`Catalog ${done.version} is live (${Math.round((Date.now() - t0) / 1000)}s).`);
+  await browser.close();
+})().catch((e) => { console.error(`::error::${e.message}`); process.exit(1); });

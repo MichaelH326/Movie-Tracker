@@ -1,0 +1,12 @@
+<?php
+// Router for PHP's built-in server in tests: does what web/api/.htaccess does on Apache.
+$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$root = getenv('KINORA_DOCROOT') ?: __DIR__ . '/../web';
+$file = $root . $path;
+if (str_starts_with($path, '/api/') && !is_file($file)) {
+  $_GET['route'] = substr($path, 5);
+  require $root . '/api/index.php';
+  return true;
+}
+if (str_starts_with($path, '/api/') && is_file($file) && str_ends_with($file, '.php')) { require $file; return true; }
+return false; // static files as usual

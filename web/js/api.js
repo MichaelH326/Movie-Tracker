@@ -21,7 +21,7 @@ export async function init() {
   const probe = !staticSite || s.serverUrl || s.catalog === 'kinora';
   if (s.catalog !== 'tmdb' && s.catalog !== 'demo' && probe) {
     try {
-      meta = await fetchJSON(`${serverBase()}/api/meta`, 2500);
+      meta = await fetchJSON(`${serverBase()}/api/meta`, staticSite ? 2500 : 6000); // shared PHP hosts can be slow to wake
       active = 'kinora';
       return active;
     } catch {

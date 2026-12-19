@@ -6,3 +6,6 @@ data/*.db
 data/*.db-*
 data/films-list.json
 dist/
+web/api/config.php
+web/api/data/*
+!web/api/data/.htaccess

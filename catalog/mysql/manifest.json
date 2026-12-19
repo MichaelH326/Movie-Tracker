@@ -1,0 +1,119 @@
+{
+ "version": "26b5d031c928",
+ "builtAt": "2026-12-19T18:45:19.970Z",
+ "counts": {
+  "titles": 40500,
+  "title_genres": 77762,
+  "people": 62192,
+  "credits": 235020,
+  "sources": 66925,
+  "meta": 1
+ },
+ "chunks": [
+  {
+   "file": "chunk-001.sql.gz",
+   "statements": 17,
+   "bytes": 4441940
+  },
+  {
+   "file": "chunk-002.sql.gz",
+   "statements": 17,
+   "bytes": 4455580
+  },
+  {
+   "file": "chunk-003.sql.gz",
+   "statements": 17,
+   "bytes": 4456446
+  },
+  {
+   "file": "chunk-004.sql.gz",
+   "statements": 17,
+   "bytes": 4452873
+  },
+  {
+   "file": "chunk-005.sql.gz",
+   "statements": 17,
+   "bytes": 4457158
+  },
+  {
+   "file": "chunk-006.sql.gz",
+   "statements": 17,
+   "bytes": 4459698
+  },
+  {
+   "file": "chunk-007.sql.gz",
+   "statements": 17,
+   "bytes": 4459521
+  },
+  {
+   "file": "chunk-008.sql.gz",
+   "statements": 17,
+   "bytes": 4456080
+  },
+  {
+   "file": "chunk-009.sql.gz",
+   "statements": 17,
+   "bytes": 4469592
+  },
+  {
+   "file": "chunk-010.sql.gz",
+   "statements": 17,
+   "bytes": 4471718
+  },
+  {
+   "file": "chunk-011.sql.gz",
+   "statements": 17,
+   "bytes": 4482580
+  },
+  {
+   "file": "chunk-012.sql.gz",
+   "statements": 17,
+   "bytes": 4484734
+  },
+  {
+   "file": "chunk-013.sql.gz",
+   "statements": 17,
+   "bytes": 4424022
+  },
+  {
+   "file": "chunk-014.sql.gz",
+   "statements": 17,
+   "bytes": 4300867
+  },
+  {
+   "file": "chunk-015.sql.gz",
+   "statements": 16,
+   "bytes": 4201790
+  },
+  {
+   "file": "chunk-016.sql.gz",
+   "statements": 17,
+   "bytes": 4363554
+  },
+  {
+   "file": "chunk-017.sql.gz",
+   "statements": 16,
+   "bytes": 4196366
+  },
+  {
+   "file": "chunk-018.sql.gz",
+   "statements": 16,
+   "bytes": 4196691
+  },
+  {
+   "file": "chunk-019.sql.gz",
+   "statements": 16,
+   "bytes": 4196706
+  },
+  {
+   "file": "chunk-020.sql.gz",
+   "statements": 17,
+   "bytes": 4255997
+  },
+  {
+   "file": "chunk-021.sql.gz",
+   "statements": 12,
+   "bytes": 2694932
+  }
+ ]
+}
