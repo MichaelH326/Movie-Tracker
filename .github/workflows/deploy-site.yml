@@ -98,19 +98,22 @@ jobs:
           echo "::error::Some files still don't match after three uploads (see the mismatches above)."
           exit 1
       - name: Remove old build folders
+        timeout-minutes: 5
+        continue-on-error: true
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
           # Keep this build and the one before it (for visitors who loaded the page just before the deploy).
           BUILD=$(ls dist/site/assets)
-          FTP="set ftp:ssl-allow no; set cache:enable no; open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" ftp://ftpupload.net"
-          old=$(lftp -c "$FTP; cls -1 --sort=date $REMOTE_DIR/assets/" | sed 's|/$||; s|.*/||' | grep -v "^$BUILD$" | tail -n +2)
+          # Bounded retries and timeouts: lftp otherwise retries a failing command almost forever.
+          FTP="set ftp:ssl-allow no; set cache:enable no; set net:max-retries 2; set net:timeout 20; set net:reconnect-interval-base 3; open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" ftp://ftpupload.net"
+          old=$(timeout 60 lftp -c "$FTP; cls -1 --sort=date $REMOTE_DIR/assets/" | sed 's|/$||; s|.*/||' | grep -v "^$BUILD$" | tail -n +2)
           cmds=""
           for d in $old; do cmds="$cmds rm -rf $REMOTE_DIR/assets/$d;"; done
           # Scripts and styles from before builds had their own folders.
           cmds="$cmds rm -rf $REMOTE_DIR/js; rm -rf $REMOTE_DIR/css;"
-          lftp -c "$FTP; $cmds" 2>/dev/null || true
+          timeout 180 lftp -c "$FTP; $cmds" 2>/dev/null || echo "Cleanup didn't finish; it will be retried on the next deploy"
           echo "Kept assets/$BUILD; removed: ${old:-nothing older}"
       - name: Upload catalog data
         if: env.HAS_DB == 'true'
