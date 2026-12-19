@@ -141,8 +141,8 @@ npm run build:site    # → dist/site/ and dist/kinora-site.zip
 Upload the **contents** of `dist/site/` (or the zip, extracted) into the host's public folder. On InfinityFree that is
 `htdocs`: delete the placeholder files there first, then upload with the control panel's Online File Manager or an FTP
 client (host `ftpupload.net`, your `if0_...` account name and FTP password, folder `<your domain>/htdocs`, e.g. `kinora.xo.je/htdocs`). The included
-`.htaccess` forces HTTPS, sets file types, compresses text and keeps the offline cache fresh. Turn on the host's free
-SSL certificate so the site can be installed as an app.
+`.htaccess` sets file types, compresses text and keeps the offline cache fresh. Turn on the host's free SSL
+certificate so the site can be installed as an app, then enable the HTTPS redirect at the top of `web/.htaccess`.
 
 **Automatic deploys.** `.github/workflows/deploy-site.yml` builds the site and uploads it to `htdocs` over FTP whenever
 the web app changes on `main` (or on demand from the Actions tab). Add two repository secrets first, under Settings →

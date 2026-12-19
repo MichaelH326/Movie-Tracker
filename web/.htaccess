@@ -1,12 +1,12 @@
 # Kinora on Apache shared hosting (InfinityFree and similar). Upload with the rest of the site into htdocs.
 
-# Always HTTPS (the installable app and the offline cache need it).
-<IfModule mod_rewrite.c>
-  RewriteEngine On
-  RewriteCond %{HTTPS} !=on
-  RewriteCond %{HTTP:X-Forwarded-Proto} !https
-  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
-</IfModule>
+# HTTPS redirect: turn it on only once the host's SSL certificate is active, or every visitor is sent to an
+# address that doesn't answer. To turn it on, remove the leading "# " from the five lines below.
+# <IfModule mod_rewrite.c>
+#   RewriteEngine On
+#   RewriteCond %{HTTPS} !=on
+#   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+# </IfModule>
 
 DirectoryIndex index.html
 Options -Indexes
