@@ -72,7 +72,7 @@ function billboard(items) {
   const slides = items.map((m, i) => {
     const [bg] = paletteFor(m);
     const genres = (m.genres || []).slice(0, 3);
-    const facts = [m.year, m.type === 'tv' ? (m.episodes ? `${m.episodes} episodes` : 'Series') : m.runtime ? runtime(m.runtime) : null, m.rating ? `${m.rating}% score` : null].filter(Boolean);
+    const facts = [m.year, m.type === 'tv' ? (m.episodes ? `${m.episodes} episodes` : 'Series') : m.runtime ? runtime(m.runtime) : null, m.rating ? (m.ratingSource === 'Metacritic' ? `Metacritic ${m.rating}` : m.type === 'tv' ? `${m.rating}% on TVmaze` : `${m.rating}% critics`) : null].filter(Boolean);
     return h(`article.bb-slide${i ? '' : '.on'}`, { style: { '--hero-bg': bg, '--poster-img': `url("${m.poster}")` }, 'aria-hidden': i ? 'true' : 'false' },
       h('div.bb-art', { 'aria-hidden': 'true' }),
       h('a.bb-poster', { href: titleHref(m), tabIndex: -1, 'aria-hidden': 'true' }, h('img', { src: m.poster, alt: '' })),
