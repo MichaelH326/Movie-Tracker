@@ -44,7 +44,23 @@ const titles = [...movies, ...upcoming, ...shows, ...extraTitles].map((r) => ({
   popularity: r.popularity, poster: img(r.poster), posterCredit: r.poster_credit || undefined, backdrop: r.backdrop || undefined,
   imdbId: r.imdb_id || undefined, tmdbId: r.tmdb_id || undefined, enwiki: r.enwiki || undefined, wikidataId: r.wikidata_id || undefined, tvmazeId: r.tvmaze_id || undefined,
   sources: srcStmt.all(r.id).map((s) => [s.source, s.url]),
-  ...(() => { const x = r.extra ? JSON.parse(r.extra) : {}; return { trailer: x.trailer || undefined, watch: x.watch?.length ? x.watch : undefined, freeVideo: x.freeVideo || undefined }; })(),
+  ...(() => {
+    const x = r.extra ? JSON.parse(r.extra) : {};
+    const list = (a, n) => (a?.length ? a.slice(0, n) : undefined);
+    // Title-page facts from the extended pass, kept compact (lists capped, empty fields left out).
+    const ext = Object.fromEntries(Object.entries({
+      reviews: x.reviews && (x.reviews.rottenTomatoes != null || x.reviews.metacritic != null) ? x.reviews : undefined,
+      studios: list(x.studios, 4), distributors: list(x.distributors, 3), source: list(x.source, 2), countries: list(x.countries, 3),
+      languages: list(x.languages, 3), staff: list(x.staff, 10), series: x.series || undefined, prequel: x.prequel || undefined,
+      sequel: x.sequel || undefined, rating: x.rating || undefined, budget: x.budget || undefined, boxOffice: x.boxOffice || undefined,
+      website: x.website || undefined, tags: list(x.tags, 12), nominations: x.nominations || undefined,
+    }).filter(([, v]) => v !== undefined));
+    return {
+      trailer: x.trailer || undefined, watch: x.watch?.length ? x.watch : undefined, freeVideo: x.freeVideo || undefined,
+      ext: Object.keys(ext).length ? ext : undefined,
+      ratingSource: r.type === 'movie' && r.rating ? (x.reviews?.metacritic != null ? 'Metacritic' : 'Rotten Tomatoes') : undefined,
+    };
+  })(),
 }));
 
 // Enriched details for everyone credited in these titles (photos, dates, bios), most popular first.

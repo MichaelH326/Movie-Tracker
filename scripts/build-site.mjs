@@ -38,7 +38,10 @@ for (const p of sources.filter((f) => /\.(js|css)$/.test(f))) {
   await writeFile(p, `/* Kinora build ${v} */\n${code}`);
 }
 const html = await readFile('dist/site/index.html', 'utf8');
-await writeFile('dist/site/index.html', html.replace(/(href|src)="((?:css|js)\/[^"?]+\.(?:css|js))"/g, `$1="$2?v=${v}"`));
+await writeFile('dist/site/index.html', html
+  .replace(/(href|src)="((?:css|js)\/[^"?]+\.(?:css|js))"/g, `$1="$2?v=${v}"`)
+  // tells the app there's no catalog server beside it, so it goes straight to the bundled catalog
+  .replace('</title>', '</title>\n  <meta name="kinora-static" content="1">'));
 console.log(`build id ${v}`);
 
 let files = 0, bytes = 0, biggest = ['', 0];

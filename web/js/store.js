@@ -51,9 +51,16 @@ function load() {
 let state = load();
 const listeners = new Set();
 
+let batching = 0, dirty = false;
 function persist() {
+  if (batching) { dirty = true; return; }
   localStorage.setItem(KEY, JSON.stringify(state));
   listeners.forEach((fn) => fn(state));
+}
+/** Run many changes and write the library once at the end (imports of hundreds of titles). */
+export function batch(fn) {
+  batching++;
+  try { return fn(); } finally { if (--batching === 0 && dirty) { dirty = false; persist(); } }
 }
 
 // Keep tabs / the extension popup in sync.
@@ -111,7 +118,7 @@ const today = () => new Date().toISOString().slice(0, 10);
  * Create or update an entry. Handles the bookkeeping a tracker should do for you:
  * start/finish dates, auto-complete at the last episode, activity log lines.
  */
-export function saveEntry(media, patch) {
+export function saveEntry(media, patch, { quiet = false } = {}) {
   const prev = state.entries[media.id];
   const now = Date.now();
   const entry = {
@@ -144,9 +151,9 @@ export function saveEntry(media, patch) {
     entry.startedAt = entry.status === 'completed' && entry.media.type === 'movie' ? entry.finishedAt : today();
   }
 
-  // Activity line
+  // Activity line (imports stay quiet, or they'd flood the feed)
   const t = entry.media.type;
-  if (!prev) log(entry, `Added to ${statusLabel(entry.status, t)}`);
+  if (quiet) { /* no activity line */ } else if (!prev) log(entry, `Added to ${statusLabel(entry.status, t)}`);
   else if (prev.status !== entry.status) log(entry, statusLabel(entry.status, t));
   else if (t === 'tv' && prev.progress !== entry.progress && entry.status === 'watching') log(entry, `Watched episode ${entry.progress}`);
   else if (prev.score !== entry.score && entry.score) log(entry, `Rated ${formatScore(entry.score)}`);

@@ -1525,3 +1525,9 @@ body::before {
   .bb-thumbs { gap: 0; }
   .bb-thumb, .bb-thumb.on { box-sizing: content-box; padding: 19px 5px; background-clip: content-box; }
 }
+/* history import */
+.import-status { margin-top: 12px; }
+.import-summary { color: var(--heading); margin: 0 0 6px; }
+.import-missing summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: 6px 0; }
+.import-missing ul { margin: 6px 0 0; padding-left: 18px; max-height: 240px; overflow-y: auto; color: var(--text); font-size: 14px; columns: 2 220px; }
+.inline-link { color: var(--accent); font-weight: 600; }

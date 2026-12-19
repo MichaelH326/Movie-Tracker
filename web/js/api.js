@@ -15,7 +15,11 @@ let meta = null;
 export async function init() {
   const s = getSettings();
   meta = null;
-  if (s.catalog !== 'tmdb' && s.catalog !== 'demo') {
+  // A static build (npm run build:site) has no server beside it: don't wait on a request that can't succeed,
+  // unless Settings points at a server elsewhere or the Kinora catalog was chosen explicitly.
+  const staticSite = typeof document !== 'undefined' && document.querySelector('meta[name="kinora-static"]');
+  const probe = !staticSite || s.serverUrl || s.catalog === 'kinora';
+  if (s.catalog !== 'tmdb' && s.catalog !== 'demo' && probe) {
     try {
       meta = await fetchJSON(`${serverBase()}/api/meta`, 2500);
       active = 'kinora';
@@ -258,8 +262,8 @@ function snapMedia(t) {
   };
   return {
     votes: 0, runtime: 0, episodes: 0, seasons: 0, rating: 0, poster: '', backdrop: '', originalTitle: '', cast: [], seasonList: [], ...t,
-    ratingSource: t.rating ? (t.type === 'tv' ? 'TVmaze' : 'Rating') : '', links,
-    extra: { trailer: t.trailer, watch: t.watch, freeVideo: t.freeVideo },
+    ratingSource: t.rating ? (t.type === 'tv' ? 'TVmaze' : t.ratingSource || 'Critics') : '', links,
+    extra: { ...(t.ext || {}), trailer: t.trailer, watch: t.watch, freeVideo: t.freeVideo },
     sources: (t.sources || []).map(([key, sourceUrl]) => ({ ...L[key], key, sourceUrl })),
   };
 }
@@ -377,6 +381,44 @@ export async function search(query, { types = ['movie'] } = {}) {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   return current().search(q, types);
+}
+
+// ============================ matching imported rows ============================
+// Letterboxd and IMDb exports name films by title and year (IMDb also by its id); find the catalog title.
+const norm = (s) => (s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ')
+  .replace(/[^a-z0-9]+/g, ' ').replace(/^(the|a|an) /, '').trim();
+let snapIndex = null;
+function snapshotIndex() {
+  if (snapIndex) return snapIndex;
+  snapIndex = { imdb: new Map(), title: new Map() };
+  for (const t of snap.titles) {
+    if (t.imdbId) snapIndex.imdb.set(t.imdbId, t);
+    for (const name of [t.title, t.originalTitle].filter(Boolean)) {
+      const k = norm(name); (snapIndex.title.get(k) || snapIndex.title.set(k, []).get(k)).push(t);
+    }
+  }
+  return snapIndex;
+}
+const pickByYear = (list, year, type) => {
+  const ok = list.filter((m) => (!type || m.type === type));
+  if (!year) return ok.length === 1 ? ok[0] : ok.sort((a, b) => (b.popularity || 0) - (a.popularity || 0))[0] || null;
+  return ok.find((m) => m.year === year) || ok.find((m) => m.year && Math.abs(m.year - year) <= 1) || null;
+};
+/** Find the catalog title for { imdb, title, year, type }; null when there's no confident match. */
+export async function matchTitle({ imdb, title, year, type }) {
+  year = Number(year) || 0;
+  if (active === 'snapshot') {
+    const ix = snapshotIndex();
+    const t = (imdb && ix.imdb.get(imdb)) || pickByYear(ix.title.get(norm(title)) || [], year, type);
+    return t ? snapMedia(t) : null;
+  }
+  if (imdb && active !== 'demo') {
+    const m = await current().findByImdb(imdb).catch(() => null);
+    if (m) return m;
+  }
+  if (!title) return null;
+  const results = await current().search(title.trim().toLowerCase(), type ? [type] : ['movie', 'tv']).catch(() => []);
+  return pickByYear(results.filter((m) => norm(m.title) === norm(title) || norm(m.originalTitle) === norm(title)), year, type);
 }
 
 export async function details(id) {

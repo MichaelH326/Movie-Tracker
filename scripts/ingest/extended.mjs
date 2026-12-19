@@ -79,8 +79,9 @@ async function formatters() {
 const money = (n) => Math.round(Number(n));
 
 export async function extendedMovies(db, { limit = Infinity, refresh = false } = {}) {
+  // Films whose extra JSON has no extendedAt yet; other passes (trailers, where-to-watch) may already have written to it.
   const rows = db.prepare(`SELECT id, wikidata_id, title, genres_raw, extra FROM titles WHERE type = 'movie' AND wikidata_id IS NOT NULL
-    ${refresh ? '' : 'AND extra IS NULL'} ORDER BY popularity DESC`).all().slice(0, limit);
+    ${refresh ? '' : "AND (extra IS NULL OR json_extract(extra, '$.extendedAt') IS NULL)"} ORDER BY popularity DESC`).all().slice(0, limit);
   log(`extended: ${rows.length} movies`);
   const fmt = await formatters();
   let done = 0;
@@ -156,7 +157,11 @@ export async function extendedMovies(db, { limit = Infinity, refresh = false } =
         e.tags = [...new Set([...JSON.parse(r.genres_raw || '[]').map((g) => g.replace(/ film$/i, '')), ...e.subjects, ...e.settings])].slice(0, 24);
         // A single critic score (0–100) for sorting and rankings: Metacritic, else Rotten Tomatoes.
         e.score = e.reviews.metacritic ?? e.reviews.rottenTomatoes ?? null;
-        upd.run(JSON.stringify(e), e.score, r.id);
+        // Merge into what other passes stored (trailer, free video, extras' watch links), keeping the union of watch links.
+        const prev = r.extra ? JSON.parse(r.extra) : {};
+        const watch = [...(prev.watch || [])];
+        for (const w of e.watch) if (!watch.some((x) => x.name === w.name)) watch.push(w);
+        upd.run(JSON.stringify({ ...prev, ...e, watch, extendedAt: new Date().toISOString().slice(0, 10) }), e.score, r.id);
       }
     });
     done += part.length;

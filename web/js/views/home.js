@@ -31,7 +31,7 @@ export default async function home() {
 
   const pool = (results[0]?.value?.items || []).filter((m) => m.overview && m.poster).slice(0, 6);
   if (pool.length) root.append(billboard(pool));
-  const hint = entries.length ? null : (h('p.home-hint', icon('plus'), 'Press ', h('strong', '+'), ' on any title to add it to a list. Your library, ratings and progress stay in this browser.'));
+  const hint = entries.length ? null : (h('p.home-hint', icon('plus'), 'Press ', h('strong', '+'), ' on any title to add it to a list, or ', h('a.inline-link', { href: '#/settings' }, 'import your Letterboxd or IMDb history'), '. Your library stays in this browser.'));
 
   if (watching.length) {
     page.append(h('section.shelf',

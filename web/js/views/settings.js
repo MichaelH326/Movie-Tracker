@@ -1,6 +1,7 @@
 import { getSettings, updateSettings, SCORE_FORMATS, exportData, importData, clearAll, getEntries } from '../store.js';
 import { h, toast } from '../ui.js';
 import { testKey, provider, catalogMeta, snapshotInfo } from '../api.js';
+import { importHistory } from '../importer.js';
 
 function toggle(label, desc, checked, onChange) {
   const input = h('input', { type: 'checkbox', role: 'switch', checked, onchange: (e) => onChange(e.target.checked) });
@@ -24,8 +25,39 @@ export default async function settings() {
     }
   } });
 
+  // Letterboxd / IMDb import: files are read in the browser and matched against the catalog.
+  const importStatus = h('div.import-status', { 'aria-live': 'polite' });
+  const historyInput = h('input', { type: 'file', id: 'history-files', accept: '.csv,.zip,text/csv,application/zip', multiple: true, hidden: true, onchange: async (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    if (!files.length) return;
+    importStatus.replaceChildren(h('p.muted', 'Reading your files…'));
+    try {
+      const res = await importHistory(files, (done, total) => importStatus.replaceChildren(h('p.muted', `Matching titles: ${done} of ${total}`)));
+      const lines = [
+        h('p.import-summary', h('strong', `${res.added} added`), res.updated ? `, ${res.updated} updated` : '',
+          ` from ${res.total} titles.`, res.unmatched.length ? ` ${res.unmatched.length} ${res.unmatched.length === 1 ? 'isn’t' : 'aren’t'} in this catalog.` : ''),
+        res.skippedShows ? h('p.muted.small', `${res.skippedShows} TV ${res.skippedShows === 1 ? 'show' : 'shows'} skipped: turn on TV shows above to import them too.`) : null,
+        res.unmatched.length ? h('details.import-missing', h('summary', 'Show titles that weren’t found'),
+          h('ul', res.unmatched.slice(0, 200).map((m) => h('li', m.title, m.year ? ` (${m.year})` : '')))) : null,
+      ];
+      importStatus.replaceChildren(...lines.filter(Boolean));
+      toast(`Imported ${res.added + res.updated} titles`);
+    } catch (err) {
+      importStatus.replaceChildren(h('p.danger', `Import failed: ${err.message}`));
+    }
+  } });
+
   return h('div.page.settings',
     h('header.page-head', h('h1', 'Settings')),
+
+    h('section.panel', { id: 'import' },
+      h('h2', 'Import from Letterboxd or IMDb'),
+      h('p.muted', 'Bring in what you’ve watched, your ratings and your watchlist. Choose the Letterboxd export ',
+        h('strong', '.zip'), ' as downloaded (Letterboxd → Settings → Data → Export your data), or IMDb’s ',
+        h('strong', 'ratings'), ' and ', h('strong', 'watchlist'), ' CSV exports. Files are read here in your browser.'),
+      h('div.row', h('button.btn', { type: 'button', onclick: () => historyInput.click() }, 'Choose files'), historyInput),
+      importStatus),
 
     h('section.panel',
       h('h2', 'Library'),
