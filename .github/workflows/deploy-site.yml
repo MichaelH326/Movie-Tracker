@@ -16,7 +16,7 @@ name: Deploy site
 on:
   push:
     branches: [main, claude/funny-hopper-oom1wi]
-    paths: ['web/**', 'catalog/mysql/**', 'scripts/build-site.mjs', '.github/workflows/deploy-site.yml']
+    paths: ['web/**', 'catalog/mysql/**', 'scripts/build-site.mjs', 'scripts/run-install.cjs', '.github/workflows/deploy-site.yml']
   workflow_dispatch:
 
 concurrency:
