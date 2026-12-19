@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: Give a deploy started by the same push time to finish
         if: github.event_name == 'push'
-        run: sleep 150
+        run: sleep 120
       - name: How the files are served
         run: |
           for path in / /index.html /js/main.js /js/api.js /css/app.css /data/snapshot.json /api/meta; do
@@ -72,6 +72,8 @@ jobs:
           SITE=$SITE node check.cjs
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: screenshots
-          path: '*.png'
+          path: ${{ github.workspace }}/*.png
+          if-no-files-found: ignore
