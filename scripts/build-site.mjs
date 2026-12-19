@@ -37,16 +37,30 @@ for (const p of sources.filter((f) => /\.(js|css)$/.test(f))) {
   const code = await readFile(p, 'utf8');
   await writeFile(p, `/* Kinora build ${v} */\n${code}`);
 }
+// Each build's scripts and stylesheet live in their own folder, assets/<build id>/, so a deploy only ever writes new
+// file names. Free hosts can keep a file broken after a failed transfer, and some caches ignore query strings; neither
+// can touch a file name that didn't exist before. Old build folders are removed by the deploy workflow.
+const A = `assets/${v}`;
+await mkdir(`dist/site/${A}`, { recursive: true });
+for (const d of ['js', 'css']) { await cp(`dist/site/${d}`, `dist/site/${A}/${d}`, { recursive: true }); await rm(`dist/site/${d}`, { recursive: true }); }
+// The bundled catalog stays at the site root: three folders further up from assets/<id>/js/.
+const apiJs = `dist/site/${A}/js/api.js`;
+const apiCode = await readFile(apiJs, 'utf8');
+if (!apiCode.includes("'../data/snapshot.json'")) throw new Error('snapshot path in api.js not found');
+await writeFile(apiJs, apiCode.replace("'../data/snapshot.json'", "'../../../data/snapshot.json'"));
+// The offline cache lists the app files by path.
+const sw = await readFile('dist/site/sw.js', 'utf8');
+await writeFile('dist/site/sw.js', sw.replace(/'(js|css)\//g, `'${A}/$1/`).replace(/const CACHE = '([^']+)'/, `const CACHE = '$1-${v}'`));
 const html = await readFile('dist/site/index.html', 'utf8');
 await writeFile('dist/site/index.html', html
-  .replace(/(href|src)="((?:css|js)\/[^"?]+\.(?:css|js))"/g, `$1="$2?v=${v}"`)
+  .replace(/(href|src)="((?:css|js)\/[^"?]+\.(?:css|js))"/g, `$1="${A}/$2"`)
   // Without the PHP catalog API (KINORA_API=1 when the deploy has database credentials), tell the app there's no
   // server beside it, so it goes straight to the bundled catalog.
   .replace('</title>', process.env.KINORA_API === '1' ? '</title>' : '</title>\n  <meta name="kinora-static" content="1">'));
 // Never ship a local database config, or catalog data meant for the separate upload step.
 await rm('dist/site/api/config.php', { force: true });
 for (const f of await readdir('dist/site/api/data').catch(() => [])) if (f !== '.htaccess') await rm(`dist/site/api/data/${f}`, { force: true });
-console.log(`build id ${v}`);
+console.log(`build id ${v} (assets in ${A}/)`);
 
 let files = 0, bytes = 0, biggest = ['', 0];
 async function walk(dir) {
