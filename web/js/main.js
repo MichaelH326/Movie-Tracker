@@ -68,11 +68,12 @@ function shell() {
     else location.hash = target;
   }
 
-  const nav = h('nav.nav', { 'aria-label': 'Main' }, NAV.map(([key, href, label]) => (navEls[key] = h('a', { href }, label))));
+  const nav = h('nav.nav', { 'aria-label': 'Main', onclick: scrollTopOnActiveTab }, NAV.map(([key, href, label]) => (navEls[key] = h('a', { href }, label))));
   main = h('main.main', { id: 'main', tabIndex: -1 });
   app.replaceChildren(
     h('a.skip', { href: '#main', onclick: (e) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
     h('header.topbar',
+      h('button.icon-btn.nav-back', { type: 'button', 'aria-label': 'Back', onclick: goBack }, icon('chevron')),
       h('a.brand', { href: '#/' }, h('span.brand-mark', { 'aria-hidden': 'true' }), 'Kinora'),
       nav,
       h('label.search', icon('search'), searchInput),
@@ -80,7 +81,7 @@ function shell() {
       h('button.search-cancel', { type: 'button', onclick: () => closeSearch() }, 'Cancel'),
       (navEls.settings = h('a.icon-btn.nav-gear', { href: '#/settings', 'aria-label': 'Settings', title: 'Settings' }, icon('gear')))),
     main,
-    h('nav.tabbar', { 'aria-label': 'Main' }, MOBILE_NAV.map(([key, href, label]) => h('a', { href, dataset: { key } }, icon(TAB_ICONS[key]), h('span', label)))));
+    h('nav.tabbar', { 'aria-label': 'Main', onclick: scrollTopOnActiveTab }, MOBILE_NAV.map(([key, href, label]) => h('a', { href, dataset: { key } }, icon(TAB_ICONS[key]), h('span', label)))));
 }
 
 // Phones: the header shows a search icon; tapping it turns the bar into a full-width field with Cancel.
@@ -95,6 +96,32 @@ function closeSearch() {
   if (location.hash.startsWith('#/search')) history.length > 1 ? history.back() : (location.hash = '#/');
 }
 
+// ---------- getting around ----------
+// Each history entry gets a key. Leaving a page remembers its scroll (and each sideways row's), and Back/Forward
+// to it puts you exactly where you were; a new navigation starts at the top. Five tabs are always one tap away,
+// genres are on Browse, and any title, person or genre is linked from the pages around it: three taps at most.
+const places = new Map();
+const newKey = () => Math.random().toString(36).slice(2, 10);
+let entryKey = history.state?.k || newKey();
+if (!history.state?.k) history.replaceState({ ...(history.state || {}), k: entryKey }, '');
+function capturePlace() {
+  return { y: window.scrollY, rails: [...document.querySelectorAll('.rail-track')].map((t) => t.scrollLeft) };
+}
+function goBack() {
+  // Back within the app when there's somewhere to go back to; otherwise Home.
+  if (places.size) history.back();
+  else location.hash = '#/';
+}
+const TOP_LEVEL = new Set(['/', '/browse', '/top', '/people', '/list']);
+/** Tapping the tab you're on scrolls to the top, as in native apps. */
+function scrollTopOnActiveTab(e) {
+  const a = e.target.closest('a');
+  if (!a || !a.classList.contains('active')) return;
+  if ((location.hash || '#/').split('?')[0] !== a.getAttribute('href')) return; // a filtered view: go to the tab's start
+  e.preventDefault();
+  window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
 function applySettings() {
   const s = getSettings();
   document.documentElement.dataset.theme = s.theme;
@@ -102,7 +129,7 @@ function applySettings() {
   searchInput.placeholder = matchMedia('(max-width: 520px)').matches ? 'Search' : s.showsEnabled ? 'Search titles & people…' : 'Search movies & people…';
 }
 
-async function render({ keepScroll = false } = {}) {
+async function render({ keepScroll = false, restore = null } = {}) {
   const token = ++renderToken;
   const { path, query } = parseHash();
   let view = null, params = [], navKey = '';
@@ -132,11 +159,15 @@ async function render({ keepScroll = false } = {}) {
   }
   clearTimeout(spin);
   if (token !== renderToken) return;
-  if (!keepScroll && node instanceof Element) node.classList.add('view-enter');
+  if (!keepScroll && !restore && node instanceof Element) node.classList.add('view-enter');
   main.replaceChildren(node);
+  document.body.classList.toggle('deep', !TOP_LEVEL.has(path) && path !== '/search');
   // Pages that open on a full-bleed hero tuck it under a see-through top bar.
   document.body.classList.toggle('has-hero', Boolean(main.querySelector('.billboard, .t-head, .p-hero, .genre-hero')));
-  window.scrollTo(0, keepScroll ? scrollY : 0);
+  if (restore) {
+    window.scrollTo({ top: restore.y, behavior: 'instant' });
+    document.querySelectorAll('.rail-track').forEach((t, i) => { if (restore.rails[i]) t.scrollLeft = restore.rails[i]; });
+  } else window.scrollTo({ top: keepScroll ? scrollY : 0, behavior: 'instant' });
   syncBar();
 }
 
@@ -165,7 +196,14 @@ function catalogSettingsKey() {
   const s = getSettings();
   return [s.catalog, s.serverUrl, s.tmdbKey].join('|');
 }
-window.addEventListener('hashchange', () => render());
+window.addEventListener('hashchange', () => {
+  places.set(entryKey, capturePlace());
+  const k = history.state?.k;
+  if (k && places.has(k)) { entryKey = k; render({ restore: places.get(k) }); return; } // Back / Forward
+  entryKey = k || newKey();
+  if (!k) history.replaceState({ ...(history.state || {}), k: entryKey }, '');
+  render();
+});
 // Library changes (here, in another tab, or in the extension popup) refresh the current view in place.
 // Skip re-rendering while a dialog is open or the user is typing in a form field.
 subscribe(debounce(async () => {

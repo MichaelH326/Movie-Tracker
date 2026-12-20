@@ -76,7 +76,18 @@ export default async function browse({ query }) {
     h('a.clear-all', { href: href({ q: '', genre: '', year: '', decade: '', status: '', sort: '', page: '' }) }, 'Clear all')) : null;
 
   const root = h('div.page.browse', h('h1.sr-only', type === 'tv' ? 'Browse shows' : 'Browse movies'),
-    h('a.genres-link', { href: `#/genres${type === 'tv' ? '?type=tv' : ''}` }, icon('grid'), 'Explore genres', icon('chevron')), bar, chips); // h() skips null children
+    bar, chips);
+  // With no filters, Browse is the hub: every genre and decade one tap away.
+  const filtered = q || genre || sort || year || decade || status || sectionKey;
+  if (!filtered) {
+    const tq = type === 'tv' ? '?type=tv' : '';
+    const broad = gs.filter((g) => g.kind !== 'subgenre' && (g.count ?? 1)).sort((a, b) => (b.count || 0) - (a.count || 0));
+    root.append(h('section.hub',
+      h('div.hub-head', h('h2', 'Genres'), h('a.more', { href: `#/genres${tq}` }, 'All genres & subgenres', icon('chevron'))),
+      h('div.hub-row', broad.map((g) => h('a.hub-chip', { href: `#/genre/${encodeURIComponent(g.name)}${tq}`, style: { '--tile-h': [...g.name].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 11) % 360 } }, g.name))),
+      h('div.hub-head', h('h2', 'Decades')),
+      h('div.hub-row', [2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950, 1940, 1930, 1920].map((d) => h('a.hub-chip.decade', { href: href({ decade: String(d) }) }, `${d}s`)))));
+  } // h() skips null children
 
   const pager = (totalPages) => totalPages > 1 && h('nav.pager', { 'aria-label': 'Pages' },
     page > 1 && h('a.btn-ghost', { href: href({ page: page - 1 }) }, 'Previous'),

@@ -1702,3 +1702,29 @@ body::before {
   .page-head .segmented { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; white-space: nowrap; max-width: 100%; }
   .page-head .segmented a, .page-head .segmented button { flex: none; white-space: nowrap; }
 }
+
+/* ---------- getting around ---------- */
+.nav-back { display: none; }
+.nav-back .icon { transform: rotate(90deg); }
+.hub { margin: 4px 0 var(--space); }
+.hub-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 18px 0 10px; }
+.hub-head h2 { font-size: 18px; }
+.hub-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.hub-chip {
+  --tile-h: 340; display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 10px; color: var(--heading); font-weight: 600; font-size: 14.5px;
+  background: color-mix(in srgb, hsl(var(--tile-h) 50% 42%) 26%, var(--glass)); box-shadow: inset 0 0 0 1px var(--glass-line); backdrop-filter: var(--glass-blur);
+  transition: background 0.15s, transform 0.15s;
+}
+.hub-chip:hover { color: var(--heading); background: color-mix(in srgb, hsl(var(--tile-h) 50% 45%) 45%, var(--glass)); }
+.hub-chip.decade { background: var(--glass); }
+.hub-chip.decade:hover { background: var(--glass-strong); }
+@media (max-width: 720px) {
+  body.deep .nav-back { display: inline-grid; width: 40px; height: 44px; margin-left: -8px; }
+  body.deep .brand { font-size: 0; gap: 0; } /* back arrow + logo mark only, so the bar stays uncluttered */
+  body.deep .brand-mark { width: 30px; height: 30px; }
+  body.searching .nav-back { display: none; }
+  .hub-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: calc(-1 * var(--gutter)); padding-right: var(--gutter); }
+  .hub-row::-webkit-scrollbar { display: none; }
+  .hub-chip { flex: none; height: 44px; }
+  .hub-chip:active { transform: scale(0.95); }
+}

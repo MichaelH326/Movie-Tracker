@@ -66,9 +66,21 @@ async function fetchJSON(url, timeout = 15000, headers = {}) {
 
 // ============================ Kinora catalog ============================
 
+// Catalog responses are kept for five minutes, so going back or revisiting a page doesn't wait on the server
+// (shared hosts take a moment per request). Each caller gets its own copy, so changing one never touches the cache.
+const responses = new Map();
+const KEEP_MS = 5 * 60 * 1000;
 const rt = (path, params = {}) => {
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== ''));
-  return fetchJSON(`${serverBase()}/api${path}${qs.toString() ? '?' + qs : ''}`);
+  const url = `${serverBase()}/api${path}${qs.toString() ? '?' + qs : ''}`;
+  let hit = responses.get(url);
+  if (!hit || Date.now() - hit.at > KEEP_MS) {
+    hit = { at: Date.now(), data: fetchJSON(url) };
+    hit.data.catch(() => responses.delete(url));
+    responses.set(url, hit);
+    if (responses.size > 300) responses.delete(responses.keys().next().value);
+  }
+  return hit.data.then((d) => structuredClone(d));
 };
 
 const kinora = {
