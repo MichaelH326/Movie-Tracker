@@ -20,14 +20,24 @@ const { chromium } = require('playwright');
     for (let attempt = 1; attempt <= 3; attempt++) {
       const res = await call(s).catch((e) => ({ status: 0, body: { error: e.message } }));
       if (res.status === 200 && res.body.ok) return res.body;
-      console.log(`  step ${s}, attempt ${attempt}: ${res.status} ${res.body.error || ''}`);
+      console.log(`  step ${s}, attempt ${attempt}: ${res.status} ${String(res.body.error || '').slice(0, 160)}`);
+      await page.goto(site + '/', { waitUntil: 'load', timeout: 60000 }).catch(() => {}); // pass the host's check again
       await page.waitForTimeout(3000 * attempt);
     }
     throw new Error(`Install step ${s} failed three times; the live catalog is unchanged.`);
   };
 
-  const status = await call('status');
-  if (status.status !== 200) throw new Error(`install.php status: ${status.status} ${status.body.error || ''}`);
+  // The status answer must be the installer's JSON. Anything else (often the host's JavaScript check, served again
+  // when its cookie lapses) means: pass the check again and ask once more. Never guess "up to date".
+  let status;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    status = await call('status').catch((e) => ({ status: 0, body: { error: e.message } }));
+    if (status.status === 200 && typeof status.body.uploaded === 'string') break;
+    console.log(`  status, attempt ${attempt}: ${status.status} ${String(status.body.error || JSON.stringify(status.body)).slice(0, 160)}`);
+    await page.goto(site + '/', { waitUntil: 'load', timeout: 60000 }).catch(() => {});
+    await page.waitForTimeout(4000 * attempt);
+  }
+  if (status.status !== 200 || typeof status.body.uploaded !== 'string') throw new Error('install.php never gave a usable status; the live catalog is unchanged.');
   const { live, uploaded, chunks } = status.body;
   console.log(`Live catalog: ${live || 'none'}; uploaded: ${uploaded} (${chunks} chunks)`);
   if (live === uploaded) { console.log('Already up to date.'); await browser.close(); return; }
