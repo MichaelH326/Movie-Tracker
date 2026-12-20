@@ -1864,7 +1864,7 @@ body::before {
 }
 @media (max-width: 720px) {
   /* finger-sized hit areas that keep the compact look (the padding is taken back with negative margins) */
-  .t-genres .genre-chip { padding-block: 10px; margin-block: -8px; }
-  .t-genres { row-gap: 2px; margin-block: 6px 8px; }
-  .mh-title { padding-block: 10px; margin-block: -10px; }
+  .t-genres .genre-chip { display: inline-block; padding-block: 8px; margin-block: -8px; }
+  .t-genres { row-gap: 18px; margin-block: 8px 10px; line-height: 1.2; }
+  .mh-title { padding-block: 5px; margin-block: -5px; }
 }
