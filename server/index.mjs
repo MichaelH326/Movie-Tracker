@@ -261,6 +261,13 @@ const routes = [
     const r = db.prepare('SELECT * FROM titles WHERE id = ?').get(id);
     return r ? { ...toMedia(r, { full: true }), recommendations: recommendations(r) } : null;
   }],
+  // Several titles by id, in the order asked (the app's trending row). /api/titles?ids=movie:Q1,tv:tvm2
+  [/^\/api\/titles$/, (_, q) => {
+    const ids = (q.get('ids') || '').split(',').filter((id) => /^(movie|tv):[\w-]+$/.test(id)).slice(0, 60);
+    if (!ids.length) return { items: [] };
+    const rows = new Map(db.prepare(`SELECT * FROM titles WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids).map((r) => [r.id, r]));
+    return { items: ids.filter((id) => rows.has(id)).map((id) => toMedia(rows.get(id))) };
+  }],
   [/^\/api\/find\/imdb\/(tt\d+)$/, ([imdb]) => {
     const r = db.prepare('SELECT * FROM titles WHERE imdb_id = ? ORDER BY popularity DESC LIMIT 1').get(imdb);
     return r ? toMedia(r) : null;

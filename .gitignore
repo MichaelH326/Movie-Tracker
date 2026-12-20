@@ -9,3 +9,4 @@ dist/
 web/api/config.php
 web/api/data/*
 !web/api/data/.htaccess
+web/data/trending.json

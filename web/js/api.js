@@ -393,6 +393,22 @@ export async function search(query, { types = ['movie'] } = {}) {
   return current().search(q, types);
 }
 
+// ============================ trending ============================
+// data/trending.json ranks titles by recent Wikipedia pageviews (scripts/trending.mjs, refreshed on deploy).
+// Returns media in that order from the active catalog, or null when there's no usable list.
+let trendingList;
+export async function trending(type = 'movie', min = 8) {
+  if (trendingList === undefined) {
+    trendingList = await fetchJSON(new URL('../data/trending.json' + new URL(import.meta.url).search, import.meta.url).href, 8000).catch(() => null);
+  }
+  const ids = (trendingList?.[type] || []).map((x) => x.id);
+  if (ids.length < min) return null;
+  let items = [];
+  if (active === 'kinora') items = (await rt('/titles', { ids: ids.join(',') }).catch(() => ({ items: [] }))).items;
+  else if (active === 'snapshot' || await loadSnapshot()) items = ids.map((id) => snap.byId.get(id)).filter(Boolean).map(snapMedia);
+  return items.length >= min ? items : null;
+}
+
 // ============================ matching imported rows ============================
 // Letterboxd and IMDb exports name films by title and year (IMDb also by its id); find the catalog title.
 const norm = (s) => (s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ')

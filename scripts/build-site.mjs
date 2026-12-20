@@ -47,7 +47,7 @@ for (const d of ['js', 'css']) { await cp(`dist/site/${d}`, `dist/site/${A}/${d}
 const apiJs = `dist/site/${A}/js/api.js`;
 const apiCode = await readFile(apiJs, 'utf8');
 if (!apiCode.includes("'../data/snapshot.json'")) throw new Error('snapshot path in api.js not found');
-await writeFile(apiJs, apiCode.replace("'../data/snapshot.json'", "'../../../data/snapshot.json'"));
+await writeFile(apiJs, apiCode.replaceAll("'../data/", "'../../../data/")); // snapshot.json, trending.json
 // The offline cache lists the app files by path.
 const sw = await readFile('dist/site/sw.js', 'utf8');
 await writeFile('dist/site/sw.js', sw.replace(/'(js|css)\//g, `'${A}/$1/`).replace(/const CACHE = '([^']+)'/, `const CACHE = '$1-${v}'`));

@@ -2,7 +2,7 @@
 // that scroll sideways (Netflix-style), with a ranked Top 10 row.
 import { getEntries, getEntry, getSettings, saveEntry, statusLabel } from '../store.js';
 import { h, icon, poster, titleHref, shelf, metaLine, progressBar, plusOne, paletteFor, toast, runtime, statusPicker } from '../ui.js';
-import { section, sectionsFor, provider, top, genres } from '../api.js';
+import { section, sectionsFor, provider, top, genres, trending } from '../api.js';
 import { genreTile } from './genres.js';
 
 export default async function home() {
@@ -25,11 +25,17 @@ export default async function home() {
     ['movie', 'popular', 'Trending now'], ['movie', 'recent', 'New releases'], ['movie', 'upcoming', 'Coming soon'],
     ...(showsEnabled ? [['tv', 'popular', 'Popular shows'], ['tv', 'airing', 'Airing now']] : []),
   ];
-  const [results, t10, gs] = await Promise.all([
+  const [results, t10, gs, hot] = await Promise.all([
     Promise.allSettled(rows.map(([t, k]) => section(t, k))),
     top('movie', 'rated').catch(() => ({ items: [] })),
     genres('movie').catch(() => []),
+    provider() === 'demo' ? null : trending('movie').catch(() => null),
   ]);
+  // Trending (recent Wikipedia pageviews) replaces the all-time popularity list when it's available.
+  if (results[0]?.status === 'fulfilled') {
+    if (hot) results[0] = { status: 'fulfilled', value: { items: hot } };
+    else rows[0] = [rows[0][0], rows[0][1], 'Popular'];
+  }
 
   const pool = (results[0]?.value?.items || []).filter((m) => m.overview && m.poster).slice(0, 6);
   const shown = new Set(pool.map((m) => m.id));

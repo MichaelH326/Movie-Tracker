@@ -15,6 +15,9 @@ const today = new Date().toISOString().slice(0, 10);
 const SERIES = "IFNULL(subtype, '') NOT IN ('Talk Show', 'News', 'Game Show', 'Sports', 'Award Show', 'Variety', 'Panel Show')";
 const movies = db.prepare(`SELECT * FROM titles WHERE type = 'movie' AND overview IS NOT NULL AND date <= ? ORDER BY popularity DESC, awards DESC LIMIT ?`).all(today, opt('movies', 400));
 const upcoming = db.prepare(`SELECT * FROM titles WHERE type = 'movie' AND date > ? ORDER BY popularity DESC LIMIT 24`).all(today);
+// Films out in the last 18 months: what "Trending now" (recent Wikipedia pageviews) mostly shows.
+const since = new Date(Date.now() - 548 * 864e5).toISOString().slice(0, 10);
+const recentFilms = db.prepare(`SELECT * FROM titles WHERE type = 'movie' AND overview IS NOT NULL AND date > ? AND date <= ? ORDER BY popularity DESC LIMIT ?`).all(since, today, opt('recent', 150));
 const shows = db.prepare(`SELECT * FROM titles WHERE type = 'tv' AND overview IS NOT NULL AND ${SERIES} ORDER BY popularity DESC, rating DESC LIMIT ?`).all(opt('shows', 150));
 
 const srcStmt = db.prepare('SELECT source, url FROM sources WHERE title_id = ?');
@@ -28,6 +31,7 @@ db.exec(PEOPLE_SCHEMA);
 const stars = db.prepare('SELECT id FROM people WHERE photo IS NOT NULL OR description IS NOT NULL ORDER BY score DESC LIMIT ?').all(opt('stars', 300)).map((r) => r.id);
 const starSet = new Set(stars);
 const picked = new Set([...movies, ...upcoming, ...shows].map((r) => r.id));
+const recent = recentFilms.filter((r) => !picked.has(r.id) && picked.add(r.id));
 const starTitles = db.prepare(`SELECT t.* FROM credits c JOIN titles t ON t.id = c.title_id
   WHERE c.person_id = ? AND t.overview IS NOT NULL AND t.date <= ? GROUP BY t.id ORDER BY t.popularity DESC, t.awards DESC LIMIT 6`);
 const extraTitles = [];
@@ -35,7 +39,7 @@ for (const id of stars) for (const r of starTitles.all(id, today)) if (!picked.h
 // Leads plus any stars; voice casts of animated films are kept whole (up to 14), they're the whole cast.
 const castOf = (r) => JSON.parse(r.cast_json || '[]').filter((c, i) => i < 8 || (c.voice && i < 14) || starSet.has(personId(c.name))).slice(0, 14);
 
-const titles = [...movies, ...upcoming, ...shows, ...extraTitles].map((r) => ({
+const titles = [...movies, ...upcoming, ...recent, ...shows, ...extraTitles].map((r) => ({
   id: r.id, type: r.type, title: r.title, originalTitle: r.original_title || undefined, year: r.year, date: r.date || undefined,
   overview: trim(r.overview || r.description, 700), genres: JSON.parse(r.genres || '[]'), subgenres: r.subgenres ? JSON.parse(r.subgenres) : undefined, director: r.director || undefined,
   cast: castOf(r).map(({ name, character, voice }) => ({ name, character, ...(voice ? { voice: true } : {}) })),

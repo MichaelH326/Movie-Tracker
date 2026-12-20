@@ -143,3 +143,12 @@ flushChunk();
 const version = hash.digest('hex').slice(0, 12);
 writeFileSync(`${OUT}/manifest.json`, JSON.stringify({ version, builtAt, counts, chunks }, null, 1));
 console.log(`${OUT}: ${chunks.length} chunks, version ${version}`, counts);
+
+// English Wikipedia article → catalog title, for scripts/trending.mjs (which ranks titles by recent pageviews).
+const wiki = {};
+for (const r of db.prepare("SELECT id, enwiki FROM titles WHERE enwiki IS NOT NULL AND enwiki != '' ORDER BY popularity DESC").iterate()) {
+  const k = r.enwiki.replace(/_/g, ' ');
+  if (!wiki[k]) wiki[k] = r.id;
+}
+writeFileSync('catalog/enwiki.json', JSON.stringify(wiki));
+console.log(`catalog/enwiki.json: ${Object.keys(wiki).length} articles`);

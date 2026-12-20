@@ -115,6 +115,14 @@ try {
     send(200, array_merge(to_media($r, true), ['recommendations' => recommendations($r)]));
   }
 
+  // Several titles by id, in the order asked (the app's trending row).
+  if ($route === 'titles') {
+    $ids = array_slice(array_values(array_filter(explode(',', $g('ids')), fn($id) => preg_match('#^(movie|tv):[\w-]+$#', $id))), 0, 60);
+    $byId = [];
+    if ($ids) foreach (q('SELECT * FROM {T}titles WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')', $ids) as $r) $byId[$r['id']] = $r;
+    send(200, ['items' => array_values(array_map(fn($id) => to_media($byId[$id]), array_filter($ids, fn($id) => isset($byId[$id]))))]);
+  }
+
   if (preg_match('#^find/imdb/(tt\d+)$#', $route, $m)) {
     $r = q1('SELECT * FROM {T}titles WHERE imdb_id = ? ORDER BY popularity DESC LIMIT 1', [$m[1]]);
     if (!$r) send(404, ['error' => 'Not found']);

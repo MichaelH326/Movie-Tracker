@@ -16,8 +16,11 @@ name: Deploy site
 on:
   push:
     branches: [main, claude/funny-hopper-oom1wi]
-    paths: ['web/**', 'catalog/mysql/**', 'scripts/build-site.mjs', 'scripts/run-install.cjs', '.github/workflows/deploy-site.yml']
+    paths: ['web/**', 'catalog/**', 'scripts/build-site.mjs', 'scripts/run-install.cjs', 'scripts/trending.mjs', '.github/workflows/deploy-site.yml']
   workflow_dispatch:
+  # Daily, to refresh "Trending now" (GitHub runs schedules from the default branch).
+  schedule:
+    - cron: '17 5 * * *'
 
 concurrency:
   group: deploy-site
@@ -39,6 +42,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Trending (Wikipedia pageviews, last 7 days)
+        timeout-minutes: 3
+        run: node scripts/trending.mjs || echo "Trending unavailable; the app shows popular titles instead"
       - name: Build
         run: KINORA_API=$([ "$HAS_DB" = true ] && echo 1 || echo 0) npm run build:site
       - name: Database config and catalog files
