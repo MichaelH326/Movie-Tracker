@@ -1696,3 +1696,9 @@ body::before {
   .t-watch a, .genres-link, .t-links a { padding-block: 11px; }
   .t-watch { gap: 0; }
 }
+
+.empty-actions { justify-content: center; }
+@media (max-width: 720px) {
+  .page-head .segmented { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; white-space: nowrap; max-width: 100%; }
+  .page-head .segmented a, .page-head .segmented button { flex: none; white-space: nowrap; }
+}

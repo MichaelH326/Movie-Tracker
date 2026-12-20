@@ -25,8 +25,13 @@ function commonsFile(url) {
 
 // Most popular first, so an interrupted or limited run still covers what people browse. Resumable: only
 // titles without an overview are fetched.
-export async function enrichFromWikipedia(db, { concurrency = 4, limit = Infinity } = {}) {
-  const rows = db.prepare("SELECT id, enwiki FROM titles WHERE enwiki IS NOT NULL AND overview IS NULL ORDER BY popularity DESC").all().slice(0, limit);
+// Summaries written before a release ("is an upcoming film", "will be released") go stale once it's out.
+const STALE = "(overview LIKE '%upcoming%' OR overview LIKE '%scheduled to be released%' OR overview LIKE '%will be released%' OR overview LIKE '%is set to be released%')";
+
+export async function enrichFromWikipedia(db, { concurrency = 4, limit = Infinity, stale = false } = {}) {
+  const rows = (stale
+    ? db.prepare(`SELECT id, enwiki FROM titles WHERE enwiki IS NOT NULL AND date <= ? AND ${STALE} ORDER BY popularity DESC`).all(new Date().toISOString().slice(0, 10))
+    : db.prepare("SELECT id, enwiki FROM titles WHERE enwiki IS NOT NULL AND overview IS NULL ORDER BY popularity DESC").all()).slice(0, limit);
   log(`wikipedia: ${rows.length} titles to enrich`);
   const found = []; // { id, overview, url, image, file }
   let next = 0, done = 0;

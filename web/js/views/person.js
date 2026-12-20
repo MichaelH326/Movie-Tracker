@@ -1,7 +1,7 @@
 // Person page: who they are, what they're known for, everything they've been in (by role), and who they
 // work with most. Layout after AniList's staff pages, with Kitsu-style sections.
 import { getEntry, getSettings, statusLabel, STATUSES } from '../store.js';
-import { h, icon, poster, titleHref, card, personCard, shelf } from '../ui.js';
+import { h, icon, poster, titleHref, card, personCard, shelf, onImageFail } from '../ui.js';
 import { person } from '../api.js';
 
 const GROUP_ORDER = ['Acting', 'Voice', 'Directing', 'Creating', 'Writing', 'Production', 'Music', 'Camera', 'Editing', 'Crew'];
@@ -47,7 +47,7 @@ export default async function personView({ params: [id], query }) {
   const initials = p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
   const tint = [...p.name].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
   const photo = h('figure.p-photo', h('div.person-face.large', { style: { '--tint': tint } }, h('span', initials),
-    p.photo && h('img', { src: p.photo, alt: '', onerror: (e) => e.target.remove() })),
+    p.photo && (() => { const img = h('img', { src: p.photo, alt: '' }); onImageFail(img, () => img.remove()); return img; })()),
     p.photoCredit && h('figcaption.small.muted', p.photoCredit.replace(/ · /g, ' ⋅ ')));
 
   const links = Object.entries(p.links || {}).filter(([, u]) => u);

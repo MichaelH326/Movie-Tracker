@@ -48,7 +48,8 @@ export default async function library({ query }) {
     if (!items.length) {
       listHost.replaceChildren(h('div.empty-state',
         h('p', all.length ? 'Nothing matches.' : 'Your library is empty.'),
-        !all.length && h('a.btn', { href: '#/browse' }, 'Find something to watch')));
+        !all.length && h('div.row.empty-actions', h('a.btn', { href: '#/browse' }, 'Find something to watch'),
+          h('a.btn-ghost', { href: '#/settings' }, 'Import from Letterboxd or IMDb'))));
       return;
     }
 
@@ -59,10 +60,11 @@ export default async function library({ query }) {
 
     // Group rows by status when showing everything, like MAL/AniList list pages.
     const groups = status === 'all' ? STATUS_ORDER.map((s) => [s, items.filter((e) => e.status === s)]).filter(([, g]) => g.length) : [[status, items]];
-    listHost.replaceChildren(...groups.map(([s, group]) => h('section.list-group',
+    // One column header, on the first group: the others line up under it.
+    listHost.replaceChildren(...groups.map(([s, group], gi) => h('section.list-group',
       h('h2.list-group-title', { style: { '--c': STATUSES[s].color } }, statusLabel(s, labelType), h('span.count', group.length)),
       h('div.table', { role: 'table' },
-        h('div.tr.th', { role: 'row' }, h('span', ''), h('span', 'Title'), h('span.c', 'Score'), h('span.c.hide-sm', type === 'movie' ? 'Runtime' : type === 'tv' ? 'Progress' : 'Progress / runtime'), h('span', '')),
+        gi === 0 && h('div.tr.th', { role: 'row' }, h('span', ''), h('span', 'Title'), h('span.c', 'Score'), h('span.c.hide-sm', type === 'movie' ? 'Runtime' : type === 'tv' ? 'Progress' : 'Progress / runtime'), h('span', '')),
         group.map(row)))));
   }
 

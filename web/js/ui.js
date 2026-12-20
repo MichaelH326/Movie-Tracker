@@ -137,6 +137,20 @@ function posterArt(media, wrap) {
     h('span.pa-meta', [media.year, media.director ? media.director.split(', ')[0] : media.type === 'tv' ? 'Series' : ''].filter(Boolean).join(' ⋅ '))));
 }
 
+/**
+ * When an image fails, try once more after a short random pause before giving up. Image hosts (Wikimedia) briefly
+ * refuse a burst of thumbnail requests and answer a moment later; without this, a page of 30 faces loses a few.
+ */
+export function onImageFail(img, giveUp) {
+  let retried = false;
+  img.addEventListener('error', function retry() {
+    if (retried) { img.removeEventListener('error', retry); giveUp(); return; }
+    retried = true;
+    const src = img.src;
+    setTimeout(() => { if (img.isConnected) { img.removeAttribute('src'); img.src = src; } else giveUp(); }, 1200 + Math.random() * 1800);
+  });
+}
+
 export function poster(media, size = '') {
   const wrap = h(`div.poster${size ? '.poster-' + size : ''}`);
   if (media.poster) {
@@ -144,7 +158,7 @@ export function poster(media, size = '') {
     img.addEventListener('load', () => img.classList.remove('loading'), { once: true });
     if (img.complete) img.classList.remove('loading');
     // A dead or blocked image falls back to generated art instead of a broken-image icon.
-    img.addEventListener('error', () => { img.remove(); posterArt(media, wrap); }, { once: true });
+    onImageFail(img, () => { img.remove(); posterArt(media, wrap); });
     wrap.append(img);
   } else {
     posterArt(media, wrap);
@@ -444,7 +458,7 @@ export function personCard(p, sub) {
   const face = h('div.person-face', { style: { '--tint': tint } }, h('span', initials));
   if (p.photo) {
     const img = h('img', { src: p.photo, alt: '', loading: 'lazy', decoding: 'async' });
-    img.addEventListener('error', () => img.remove(), { once: true });
+    onImageFail(img, () => img.remove());
     face.append(img);
   }
   return h('a.person-card', { href: `#/person/${p.id}` }, face,

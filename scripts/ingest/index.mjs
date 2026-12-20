@@ -22,6 +22,8 @@
 //   --wiki-posters               store poster links from Wikipedia film infoboxes (no key); --wp-limit N caps a run
 //   --remove-wiki-posters        remove all of those links again
 //   --people                     enrich people pages (Wikidata facts, Commons photos, Wikipedia bios); --people-limit N, --bio-limit N
+//   --show-links                 English Wikipedia links for shows (via Wikidata's TVmaze ids)
+//   --stale-summaries            re-fetch summaries still saying "upcoming" for titles released since
 //   --voices                     voice actors for animated films and shows already in the catalog
 //   --extras                     trailers (YouTube) and where-to-watch links from Wikidata; --show-limit N
 //   --people-images              Wikipedia images for people without a free photo (fair use); --remove-people-images undoes it
@@ -40,6 +42,7 @@ import { buildPeople } from '../../server/people.mjs';
 import { enrichPeople, wikipediaPersonImages, removeWikipediaPersonImages } from './people.mjs';
 import { mediaExtras } from './extras.mjs';
 import { movieVoices, showVoices } from './voices.mjs';
+import { showLinks } from './showlinks.mjs';
 import { extendedMovies } from './extended.mjs';
 import { wikipediaPosters, removeWikipediaPosters } from './wikiposters.mjs';
 import { log, USER_AGENT } from './http.mjs';
@@ -51,7 +54,7 @@ const opt = (name, def) => {
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? Number(args[i + 1]) : def;
 };
 
-const only = ['movies', 'shows', 'wikipedia', 'posters', 'tmdb-images', 'extended', 'wiki-posters', 'remove-wiki-posters', 'people', 'extras', 'people-images', 'remove-people-images', 'voices'].filter(flag);
+const only = ['movies', 'shows', 'wikipedia', 'posters', 'tmdb-images', 'extended', 'wiki-posters', 'remove-wiki-posters', 'people', 'extras', 'people-images', 'remove-people-images', 'voices', 'show-links', 'stale-summaries'].filter(flag);
 const run = (step) => only.length === 0 || only.includes(step);
 const nextYear = new Date().getFullYear() + 1;
 
@@ -102,6 +105,9 @@ else if (flag('tmdb-images')) log('tmdb: set TMDB_API_KEY to fetch TMDB artwork'
 
 // Voice actors (Wikidata P725 for movies, TVmaze voice credits for animated shows) for an existing catalog.
 if (flag('voices')) { await movieVoices(db); await showVoices(db); }
+// Wikipedia articles for shows (via Wikidata's TVmaze ids), and fresh summaries for titles released since.
+if (flag('show-links')) await showLinks(db);
+if (flag('stale-summaries')) await enrichFromWikipedia(db, { stale: true });
 log(`genres: refined for ${refineGenres(db)} movies; subgenres for ${deriveSubgenres(db)} titles`);
 log('people:', buildPeople(db));
 // Photos, dates, birthplaces and bios for the most popular people (free sources; resumable).
