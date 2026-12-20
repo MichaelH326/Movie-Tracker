@@ -40,7 +40,7 @@ export default async function home() {
   const pool = (results[0]?.value?.items || []).filter((m) => m.overview && m.poster).slice(0, 6);
   const shown = new Set(pool.map((m) => m.id));
   const pickOf = (t10.items || []).filter((m) => m.poster && m.overview && !shown.has(m.id))[new Date().getDate() % 5] || null;
-  if (pool.length) root.append(billboard(pool));
+  if (pool.length) root.append(billboard(pool), heroCards(pool)); // the billboard on wide screens, cards on phones (CSS picks)
 
   if (watching.length) {
     page.append(h('section.shelf',
@@ -147,4 +147,23 @@ function criticsPick(m) {
       h('div.pick-actions',
         h('button.btn.btn-light', { type: 'button', onclick: (e) => statusPicker(m, e.currentTarget) }, icon('plus'), 'Add to list'),
         h('a.btn.btn-glass', { href: titleHref(m) }, 'Details'))));
+}
+
+/** Phones: the featured titles as swipeable cards (poster and info side by side, the next card peeking in). */
+function heroCards(items) {
+  return h('section.m-hero', { 'aria-label': 'Featured' },
+    h('div.m-hero-track', items.map((m, i) => {
+      const facts = [m.year, m.runtime ? runtime(m.runtime) : null, m.rating ? (m.ratingSource === 'Metacritic' ? `Metacritic ${m.rating}` : `${m.rating}%`) : null].filter(Boolean);
+      return h('article.m-hero-card', { style: { '--poster-img': `url("${m.poster}")` } },
+        h('div.mh-art', { 'aria-hidden': 'true' }),
+        h('a.mh-poster', { href: titleHref(m), tabIndex: -1 }, h('img', { src: m.poster, alt: '' })),
+        h('div.mh-copy',
+          h('div.mh-tag', `Trending #${i + 1}`),
+          h('a.mh-title', { href: titleHref(m) }, m.title),
+          h('div.mh-facts', facts.join(' · ')),
+          h('p.mh-text', m.overview),
+          h('div.mh-actions',
+            h('button.btn.btn-light.mh-add', { type: 'button', 'aria-label': `Add ${m.title} to a list`, onclick: (e) => statusPicker(m, e.currentTarget) }, icon(getEntry(m.id) ? 'edit' : 'plus'), getEntry(m.id) ? statusLabel(getEntry(m.id).status, m.type) : 'Add'),
+            h('a.btn.btn-glass.mh-more', { href: titleHref(m) }, 'Details'))));
+    })));
 }
