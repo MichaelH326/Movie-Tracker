@@ -56,12 +56,13 @@ export default async function detail({ params: [id], query }) {
           (media.subgenres || []).filter((g) => !media.genres.includes(g)).map((g) => h('a.genre-chip.sub', { href: genreLink(g, media.type) }, g))) : null,
         directors.length ? h('div.t-credit', h('span.muted', isTv ? 'Created by ' : 'Directed by '), names(directors)) : null,
         description(media.overview || media.description || 'No description yet.'),
+        watchLine(media),
         h('div.t-actions', entryBar(media),
           x.trailer && h('button.btn.btn-glass.t-trailer', { type: 'button', onclick: () => openTrailer(media) }, icon('play'), 'Trailer')))),
     h('div.container', h('nav.media-tabs', { 'aria-label': 'Sections' }, tabs.map(([k, label]) =>
       h(`a${k === tab ? '.on' : ''}`, { href: `#/title/${id}${k === 'overview' ? '' : `?tab=${k}`}`, 'aria-current': k === tab ? 'page' : null }, label)))));
 
-  return h('div.media', head, h('div.container.t-body', h('div.t-main', ...mainFor(tab, media, staff)), side(media)));
+  return h('div.media', head, h('div.container.t-body.single', h('div.t-main', ...mainFor(tab, media, staff), tab === 'overview' ? linksFooter(media) : null)));
 }
 
 const genreLink = (g, type) => `#/genre/${encodeURIComponent(g)}${type === 'tv' ? '?type=tv' : ''}`;
@@ -84,13 +85,11 @@ function statStrip(m) {
   const popular = m.rankings?.find((r) => r.kind === 'popular' && r.scope === 'all');
   const tiles = [
     m.rating ? ['Score', m.ratingSource === 'Metacritic' ? `${m.rating}/100` : `${m.rating}%`, m.ratingSource || ''] : null,
-    rated ? ['Ranked', `#${rated.rank}`, 'highest rated'] : null,
-    popular ? ['Popularity', `#${popular.rank}`, 'all time'] : null,
+    rated ? ['Ranked', `#${rated.rank}`, 'highest rated'] : popular ? ['Popularity', `#${popular.rank}`, 'all time'] : null,
     isTv ? (m.episodes ? ['Episodes', String(m.episodes), m.seasons ? `${m.seasons} season${m.seasons > 1 ? 's' : ''}` : ''] : null)
       : (m.runtime ? ['Runtime', runtime(m.runtime), ''] : null),
     m.date ? [isTv ? 'First aired' : 'Released', fmtDate(m.date), ''] : null,
-    m.awards ? ['Awards', String(m.awards), 'won'] : null,
-  ].filter(Boolean);
+  ].filter(Boolean).slice(0, 4); // four figures at most: awards and the rest live in Details
   if (!tiles.length) return null;
   return h('div.stat-strip', tiles.map(([label, value, sub]) => h('div.stat-tile', h('span.st-label', label), h('strong.st-value', value), sub && h('span.st-sub', sub))));
 }
@@ -152,6 +151,28 @@ function specRows(media, staff) {
   ].filter((r) => r && r[1] !== '' && r[1] != null && r[1] !== 0);
 }
 
+/** "Watch on Netflix · Prime Video": the service pages, as one quiet line under the summary. */
+function watchLine(media) {
+  const x = media.extra || {};
+  const watch = [...(x.watch || [])].sort((a, b) => WATCH_ORDER.indexOf(a.name) - WATCH_ORDER.indexOf(b.name)).slice(0, 5);
+  if (!watch.length && !x.freeVideo) return null;
+  return h('div.t-watch', h('span.muted', 'Watch on '),
+    watch.map((w, i) => [i ? h('span.dot', ' · ') : null, h('a', { href: w.url, target: '_blank', rel: 'noopener' }, h('span.avail-dot', { style: { '--svc': SERVICE_COLORS[w.name] || 'var(--accent)' } }), w.name)]),
+    x.freeVideo ? [watch.length ? h('span.dot', ' · ') : null, h('a', { href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(x.freeVideo)}`, target: '_blank', rel: 'noopener' }, 'Free on Wikimedia Commons')] : null);
+}
+
+/** Links and tags, small, at the end of the page. */
+function linksFooter(media) {
+  const x = media.extra || {};
+  const links = Object.entries(media.links || {}).filter(([, url]) => url);
+  const tags = (x.tags || []).filter((t) => !media.genres?.some((g) => g.toLowerCase() === t.toLowerCase())).slice(0, 12);
+  if (!links.length && !x.website && !tags.length) return null;
+  return h('footer.t-footer',
+    links.length || x.website ? h('div.t-links', x.website && h('a', { href: x.website, target: '_blank', rel: 'noopener' }, 'Official site', icon('ext')),
+      links.map(([k, url]) => h('a', { href: url, target: '_blank', rel: 'noopener' }, LINK_NAMES[k] || k, icon('ext')))) : null,
+    tags.length ? h('div.tag-list', tags.map((t) => h('span.tag-item', t))) : null);
+}
+
 function side(media) {
   const x = media.extra || {};
   const links = Object.entries(media.links || {}).filter(([, url]) => url);
@@ -197,7 +218,10 @@ function mainFor(tab, media, staff) {
     ].filter(Boolean);
   }
 
-  const out = [section('Details', h('dl.spec', specRows(media, staff).map(([k, v]) => h('div.spec-row', h('dt', k), h('dd', v)))))];
+  const rows = specRows(media, staff);
+  const specList = (list) => h('dl.spec', list.map(([k, v]) => h('div.spec-row', h('dt', k), h('dd', v))));
+  const out = [section('Details', h('div', specList(rows.slice(0, 6)),
+    rows.length > 6 ? h('details.more-details', h('summary', `All details (${rows.length})`), specList(rows.slice(6))) : null))];
   // Voice cast gets its own row (all of it, for animation); on-screen cast keeps the usual one.
   const { onScreen, voices } = splitCast(media.cast);
   const more = (media.cast?.length > 12 || staff.length) && `#/title/${media.id}?tab=cast`;

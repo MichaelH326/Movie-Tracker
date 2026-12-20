@@ -32,8 +32,9 @@ export default async function home() {
   ]);
 
   const pool = (results[0]?.value?.items || []).filter((m) => m.overview && m.poster).slice(0, 6);
+  const shown = new Set(pool.map((m) => m.id));
+  const pickOf = (t10.items || []).filter((m) => m.poster && m.overview && !shown.has(m.id))[new Date().getDate() % 5] || null;
   if (pool.length) root.append(billboard(pool));
-  const hint = entries.length ? null : (h('p.home-hint', icon('plus'), 'Press ', h('strong', '+'), ' on any title to add it to a list, or ', h('a.inline-link', { href: '#/settings' }, 'import your Letterboxd or IMDb history'), '. Your library stays in this browser.'));
 
   if (watching.length) {
     page.append(h('section.shelf',
@@ -42,14 +43,16 @@ export default async function home() {
   }
   if (planning.length) page.append(shelf('Up next', planning.slice(0, 20).map((e) => e.media), '#/list?status=planning'));
 
+  // Home rows show real posters first; the generated stand-ins are for lists where every title matters.
+  const withArt = (items) => { const a = items.filter((m) => m.poster); return a.length >= 8 ? a : items; };
   const ranked = t10.items?.length
-    ? shelf(t10.by === 'rated' ? 'Top 10 movies of all time' : 'All-time favourites', t10.items, '#/top', { ranked: true }) : null;
+    ? shelf(t10.by === 'rated' ? 'Top 10 movies of all time' : 'All-time favourites', withArt(t10.items), '#/top', { ranked: true }) : null;
   results.forEach((r, i) => {
     const [t, k, title] = rows[i];
-    if (r.status === 'fulfilled') page.append(shelf(title, r.value.items, `#/browse?${t === 'tv' ? 'type=tv&' : ''}section=${k}`));
+    if (r.status === 'fulfilled') page.append(shelf(title, withArt(r.value.items), `#/browse?${t === 'tv' ? 'type=tv&' : ''}section=${k}`));
     if (i === 0 && ranked) page.append(ranked);
-    if (i === 0 && hint) page.append(hint);
     if (i === 1 && gs.length) page.append(genreRail(gs));
+    if (i === 1 && pickOf) page.append(criticsPick(pickOf));
   });
   root.append(page);
   return root;
@@ -122,4 +125,20 @@ function genreRail(gs) {
   return h('section.shelf.rail',
     h('header.shelf-head', h('h2', 'Browse by genre'), h('a.more', { href: '#/genres' }, 'All genres', icon('chevron'))),
     h('div.rail-body', h('div.rail-track.genre-track', broad.map((g) => genreTile(g, 'movie')))));
+}
+
+/** One title, large: a change of pace between the rows. */
+function criticsPick(m) {
+  const score = m.rating ? (m.ratingSource === 'Metacritic' ? `Metacritic ${m.rating}` : `${m.rating}% critics`) : '';
+  return h('section.pick', { style: { '--poster-img': `url("${m.poster}")` } },
+    h('div.pick-art', { 'aria-hidden': 'true' }),
+    h('a.pick-poster', { href: titleHref(m), tabIndex: -1 }, h('img', { src: m.poster, alt: '' })),
+    h('div.pick-copy',
+      h('div.pick-label', 'Critics’ pick'),
+      h('h2.pick-title', h('a', { href: titleHref(m) }, m.title)),
+      h('div.pick-facts', [m.year, m.runtime ? runtime(m.runtime) : null, score, (m.genres || []).slice(0, 2).join(' · ')].filter(Boolean).join('  ·  ')),
+      h('p.pick-text', m.overview),
+      h('div.pick-actions',
+        h('button.btn.btn-light', { type: 'button', onclick: (e) => statusPicker(m, e.currentTarget) }, icon('plus'), 'Add to list'),
+        h('a.btn.btn-glass', { href: titleHref(m) }, 'Details'))));
 }

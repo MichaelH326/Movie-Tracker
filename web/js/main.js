@@ -16,15 +16,15 @@ import genresView, { genreView } from './views/genres.js';
 const routes = [
   [/^\/?$/, home, 'home'],
   [/^\/browse$/, browse, 'browse'],
-  [/^\/genres$/, genresView, 'genres'],
-  [/^\/genre\/([^/]+)$/, genreView, 'genres'],
+  [/^\/genres$/, genresView, 'browse'],
+  [/^\/genre\/([^/]+)$/, genreView, 'browse'],
   [/^\/top$/, topView, 'top'],
   [/^\/people$/, peopleView, 'people'],
   [/^\/person\/(person:[a-z0-9-]+)$/, personView, 'people'],
   [/^\/search$/, search, 'search'],
   [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, 'browse'],
   [/^\/list$/, library, 'list'],
-  [/^\/stats$/, stats, 'stats'],
+  [/^\/stats$/, stats, 'list'],
   [/^\/settings$/, settings, 'settings'],
   [/^\/imdb\/(tt\d+)$/, async ({ params: [imdb] }) => {
     const media = await findByImdb(imdb);
@@ -36,15 +36,13 @@ const routes = [
 const NAV = [
   ['home', '#/', 'Home'],
   ['browse', '#/browse', 'Browse'],
-  ['genres', '#/genres', 'Genres'],
   ['top', '#/top', 'Top 100'],
   ['people', '#/people', 'People'],
   ['list', '#/list', 'Library'],
-  ['stats', '#/stats', 'Stats'],
 ];
 const TAB_ICONS = { home: 'home', browse: 'grid', top: 'trophy', people: 'user', list: 'library', settings: 'gear' };
 // Phones: five tabs at the bottom; Settings sits behind the gear in the header.
-const MOBILE_NAV = NAV.filter(([k]) => k !== 'stats' && k !== 'genres').map(([k, href, label]) => [k, href, k === 'top' ? 'Top' : label]);
+const MOBILE_NAV = NAV.map(([k, href, label]) => [k, href, k === 'top' ? 'Top' : label]);
 
 function parseHash() {
   const raw = location.hash.replace(/^#/, '') || '/';

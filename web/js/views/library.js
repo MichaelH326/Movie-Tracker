@@ -71,6 +71,7 @@ export default async function library({ query }) {
   const root = h('div.page',
     h('header.page-head',
       h('h1', 'Library'),
+      h('a.btn-ghost.small.lib-stats', { href: '#/stats' }, icon('trophy'), 'Your stats'),
       settings.showsEnabled && h('div.segmented', { role: 'tablist', 'aria-label': 'Media type' },
         [['', 'All'], ['movie', 'Movies'], ['tv', 'Shows']].map(([t, label]) =>
           h(`a${type === t ? '.on' : ''}`, { href: href({ type: t }), role: 'tab', 'aria-selected': String(type === t) }, label))),

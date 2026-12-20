@@ -1349,6 +1349,72 @@ body::before {
 [data-theme='light'] .genre-hero::before { background: radial-gradient(70% 120% at 85% 20%, hsl(var(--tile-h) 60% 70% / 0.45), transparent 70%); }
 
 /* =====================================================================================================
+   Calm. Less on screen at once: images carry the page, text is one or two lines, one feature per screen.
+   ===================================================================================================== */
+:root { --space: 44px; }
+
+/* stand-in posters: a soft tinted card with the title, no shapes or giant numerals */
+.poster-blank { background: linear-gradient(165deg, color-mix(in srgb, var(--ac) 26%, #17171e), #0f0f14 72%); color: #f1f1f4; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06); }
+.poster-blank::after, .pa-shape, .pa-year { display: none; }
+.pa, .pl-band .pa, .pl-frame .pa { justify-content: flex-end; text-align: left; padding: 10cqw; }
+.pa-title { font-family: var(--display); text-transform: none; font-weight: 700; font-stretch: 105%; letter-spacing: -0.01em; line-height: 1.08; font-size: calc(var(--k) * 0.62cqw); }
+.pa-meta, .pl-frame .pa-meta, .pl-band .pa-meta { position: static; margin: 4cqw 0 0; font-size: 6.2cqw; letter-spacing: 0; text-transform: none; opacity: 0.55; }
+
+/* home rows: posters with a single line of title */
+.home-root .rail .card-meta { display: none; }
+.home-root .rail .card-title { font-size: 13.5px; font-weight: 500; color: var(--text); -webkit-line-clamp: 1; }
+.home-root .rail .card:hover .card-title { color: var(--heading); }
+.shelf-head .more { color: var(--muted); opacity: 0.8; }
+.shelf-head .more:hover { opacity: 1; color: var(--heading); }
+
+/* banner: no label above the title, slim progress dots instead of thumbnails */
+.bb-tag { display: none; }
+.bb-thumbs { left: var(--gutter); right: auto; bottom: clamp(150px, 19vh, 200px); gap: 0; }
+.bb-thumb, .bb-thumb.on { box-sizing: content-box; width: 6px; height: 6px; aspect-ratio: auto; padding: 12px 4px; border-radius: 50%; opacity: 1;
+  background: color-mix(in srgb, var(--heading) 30%, transparent); background-clip: content-box; box-shadow: none; transform: none; transition: width 0.3s ease, background-color 0.3s; }
+.bb-thumb img { display: none; }
+.bb-thumb.on { width: 22px; border-radius: 3px; background-color: var(--heading); }
+
+/* critics' pick: one title, large */
+.pick { position: relative; isolation: isolate; overflow: hidden; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); align-items: center;
+  margin: 8px calc(-1 * var(--gutter)) var(--space); padding: clamp(32px, 5vw, 64px) var(--gutter); }
+.pick-art { position: absolute; inset: -60px; z-index: -2; background: var(--poster-img) center 30% / cover; filter: blur(48px) saturate(1.3) brightness(0.55); opacity: 0.9;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent); }
+.pick::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, transparent 20%, color-mix(in srgb, var(--bg) 55%, transparent));
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent); }
+.pick-poster { display: block; width: clamp(150px, 16vw, 230px); border-radius: 12px; overflow: hidden; box-shadow: 0 30px 70px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.08); }
+.pick-poster img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; }
+.pick-copy { max-width: 620px; color: var(--heading); }
+.pick-label { color: var(--accent); font-weight: 600; font-size: 14px; margin-bottom: 8px; }
+.pick-title { font-size: clamp(30px, 3.6vw, 48px); font-stretch: 118%; font-weight: 800; letter-spacing: -0.03em; line-height: 1.02; margin: 0 0 10px; }
+.pick-title a:hover { color: inherit; }
+.pick-facts { color: var(--heading); opacity: 0.75; font-size: 14.5px; margin-bottom: 14px; white-space: pre-wrap; }
+.pick-text { font-size: 15.5px; line-height: 1.6; opacity: 0.85; margin: 0 0 20px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.pick-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+[data-theme='light'] .pick-art { filter: blur(48px) saturate(1.2) brightness(1.05); opacity: 0.6; }
+[data-theme='light'] .pick-copy { color: var(--heading); }
+
+/* title page: one column below the header */
+.t-body.single { display: block; }
+.t-body.single .m-section, .t-body.single .t-footer { max-width: 1180px; }
+.t-watch { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; margin-top: 16px; font-size: 14.5px; }
+.t-watch a { display: inline-flex; align-items: center; gap: 6px; color: var(--heading); font-weight: 600; }
+.t-watch a:hover { color: var(--accent); }
+.t-watch .dot { color: var(--muted); margin: 0 8px; }
+.t-watch .avail-dot { width: 8px; height: 8px; }
+.more-details summary { cursor: pointer; padding: 14px 0 4px; color: var(--muted); font-weight: 600; list-style: none; }
+.more-details summary::-webkit-details-marker { display: none; }
+.more-details summary::after { content: ' +'; }
+.more-details[open] summary::after { content: ' −'; }
+.more-details summary:hover { color: var(--heading); }
+.t-footer { display: grid; gap: 14px; margin-top: var(--space); padding-top: 20px; border-top: 1px solid var(--line); }
+.t-links { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+.t-links a { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; font-size: 14px; }
+.t-links a:hover { color: var(--heading); }
+.t-links .icon { width: 13px; height: 13px; opacity: 0.6; }
+.lib-stats { margin-left: auto; }
+
+/* =====================================================================================================
    Responsive rules. Kept last on purpose: earlier sections set desktop values unconditionally, so every
    size-specific override lives here where nothing later can undo it.
    ===================================================================================================== */
@@ -1608,4 +1674,25 @@ body::before {
   .gh-fan { display: none; }
   .decade-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: calc(-1 * var(--gutter)); padding-right: var(--gutter); }
   .decade-tile { flex: none; min-width: 84px; height: 48px; }
+}
+
+@media (max-width: 860px) {
+  .bb-thumbs { left: auto; bottom: auto; justify-self: center; }
+  .pick { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
+  .pick-copy { display: grid; justify-items: center; }
+  .pick-actions { justify-content: center; }
+}
+@media (max-width: 720px) {
+  :root { --space: 30px; }
+  .pick { padding: 28px var(--gutter) 32px; gap: 18px; }
+  .pick-poster { width: min(150px, 40vw); }
+  .pick-text { -webkit-line-clamp: 3; font-size: 14.5px; }
+  .t-watch { justify-content: center; }
+}
+@media (max-width: 720px) {
+  .stat-strip, .p-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; justify-items: center; }
+}
+@media (pointer: coarse) {
+  .t-watch a, .genres-link, .t-links a { padding-block: 11px; }
+  .t-watch { gap: 0; }
 }
