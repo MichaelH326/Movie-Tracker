@@ -11,9 +11,9 @@ const genreHref = (name, type) => `#/genre/${encodeURIComponent(name)}${type ===
 const plural = (n, type) => `${n.toLocaleString()} ${type === 'tv' ? (n === 1 ? 'show' : 'shows') : (n === 1 ? 'movie' : 'movies')}`;
 const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950, 1940, 1930, 1920];
 
-/** A tile: the genre's colour, its three best-known posters fanned on the right, name and count on the left. */
+/** A tile: the genre's three best-known posters fanned on the right, name and count on the left. */
 export function genreTile(g, type, size = '') {
-  return h(`a.genre-tile${size ? '.' + size : ''}`, { href: genreHref(g.name, type), style: { '--tile-h': hue(g.name) } },
+  return h(`a.genre-tile${size ? '.' + size : ''}`, { href: genreHref(g.name, type) },
     h('span.gt-fan', { 'aria-hidden': 'true' }, (g.posters || []).slice(0, 3).reverse().map((src) => h('img', { src, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }))),
     h('span.gt-text', h('span.gt-name', g.name), g.count ? h('span.gt-count', plural(g.count, type)) : null));
 }
