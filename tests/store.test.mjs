@@ -53,3 +53,43 @@ test('export and import round-trip', () => {
   assert.equal(store.importData(json), 1);
   assert.equal(store.getEntry(movie.id).score, 90);
 });
+
+test('restoring keeps the newer copy of a title', () => {
+  store.saveEntry(movie, { status: 'planning' });
+  const old = JSON.parse(store.exportData());
+  old.entries[movie.id].updatedAt -= 1000;
+  store.saveEntry(movie, { status: 'completed', score: 80 });
+  old.entries['movie:9'] = { ...old.entries[movie.id], id: 'movie:9' };
+  store.importData(JSON.stringify(old));
+  assert.equal(store.getEntry(movie.id).score, 80);
+  assert.ok(store.getEntry('movie:9'));
+  assert.throws(() => store.importData('{"entries":null}'), /Not a Kinora backup/);
+});
+
+test('the backup note waits for a real library, and stays away after a backup or “Not now”', () => {
+  const add = (n) => { for (let i = 0; i < n; i++) store.saveEntry({ ...movie, id: `movie:b${i}` }, { status: 'completed' }); };
+  const later = Date.now() + 31 * 24 * 60 * 60 * 1000;
+  add(4);
+  assert.equal(store.backupDue(), false);
+  add(5);
+  assert.equal(store.backupDue(), true);
+  store.updateDevice({ backupNoteAt: Date.now() });
+  assert.equal(store.backupDue(), false);
+  assert.equal(store.backupDue(later), true);
+  store.updateDevice({ backupAt: Date.now() + 1 });
+  assert.equal(store.backupDue(later), false); // nothing changed since the backup
+  store.updateDevice({ backupAt: Date.now() - 1000 });
+  assert.equal(store.backupDue(later), true);
+});
+
+test('a backup leaves out what belongs to this browser, and restoring into an empty one counts as backed up', () => {
+  store.updateDevice({ welcomeClosed: true });
+  store.saveEntry(movie, { status: 'planning' });
+  const json = store.exportData();
+  assert.equal(JSON.parse(json).device, undefined);
+  store.clearAll();
+  assert.equal(store.getDevice().backupAt, 0);
+  store.importData(json);
+  assert.equal(store.getDevice().backupAt, Date.parse(JSON.parse(json).exportedAt));
+  assert.equal(store.getDevice().welcomeClosed, true);
+});

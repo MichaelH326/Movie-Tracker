@@ -193,7 +193,10 @@ async function render({ keepScroll = false, restore = null } = {}) {
   if (restore) {
     window.scrollTo({ top: restore.y, behavior: 'instant' });
     document.querySelectorAll('.rail-track').forEach((t, i) => { if (restore.rails[i]) t.scrollLeft = restore.rails[i]; });
-  } else window.scrollTo({ top: keepScroll ? scrollY : 0, behavior: 'instant' });
+  } else {
+    window.scrollTo({ top: keepScroll ? scrollY : 0, behavior: 'instant' });
+    if (!keepScroll && query.at) document.getElementById(query.at)?.scrollIntoView({ behavior: 'instant' }); // a link to one part of a page
+  }
   settle?.();
   syncBar();
 }
@@ -244,6 +247,8 @@ subscribe(debounce(async () => {
   render({ keepScroll: true });
 }, 30));
 render();
+
+window.addEventListener('kinora:search', openSearch); // “Add a movie” on Home
 
 document.addEventListener('keydown', (e) => {
   if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) {
