@@ -1,7 +1,7 @@
 // Home: featured titles, then what you're in the middle of, then rows of posters
 // that scroll sideways (Netflix-style), with a ranked Top 10 row.
 import { getEntries, getEntry, getSettings, statusLabel } from '../store.js';
-import { h, icon, poster, titleHref, shelf, metaLine, progressBar, plusOne, runtime, statusPicker, markWatched, quickRating } from '../ui.js';
+import { h, icon, poster, titleHref, shelf, metaLine, progressBar, plusOne, runtime, statusPicker, markWatched, quickRating, onImageFail } from '../ui.js';
 import { section, sectionsFor, provider, top, genres, trending } from '../api.js';
 import { genreTile } from './genres.js';
 
@@ -84,6 +84,13 @@ export default async function home() {
   return root;
 }
 
+/** A featured poster; the image host sometimes refuses a burst of requests, so a failed one is tried again. */
+function art(m) {
+  const img = h('img', { src: m.poster, alt: '' });
+  onImageFail(img, () => { img.style.visibility = 'hidden'; });
+  return img;
+}
+
 function continueItem(e) {
   const m = e.media;
   return h('div.continue-item',
@@ -104,7 +111,7 @@ function billboard(items) {
     const genres = (m.genres || []).slice(0, 3);
     const facts = [m.year, m.type === 'tv' ? (m.episodes ? `${m.episodes} episodes` : 'Series') : m.runtime ? runtime(m.runtime) : null, m.rating ? (m.ratingSource === 'Metacritic' ? `Metacritic ${m.rating}` : m.type === 'tv' ? `${m.rating}% on TVmaze` : `${m.rating}% critics`) : null].filter(Boolean);
     return h(`article.bb-slide${i ? '' : '.on'}`, { 'aria-hidden': i ? 'true' : 'false' },
-      h('a.bb-poster', { href: titleHref(m), tabIndex: -1, 'aria-hidden': 'true' }, h('img', { src: m.poster, alt: '' })),
+      h('a.bb-poster', { href: titleHref(m), tabIndex: -1, 'aria-hidden': 'true' }, art(m)),
       h('div.bb-copy',
         h('h2.bb-title', h('a', { href: titleHref(m) }, m.title)),
         h('div.bb-facts', facts.map((f) => h('span', f)), genres.length ? h('span.bb-genres', genres.join(' · ')) : null),
@@ -113,7 +120,7 @@ function billboard(items) {
           h('button.btn.btn-light', { type: 'button', onclick: (e) => statusPicker(m, e.currentTarget) }, icon(getEntry(m.id) ? 'edit' : 'plus'), getEntry(m.id) ? statusLabel(getEntry(m.id).status, m.type) : 'Add to list'),
           h('a.btn.btn-glass', { href: titleHref(m) }, icon('info'), 'More info'))));
   });
-  const thumbs = items.map((m, i) => h(`button.bb-thumb${i ? '' : '.on'}`, { type: 'button', 'aria-label': `Show ${m.title}`, 'aria-current': i ? 'false' : 'true', onclick: () => show(i) }, h('img', { src: m.poster, alt: '' })));
+  const thumbs = items.map((m, i) => h(`button.bb-thumb${i ? '' : '.on'}`, { type: 'button', 'aria-label': `Show ${m.title}`, 'aria-current': i ? 'false' : 'true', onclick: () => show(i) }, art(m)));
   const el = h('section.billboard', { 'aria-roledescription': 'carousel', 'aria-label': 'Featured' },
     slides, h('div.bb-thumbs', thumbs));
   // Swipe left or right on touch screens.
@@ -144,7 +151,7 @@ function genreRail(gs) {
 function criticsPick(m) {
   const metacritic = m.ratingSource === 'Metacritic';
   return h('section.pick',
-    h('a.pick-poster', { href: titleHref(m), tabIndex: -1 }, h('img', { src: m.poster, alt: '' }),
+    h('a.pick-poster', { href: titleHref(m), tabIndex: -1 }, art(m),
       m.rating ? h('span.stub', h('strong', metacritic ? m.rating : `${m.rating}%`), h('span.stub-by', metacritic ? 'Metacritic' : 'Critics')) : null),
     h('div.pick-copy',
       h('div.pick-label', 'Critics’ pick'),
@@ -163,7 +170,7 @@ function heroCards(items, label) {
       const facts = [m.year, m.runtime ? runtime(m.runtime) : null, m.rating ? (m.ratingSource === 'Metacritic' ? `Metacritic ${m.rating}` : `${m.rating}%`) : null].filter(Boolean);
       const entry = getEntry(m.id);
       return h('article.m-hero-card',
-        h('a.mh-poster', { href: titleHref(m), tabIndex: -1 }, h('img', { src: m.poster, alt: '' })),
+        h('a.mh-poster', { href: titleHref(m), tabIndex: -1 }, art(m)),
         h('div.mh-copy',
           h('div.mh-tag', label(m)),
           h('a.mh-title', { href: titleHref(m) }, m.title),
