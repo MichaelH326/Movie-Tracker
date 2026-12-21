@@ -113,13 +113,6 @@ export function popularPeople(db, { department = '', page = 1, size = 30 } = {})
   return { items: rows.map(personCard), page: p, totalPages: Math.max(1, Math.ceil(total / size)), total };
 }
 
-export function searchPeople(db, q, limit = 12) {
-  const terms = q.normalize('NFKD').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 6);
-  if (!terms.length) return [];
-  return db.prepare(`SELECT p.* FROM people_fts JOIN people p ON p.id = people_fts.id WHERE people_fts MATCH ?
-    ORDER BY bm25(people_fts) - p.score / 400.0 LIMIT ?`).all(terms.map((t) => `"${t}"*`).join(' '), limit).map(personCard);
-}
-
 /** Everything for a person page; titles come back through toMedia so cards render as usual. */
 export function personDetail(db, id, toMedia) {
   const p = db.prepare('SELECT * FROM people WHERE id = ?').get(id);

@@ -7,6 +7,7 @@
 
 import { getSettings } from './store.js';
 import { SEED } from './seed.js';
+import { titleDoc, personDoc, searchDocs } from './match.js';
 
 let active = 'demo';
 let meta = null;
@@ -102,7 +103,7 @@ const kinora = {
   },
   sorts: () => [['popularity', 'Popularity'], ['newest', 'Newest'], ['oldest', 'Oldest'], ['title', 'Title'], ['rating', 'Rating']],
   section: (type, key, page) => rt(`/section/${type}/${key}`, { page }),
-  search: async (q, types) => (await rt('/search', { q, types: types.join(',') })).items,
+  search: (q, types, typos) => rt('/search', { q, types: types.join(','), typos: typos ? undefined : 0 }),
   genres: (type) => rt('/genres', { type }),
   discover: (type, { genre, sort, page, year, decade, status }) => rt(`/discover/${type}`, { genre, sort, page, year, decade, status }),
   top: (type, by, page) => rt(`/top/${type}`, { by, page }),
@@ -183,11 +184,15 @@ const tmdb = {
     return { items: data.results.map((r) => fromTmdb(r, type, gmap)), totalPages: data.total_pages };
   },
   async search(q, types) {
-    const results = await Promise.all(types.map(async (type) => {
-      const [data, gmap] = await Promise.all([tmdbFetch(`/search/${type}`, { query: q, include_adult: false }), tmdbGenreMap(type)]);
+    const run = async (query, year) => (await Promise.all(types.map(async (type) => {
+      const [data, gmap] = await Promise.all([tmdbFetch(`/search/${type}`, { query, year, include_adult: false }), tmdbGenreMap(type)]);
       return data.results.map((r) => fromTmdb(r, type, gmap));
-    }));
-    return results.flat().sort((a, b) => b.votes - a.votes);
+    }))).flat().sort((a, b) => b.votes - a.votes);
+    // TMDB does its own matching, but reads a year in the words as part of the title.
+    const dated = q.match(/^(.+?)\s+\(?((?:18|19|20)\d\d)\)?$/);
+    let items = await run(q);
+    if (!items.length && dated) items = await run(dated[1], dated[2]);
+    return { items, people: [], close: false };
   },
   async genres(type) {
     return Object.entries(await tmdbGenreMap(type)).map(([id, name]) => ({ id, name }));
@@ -232,7 +237,7 @@ const demo = {
   sections: { movie: [{ key: 'popular', title: 'Catalog' }], tv: [{ key: 'popular', title: 'Catalog' }] },
   sorts: () => [['popularity', 'Default'], ['newest', 'Newest'], ['title', 'Title']],
   section: async (type) => ({ items: seedOf(type), totalPages: 1 }),
-  search: async (q, types) => SEED.filter((x) => types.includes(x.type) && (x.title.toLowerCase().includes(q) || x.director.toLowerCase().includes(q))),
+  search: async (q, types, typos) => searchDocs(q, SEED.filter((x) => types.includes(x.type)).map((x) => titleDoc(x, [x.director])), [], { typos }),
   genres: async (type) => [...new Set(seedOf(type).flatMap((x) => x.genres))].sort().map((name) => ({ id: name, name })),
   async discover(type, { genre, sort }) {
     let items = seedOf(type).filter((x) => !genre || x.genres.includes(genre));
@@ -318,12 +323,11 @@ const snapshot = {
     }[key];
     return pageOf(pick ? pick() : [], page);
   },
-  async search(q, types) {
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const hay = (t) => `${t.title} ${t.originalTitle || ''} ${t.director || ''} ${(t.cast || []).map((c) => c.name).join(' ')}`.toLowerCase();
-    return snap.titles.filter((t) => types.includes(t.type) && words.every((w) => hay(t).includes(w)))
-      .sort((a, b) => Number(b.title.toLowerCase().startsWith(words[0])) - Number(a.title.toLowerCase().startsWith(words[0])) || byPop(a, b))
-      .slice(0, 40).map(snapMedia);
+  async search(q, types, typos) {
+    snap.docs ||= snap.titles.map((t) => titleDoc(t, [t.director || '', ...(t.cast || []).map((c) => c.name)]));
+    snap.faces ||= [...snapshotPeople().values()].map((p) => personDoc(p, p.score));
+    const res = searchDocs(q, snap.docs.filter((d) => types.includes(d.ref.type)), snap.faces, { typos });
+    return { ...res, items: res.items.map(snapMedia), people: res.people.map(snapCard) };
   },
   async genres(type) {
     // Counts and the posters of each genre's three most popular titles, as the catalog servers return them.
@@ -399,10 +403,14 @@ export const discover = (type, opts = {}) => current().discover(type, { page: 1,
 export const findByImdb = (imdbId) => current().findByImdb(imdbId);
 export const top = (type, by = 'rated', page = 1) => current().top(type, by, page);
 
+/**
+ * Titles and people for what was typed, best first: { items, people, close }. Forgives spacing, punctuation, a year and
+ * typos (match.js). close: nothing matched as typed, so these are the nearest names.
+ */
 export async function search(query, { types = ['movie'] } = {}) {
   const q = query.trim().toLowerCase();
-  if (!q) return [];
-  return current().search(q, types);
+  if (!q) return { items: [], people: [], close: false };
+  return current().search(q, types, true);
 }
 
 // ============================ trending ============================
@@ -455,7 +463,7 @@ export async function matchTitle({ imdb, title, year, type }) {
     if (m) return m;
   }
   if (!title) return null;
-  const results = await current().search(title.trim().toLowerCase(), type ? [type] : ['movie', 'tv']).catch(() => []);
+  const results = await current().search(title.trim().toLowerCase(), type ? [type] : ['movie', 'tv'], false).then((r) => r.items).catch(() => []);
   return pickByYear(results.filter((m) => norm(m.title) === norm(title) || norm(m.originalTitle) === norm(title)), year, type);
 }
 
@@ -597,16 +605,4 @@ export async function popularPeople({ department = '', page = 1 } = {}) {
     return { items: all.slice((pg - 1) * size, pg * size), totalPages: Math.max(1, Math.ceil(all.length / size)) };
   }
   return { items: [], totalPages: 1 };
-}
-
-export async function searchPeople(q, types = ['movie']) {
-  const text = q.trim().toLowerCase();
-  if (!text) return [];
-  if (active === 'kinora') return (await rt('/search', { q: text, types: types.join(',') })).people || [];
-  if (active === 'snapshot') {
-    const words = text.split(/\s+/);
-    return [...snapshotPeople().values()].filter((p) => words.every((w) => p.name.toLowerCase().includes(w)))
-      .sort((a, b) => b.score - a.score).slice(0, 8).map(snapCard);
-  }
-  return [];
 }
