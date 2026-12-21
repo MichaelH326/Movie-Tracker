@@ -7,7 +7,7 @@
 //   /api/genres?type=movie
 //   /api/section/:type/:key?page=               popular | acclaimed | recent | upcoming | classics | airing | top_rated
 //   /api/discover/:type?genre=&sort=&page=      sort: popularity | newest | oldest | title | rating
-//   /api/search?q=&types=movie,tv
+//   /api/search?q=&types=movie,tv&typos=        typos=0: only what matches as typed
 //   /api/title/:id                              full record + recommendations + attribution
 //   /api/find/imdb/:tt
 import { createServer } from 'node:http';
@@ -16,8 +16,9 @@ import { existsSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { openDb, getMeta, LICENSES, DB_PATH } from './db.mjs';
 import { coversEnabled, lookupCovers, storeCovers, pendingCoverRows } from './covers.mjs';
-import { PEOPLE_SCHEMA, personId, popularPeople, searchPeople, personDetail } from './people.mjs';
+import { PEOPLE_SCHEMA, personId, popularPeople, personCard, personDetail } from './people.mjs';
 import { SUBGENRE_NAMES } from '../scripts/ingest/genres.mjs';
+import { titleDoc, personDoc, searchDocs } from '../web/js/match.js';
 
 const PORT = Number(process.env.PORT) || 8787;
 const WEB = resolve('web');
@@ -149,17 +150,21 @@ const SORTS = {
   rating: 'rating IS NULL, rating DESC, popularity DESC',
 };
 
-function search(q, types) {
-  // Prefix-match every word: "dark kni" → dark* kni*
-  const terms = q.normalize('NFKD').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 8);
-  if (!terms.length) return [];
-  const match = terms.map((t) => `"${t}"*`).join(' ');
-  const rows = db.prepare(`
-    SELECT t.*, bm25(titles_fts, 0, 10.0, 6.0, 1.0) AS score FROM titles_fts
-    JOIN titles t ON t.id = titles_fts.id
-    WHERE titles_fts MATCH ? AND t.type IN (${types.map(() => '?').join(',')})
-    ORDER BY score - t.popularity / 12.0 LIMIT 40`).all(match, ...types);
-  return rows.map((r) => toMedia(r));
+// Every title and person, ready for match.js. Read again when an ingest (another connection) has changed the catalog.
+let index = null;
+function searchIndex() {
+  const version = db.prepare('PRAGMA data_version').get().data_version;
+  if (index?.version === version) return index;
+  const titles = db.prepare('SELECT id, type, title, original_title AS originalTitle, year, popularity, director, cast_json FROM titles').all()
+    .map(({ director, cast_json, ...t }) => titleDoc(t, [director || '', ...JSON.parse(cast_json || '[]').slice(0, 6).map((c) => c.name)]));
+  const people = db.prepare('SELECT id, name, score FROM people').all().map((p) => personDoc(p, p.score));
+  return (index = { version, titles, people });
+}
+function search(q, types, typos) {
+  const { titles, people } = searchIndex();
+  const res = searchDocs(q, titles.filter((d) => types.includes(d.ref.type)), people, { typos });
+  const title = db.prepare('SELECT * FROM titles WHERE id = ?'), person = db.prepare('SELECT * FROM people WHERE id = ?');
+  return { items: res.items.map((t) => toMedia(title.get(t.id))), people: res.people.map((p) => personCard(person.get(p.id))), close: res.close };
 }
 
 function recommendations(r) {
@@ -255,7 +260,7 @@ const routes = [
   }],
   [/^\/api\/search$/, (_, q) => {
     const types = (q.get('types') || 'movie').split(',').filter((t) => t === 'movie' || t === 'tv');
-    return { items: search(q.get('q') || '', types.length ? types : ['movie']), people: searchPeople(db, q.get('q') || '', 8) };
+    return search(q.get('q') || '', types.length ? types : ['movie'], q.get('typos') !== '0');
   }],
   [/^\/api\/title\/((?:movie|tv):[\w-]+)$/, ([id]) => {
     const r = db.prepare('SELECT * FROM titles WHERE id = ?').get(id);

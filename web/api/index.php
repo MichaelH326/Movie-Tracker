@@ -1,10 +1,11 @@
 <?php
 // Kinora catalog API for PHP + MySQL hosting. Same routes and JSON as server/index.mjs:
 //   /api/meta  /api/genres?type=  /api/section/:type/:key  /api/discover/:type  /api/top/:type
-//   /api/search?q=&types=  /api/title/:id  /api/find/imdb/:tt  /api/people  /api/person/:id  /api/covers?ids=
+//   /api/search?q=&types=&typos=  /api/title/:id  /api/find/imdb/:tt  /api/people  /api/person/:id  /api/covers?ids=
 // .htaccess rewrites /api/<route> to index.php?route=<route>.
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
+require __DIR__ . '/search.php';
 
 $route = trim((string)($_GET['route'] ?? ''), '/');
 $g = fn(string $k, string $def = '') => isset($_GET[$k]) ? (string)$_GET[$k] : $def;
@@ -88,24 +89,11 @@ try {
     send(200, array_merge($res, ['by' => $by, 'hasRatings' => $hasRatings]));
   }
 
-  // ---- search: every word must start a word of the title, original title, director or top cast ----
+  // ---- search: forgives spacing, punctuation, a year and typos (search.php) ----
   if ($route === 'search') {
     $types = array_values(array_intersect(explode(',', $g('types', 'movie')), ['movie', 'tv'])) ?: ['movie'];
-    $t = terms($g('q'));
-    $items = []; $people = [];
-    if ($t) {
-      $like = array_map(fn($w) => '% ' . addcslashes($w, '%_\\') . '%', $t);
-      $all = implode(' AND ', array_fill(0, count($t), 'search_text LIKE ?'));
-      $inTitle = implode(' AND ', array_fill(0, count($t), 'search_title LIKE ?'));
-      $ph = implode(',', array_fill(0, count($types), '?'));
-      // Title matches first, then by popularity (the Node server's bm25 ranking, approximated).
-      $rows = q("SELECT *, ($inTitle) AS in_title FROM {T}titles WHERE $all AND type IN ($ph) ORDER BY in_title DESC, popularity DESC LIMIT 40",
-        array_merge($like, $like, $types));
-      $items = array_map('to_media', $rows);
-      $pw = implode(' AND ', array_fill(0, count($t), 'search_name LIKE ?'));
-      $people = array_map('person_card', q("SELECT * FROM {T}people WHERE $pw ORDER BY score DESC LIMIT 8", $like));
-    }
-    send(200, ['items' => $items, 'people' => $people]);
+    $res = search_catalog($g('q'), $types, $g('typos', '1') !== '0');
+    send(200, ['items' => array_map('to_media', $res['items']), 'people' => array_map('person_card', $res['people']), 'close' => $res['close']]);
   }
 
   // ---- title page ----

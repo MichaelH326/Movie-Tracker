@@ -2,7 +2,8 @@
 // to tell apart and adding it doesn't need its page. Before you type: recent searches and popular titles.
 import { getEntry, getSettings, saveEntry, statusLabel } from '../store.js';
 import { h, icon, poster, titleHref, metaLine, personCard, cardGrid, statusPicker, toast } from '../ui.js';
-import { search as searchApi, searchPeople, section, provider } from '../api.js';
+import { search as searchApi, section, provider } from '../api.js';
+import { fitsTitle, isNameSearch } from '../match.js';
 
 const RECENT = 'kinora:recent-searches';
 const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT)) || []; } catch { return []; } };
@@ -14,21 +15,20 @@ export default async function search({ query }) {
   const q = (query.q || '').trim();
   if (!q) return start();
   const types = getSettings().showsEnabled ? ['movie', 'tv'] : ['movie'];
-  const [items, people] = await Promise.all([searchApi(q, { types }), searchPeople(q, types).catch(() => [])]);
+  const { items, people, close } = await searchApi(q, { types });
   const root = h('div.page', h('header.page-head', h('h1.search-title', items.length || people.length ? `Results for “${q}”` : `No results for “${q}”`)));
   if (!items.length && !people.length) {
-    root.append(h('p.empty', provider() !== 'demo' ? 'Check the spelling, or try fewer words.' : 'This is the demo catalog. Connect a catalog in Settings to search everything.'));
+    root.append(...await noResults(q));
     return root;
   }
+  if (close) root.append(h('p.search-note', 'Nothing matches that exactly. These are the closest names.'));
 
   const titles = items.length ? h('section.shelf', people.length ? h('h2.section-title', 'Titles') : null,
     h('div.result-list', items.map((m) => resultRow(m, q)))) : null;
   const faces = people.length ? h('section.shelf', h('h2.section-title', 'People'),
     h('div.people-grid.row-scroll', { onclick: (e) => { if (e.target.closest('a')) remember(q); } }, people.map((p) => personCard(p)))) : null;
   // Titles first, unless the words are someone's name and no title has them.
-  const has = (s) => s?.toLowerCase().includes(q.toLowerCase());
-  const nameSearch = has(people[0]?.name) && !items.some((m) => has(m.title));
-  root.append(...(nameSearch ? [faces, titles] : [titles, faces]).filter(Boolean));
+  root.append(...(isNameSearch(q, items, people) ? [faces, titles] : [titles, faces]).filter(Boolean));
   return root;
 }
 
@@ -46,6 +46,26 @@ function resultRow(m, q) {
     button);
 }
 
+/** Nothing found, even allowing for typos: say what to try, then offer somewhere to go. */
+async function noResults(q) {
+  if (provider() === 'demo') return [h('p.empty', 'This is the demo catalog. Connect a catalog in ', h('a', { href: '#/settings' }, 'Settings'), ' to search everything.')];
+  // Shows are hidden until they're turned on, so a show's name finds nothing: say so instead of blaming the spelling.
+  const hidden = getSettings().showsEnabled ? null : (await searchApi(q, { types: ['tv'] }).catch(() => null))?.items[0];
+  const show = hidden && fitsTitle(q, hidden) ? hidden : null;
+  return [
+    h('p.search-note', show ? `“${show.title}” is a TV show, and shows are turned off.`
+      : 'Check the spelling, or try fewer words. You can also search for a director or an actor.'),
+    h('div.row.search-next', show && h('a.btn', { href: '#/settings' }, 'Turn on shows in Settings'), h('a.btn-ghost', { href: '#/browse' }, 'Browse by genre')),
+    await popularShelf(),
+  ].filter(Boolean);
+}
+
+async function popularShelf() {
+  const popular = await section('movie', 'popular').catch(() => null);
+  if (!popular?.items?.length) return null;
+  return h('section.shelf', h('header.shelf-head', h('h2', 'Popular movies')), cardGrid(popular.items.slice(0, 18)));
+}
+
 /** Nothing typed yet. */
 async function start() {
   const root = h('div.page', h('header.page-head', h('h1', 'Search')));
@@ -56,7 +76,7 @@ async function start() {
     h('div.recent', past.map((q) => h('a.hub-chip', { href: `#/search?q=${encodeURIComponent(q)}` }, icon('search'), q))));
     root.append(box);
   }
-  const popular = await section('movie', 'popular').catch(() => null);
-  if (popular?.items?.length) root.append(h('section.shelf', h('header.shelf-head', h('h2', 'Popular movies')), cardGrid(popular.items.slice(0, 18))));
+  const popular = await popularShelf();
+  if (popular) root.append(popular);
   return root;
 }

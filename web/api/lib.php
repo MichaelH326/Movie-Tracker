@@ -58,6 +58,15 @@ function q(string $sql, array $params = []): array {
   $res = $stmt->get_result();
   return $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
 }
+/** Like q(), one row at a time as they arrive, for reading a whole table. Finish the loop before the next query. */
+function rows(string $sql, array $params = []): Generator {
+  $stmt = db()->prepare(str_replace('{T}', LIVE, $sql));
+  if ($params) $stmt->bind_param(str_repeat('s', count($params)), ...$params);
+  $stmt->execute();
+  $res = $stmt->get_result();
+  while ($r = $res->fetch_assoc()) yield $r;
+  $res->free();
+}
 function q1(string $sql, array $params = []): ?array { $r = q($sql, $params); return $r[0] ?? null; }
 
 function send(int $status, $body): void {
@@ -74,7 +83,8 @@ function shift_years(int $n): string { return gmdate('Y-m-d', strtotime(($n >= 0
 
 /** Lower case, accents stripped, punctuation to spaces: the same shape as the exported search_* columns. */
 function norm_text(string $s): string {
-  if (class_exists('Normalizer')) $s = preg_replace('/\p{Mn}+/u', '', Normalizer::normalize($s, Normalizer::FORM_D)) ?? $s;
+  if (!preg_match('/[^\x00-\x7f]/', $s)) return trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower(str_replace('&', ' and ', $s)))); // plain ASCII: same result, much faster
+  if (class_exists('Normalizer')) $s = preg_replace('/[\x{300}-\x{36f}]+/u', '', Normalizer::normalize($s, Normalizer::FORM_KD) ?: $s) ?? $s;
   elseif (function_exists('iconv')) { $t = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s); if ($t !== false) $s = $t; }
   $s = mb_strtolower(str_replace('&', ' and ', $s), 'UTF-8');
   return trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', $s) ?? '');

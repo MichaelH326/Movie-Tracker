@@ -522,11 +522,6 @@ body.searching .search-cancel { display: block; }
 .filter-bar { margin-bottom: var(--s3); }
 .filter { display: grid; gap: var(--s1); min-width: 0; }
 .filter-label { color: var(--heading); font-size: var(--t-s); font-weight: 600; }
-.filter-bar > .filter:first-child { margin-bottom: var(--s3); }
-.filter-bar > .filter:first-child .filter-label { display: none; }
-.filter-search { display: flex; align-items: center; gap: var(--s2); height: 46px; padding: 0 var(--s3); border-radius: var(--r-2); background: var(--raised); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
-.filter-search:focus-within { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent), 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
-.filter-search input { flex: 1; min-width: 0; width: 100%; height: 100%; padding: 0; border: 0; background: none; box-shadow: none; }
 .filter-chips { display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--gutter)); padding: 2px var(--gutter); }
 .filter-chips::-webkit-scrollbar { display: none; }
 .filter-chips .filter { position: relative; flex: none; }
@@ -540,6 +535,8 @@ body.searching .search-cancel { display: block; }
 .pager { display: flex; align-items: center; justify-content: center; gap: var(--s4); margin-top: var(--s6); }
 
 .search-title { overflow-wrap: anywhere; font-size: var(--t-2xl) !important; }
+.search-note { margin: 0 0 var(--s4); color: var(--muted); }
+.search-next { margin-bottom: var(--s6); }
 .result-list { display: grid; }
 .result { display: flex; align-items: center; gap: var(--s3); min-width: 0; padding: var(--s2) 0; border-top: 1px solid var(--line); }
 .result-link { flex: 1; display: flex; align-items: center; gap: var(--s3); min-width: 0; }
@@ -867,9 +864,6 @@ button.more { padding: 0; border: 0; background: none; cursor: pointer; }
   .gh-fan img:nth-child(3) { right: 0; transform: rotate(6deg); }
   .genre-hero-inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); gap: var(--s6); align-items: center; }
   .genre-hero { padding: var(--s6) 0 var(--s4); }
-  .filter-bar { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 4fr); gap: var(--s4); align-items: end; }
-  .filter-bar > .filter:first-child { margin: 0; }
-  .filter-bar > .filter:first-child .filter-label { display: block; }
   .filter-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s4); margin: 0; padding: 0; overflow: visible; }
   .filter-chips .filter-label { position: static; width: auto; height: auto; clip: auto; }
   .filter-chips select { width: 100%; height: 46px; }

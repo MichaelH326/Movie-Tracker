@@ -45,7 +45,7 @@ async function runSearch() {
   const t = ++token;
   if (!text) { results = null; draw(); return; }
   try {
-    const items = await search(text, { types: getSettings().showsEnabled ? ['movie', 'tv'] : ['movie'] });
+    const { items } = await search(text, { types: getSettings().showsEnabled ? ['movie', 'tv'] : ['movie'] });
     if (t === token) { results = items.slice(0, 12); draw(); }
   } catch (err) {
     if (t === token) body.replaceChildren(h('p.empty', err.message));

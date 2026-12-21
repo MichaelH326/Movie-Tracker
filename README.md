@@ -110,7 +110,7 @@ The server (`server/index.mjs`, no dependencies, Node ≥ 22.13 for built-in SQL
 | Endpoint | |
 |---|---|
 | `GET /api/meta` | Counts, build time, sources and licenses |
-| `GET /api/search?q=&types=movie,tv` | Full-text search over titles, original titles, directors and cast |
+| `GET /api/search?q=&types=movie,tv` | Search over titles, original titles, directors and cast. Forgives spacing, punctuation, a release year and typos (`web/js/match.js`, and `web/api/search.php` for PHP). `typos=0` keeps only what matches as typed |
 | `GET /api/section/:type/:key` | Movies: `popular`, `recent`, `upcoming`, `acclaimed`, `classics`. Shows: `popular`, `airing`, `top_rated`, `recent`, `classics` |
 | `GET /api/discover/:type?genre=&sort=` | Sort by `popularity`, `newest`, `oldest`, `title` or `rating` |
 | `GET /api/title/:id` | Full record, recommendations, external links, attribution |
@@ -182,6 +182,7 @@ web/
   css/app.css                               all styling (dark and light themes)
   js/store.js                               library, settings, activity, scores, import/export
   js/api.js                                 catalog providers: Kinora server, TMDB, demo
+  js/match.js                               search matching: spacing, years, typos, ranking
   js/seed.js                                demo catalog
   js/ui.js                                  DOM helper, cards, entry editor, toasts
   js/views/*.js                             home, browse, search, detail, library, stats, settings
@@ -203,7 +204,7 @@ The design takes **AniList**, **Kitsu** and **MyAnimeList** as references and ap
 - **Look (after AniList):** deep navy surfaces, one red-pink accent, the Overpass typeface, cover cards whose hover popover shows date, score, credit and genre chips, and uppercase section heads.
 - **Title pages (after Kitsu):** a full-width banner with the cover overlapping it, an "Add to List" button with a status menu, a favourite heart, and tabs for Overview, Cast, Staff and Episodes. Overview has a library box, relations, two-sided character/actor cards and recommendations.
 - **Information density (after MyAnimeList):** a sidebar of data rows (format, duration, status, dates, season, broadcast, score, popularity rank, studios, source, genres, country, language, rating, budget, box office, alternative titles) with ranking badges ("#1 Most popular 2008"). The Top 100 page is a ranked table, and shows have a per-episode watch list.
-- **Browse (after AniList search):** a labelled filter bar (search, genres, year, status, sort, format) with removable filter chips.
+- **Browse (after AniList search):** a labelled filter bar (genres, year, status, sort, format) with removable filter chips.
 
 Rows without data are hidden. Run `npm run ingest -- --extended` (opt-in) to add Wikidata's staff, studios, source material, sequels, MPA ratings, budgets, critic scores and streaming links to the title pages.
 
