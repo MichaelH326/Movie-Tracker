@@ -84,7 +84,7 @@ export default async function browse({ query }) {
     const broad = gs.filter((g) => g.kind !== 'subgenre' && (g.count ?? 1)).sort((a, b) => (b.count || 0) - (a.count || 0));
     root.append(h('section.hub',
       h('div.hub-head', h('h2', 'Genres'), h('a.more', { href: `#/genres${tq}` }, 'All genres & subgenres', icon('chevron'))),
-      h('div.hub-row', broad.map((g) => h('a.hub-chip', { href: `#/genre/${encodeURIComponent(g.name)}${tq}`, style: { '--tile-h': [...g.name].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 11) % 360 } }, g.name))),
+      h('div.hub-row', broad.map((g) => h('a.hub-chip', { href: `#/genre/${encodeURIComponent(g.name)}${tq}` }, g.name))),
       h('div.hub-head', h('h2', 'Decades')),
       h('div.hub-row', [2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950, 1940, 1930, 1920].map((d) => h('a.hub-chip.decade', { href: href({ decade: String(d) }) }, `${d}s`)))));
   } // h() skips null children

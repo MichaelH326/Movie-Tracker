@@ -1,7 +1,7 @@
 // Ranked lists in the spirit of MyAnimeList's "Top" pages and AniList's Top 100: big rank numbers,
 // cover, title with genre chips, score, format and year.
 import { getSettings, getEntry, saveEntry, statusLabel, STATUSES } from '../store.js';
-import { h, icon, poster, titleHref, runtime, toast, paletteFor } from '../ui.js';
+import { h, icon, poster, titleHref, runtime, toast } from '../ui.js';
 import { top } from '../api.js';
 
 export default async function topView({ query }) {
@@ -33,8 +33,7 @@ export default async function topView({ query }) {
 function rankRow(m, rank) {
   const entry = getEntry(m.id);
   const isTv = m.type === 'tv';
-  const [, accent] = paletteFor(m);
-  return h('li.rank-row', { style: { '--card-ac': accent } },
+  return h('li.rank-row',
     h('span.rank-num', { class: rank <= 3 ? `rank-num top${rank}` : 'rank-num' }, `#${rank}`),
     h('a.rank-cover', { href: titleHref(m), tabIndex: -1 }, poster(m, 'sm')),
     h('div.rank-main',

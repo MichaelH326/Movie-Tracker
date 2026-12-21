@@ -89,7 +89,7 @@ export default async function settings() {
             keyStatus.textContent = `That key didn’t work: ${err.message}`;
           }
         },
-      }, keyInput, h('button.btn', { type: 'submit' }, 'Save')),
+      }, keyInput, h('button.btn-ghost', { type: 'submit' }, 'Save')),
       keyStatus,
       h('p.attribution.small.muted', 'This product uses the TMDB API but is not endorsed or certified by TMDB.')),
 
@@ -133,7 +133,7 @@ function catalogPanel(s) {
         [['auto', 'Automatic'], ['kinora', 'Kinora server'], ['tmdb', 'TMDB'], ['demo', 'Demo set']]
           .map(([v, l]) => h('option', { value: v, selected: v === s.catalog }, l)))),
     h('form.key-row', { onsubmit: (e) => { e.preventDefault(); updateSettings({ serverUrl: urlInput.value.trim() }); toast('Catalog server saved'); } },
-      urlInput, h('button.btn', { type: 'submit' }, 'Save')),
+      urlInput, h('button.btn-ghost', { type: 'submit' }, 'Save')),
     meta?.sources && h('ul.source-list.small', meta.sources.map((src) =>
       h('li', h('a', { href: src.url, target: '_blank', rel: 'noopener' }, src.name), h('span.muted', ` ⋅ ${src.license}`)))),
     meta?.builtAt && h('p.small.muted', `Catalog built ${new Date(meta.builtAt).toLocaleDateString()}.`));

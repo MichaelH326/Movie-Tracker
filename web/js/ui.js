@@ -451,11 +451,10 @@ export function quickRating(media) {
 
 // ---------- people ----------
 
-/** Person tile: portrait photo (or initials on a tint from their name), name, and what they're known for. */
+/** Person tile: portrait photo (or initials), name, and what they're known for. */
 export function personCard(p, sub) {
   const initials = p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
-  const tint = [...p.name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
-  const face = h('div.person-face', { style: { '--tint': tint } }, h('span', initials));
+  const face = h('div.person-face', h('span', initials));
   if (p.photo) {
     const img = h('img', { src: p.photo, alt: '', loading: 'lazy', decoding: 'async' });
     onImageFail(img, () => img.remove());
@@ -463,5 +462,5 @@ export function personCard(p, sub) {
   }
   return h('a.person-card', { href: `#/person/${p.id}` }, face,
     h('div.person-name', p.name),
-    h('div.person-sub', sub ?? [p.department, p.credits ? `${p.credits} credits` : ''].filter(Boolean).join(' ⋅ ')));
+    h('div.person-sub', sub ?? [p.department, p.credits ? `${p.credits} ${p.credits === 1 ? 'credit' : 'credits'}` : ''].filter(Boolean).join(' ⋅ ')));
 }

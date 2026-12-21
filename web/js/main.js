@@ -126,7 +126,7 @@ function applySettings() {
   const s = getSettings();
   document.documentElement.dataset.theme = s.theme;
   document.documentElement.dataset.shows = s.showsEnabled ? 'on' : 'off';
-  searchInput.placeholder = matchMedia('(max-width: 520px)').matches ? 'Search' : s.showsEnabled ? 'Search titles & people…' : 'Search movies & people…';
+  searchInput.placeholder = matchMedia('(max-width: 520px)').matches ? 'Search' : s.showsEnabled ? 'Search titles and people' : 'Search movies and people';
 }
 
 async function render({ keepScroll = false, restore = null } = {}) {
@@ -162,8 +162,6 @@ async function render({ keepScroll = false, restore = null } = {}) {
   if (!keepScroll && !restore && node instanceof Element) node.classList.add('view-enter');
   main.replaceChildren(node);
   document.body.classList.toggle('deep', !TOP_LEVEL.has(path) && path !== '/search');
-  // Pages that open on a full-bleed hero tuck it under a see-through top bar.
-  document.body.classList.toggle('has-hero', Boolean(main.querySelector('.t-head, .p-hero, .genre-hero')));
   if (restore) {
     window.scrollTo({ top: restore.y, behavior: 'instant' });
     document.querySelectorAll('.rail-track').forEach((t, i) => { if (restore.rails[i]) t.scrollLeft = restore.rails[i]; });
@@ -174,7 +172,6 @@ async function render({ keepScroll = false, restore = null } = {}) {
 let lastY = 0;
 function syncBar() {
   const y = window.scrollY;
-  document.body.classList.toggle('scrolled', y > 24);
   // Like a native app: the top bar slides away while you scroll down and comes back as soon as you scroll up.
   if (Math.abs(y - lastY) > 6) {
     document.body.classList.toggle('bar-hidden', y > lastY && y > 160 && !document.body.classList.contains('searching'));

@@ -57,7 +57,7 @@ export default async function home() {
   // Home rows show real posters first; the generated stand-ins are for lists where every title matters.
   const withArt = (items) => { const a = items.filter((m) => m.poster); return a.length >= 8 ? a : items; };
   const ranked = t10.items?.length
-    ? shelf(t10.by === 'rated' ? 'Top 10 movies of all time' : 'All-time favourites', withArt(t10.items), '#/top', { ranked: true }) : null;
+    ? shelf(t10.by === 'rated' ? 'Top 10 movies of all time' : 'All-time favorites', withArt(t10.items), '#/top', { ranked: true }) : null;
   // The featured titles are already at the top of the page, so the first row carries on after them.
   const rest = (items) => { const a = items.filter((m) => !shown.has(m.id)); return a.length >= 8 ? a : items; };
   results.forEach((r, i) => {

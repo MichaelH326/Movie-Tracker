@@ -2,7 +2,7 @@
 // then your library actions and the trailer in one row), then a details spec sheet, cast, crew, relations and similar titles. Where-to-watch
 // links and rankings sit in the side column; the trailer has its own Media tab.
 import { getEntry, getSettings, saveEntry, statusLabel, STATUSES } from '../store.js';
-import { h, icon, poster, runtime, card, shelf, onImageFail, progressBar, plusOne, paletteFor, toast, statusPicker, quickRating } from '../ui.js';
+import { h, icon, poster, runtime, card, shelf, onImageFail, progressBar, plusOne, toast, statusPicker, quickRating } from '../ui.js';
 import { details, coverSource, personSlug, peopleAvailable } from '../api.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
@@ -41,10 +41,9 @@ export default async function detail({ params: [id], query }) {
     (x.trailer || x.freeVideo) && ['media', 'Media'],
   ].filter(Boolean);
   const tab = tabs.some(([k]) => k === query.tab) ? query.tab : 'overview';
-  const [pbg, pac] = paletteFor(media);
   const directors = staff.filter((s) => s.role === 'Director' || s.role === 'Creator').map((s) => s.name);
 
-  const head = h('section.t-head', { style: { '--hero-bg': pbg, '--hero-ac': pac, ...(media.poster ? { '--poster-img': `url("${media.poster}")` } : {}) } },
+  const head = h('section.t-head',
     h('div.container.t-head-grid',
       h('figure.t-cover', poster(media, 'lg'), media.posterCredit && h('figcaption.small.muted', media.posterCredit.replace(/ · /g, ' ⋅ '))),
       h('div.t-info',
@@ -111,8 +110,8 @@ function entryBar(media) {
     onclick: (e) => statusPicker(media, e.currentTarget),
   }, entry ? [h('span.status-btn-dot'), statusLabel(entry.status, media.type)] : [icon('plus'), 'Add to list'], icon('chevron'));
   const fav = h(`button.fav-btn${entry?.favorite ? '.on' : ''}`, {
-    type: 'button', 'aria-pressed': String(Boolean(entry?.favorite)), 'aria-label': entry?.favorite ? 'Remove from favourites' : 'Add to favourites', title: 'Favourite',
-    onclick: () => { const on = !getEntry(media.id)?.favorite; saveEntry(media, { favorite: on, ...(getEntry(media.id) ? {} : { status: 'planning' }) }); toast(on ? 'Added to favourites' : 'Removed from favourites'); },
+    type: 'button', 'aria-pressed': String(Boolean(entry?.favorite)), 'aria-label': entry?.favorite ? 'Remove from favorites' : 'Add to favorites', title: 'Favorite',
+    onclick: () => { const on = !getEntry(media.id)?.favorite; saveEntry(media, { favorite: on, ...(getEntry(media.id) ? {} : { status: 'planning' }) }); toast(on ? 'Added to favorites' : 'Removed from favorites'); },
   }, icon('heart'));
   return h('div.entry-bar',
     h('div.entry-main', statusBtn, fav),
@@ -157,7 +156,7 @@ function watchLine(media) {
   const watch = [...(x.watch || [])].sort((a, b) => WATCH_ORDER.indexOf(a.name) - WATCH_ORDER.indexOf(b.name)).slice(0, 5);
   if (!watch.length && !x.freeVideo) return null;
   return h('div.t-watch', h('span.muted', 'Watch on '),
-    watch.map((w, i) => [i ? h('span.dot', ' · ') : null, h('a', { href: w.url, target: '_blank', rel: 'noopener' }, h('span.avail-dot', { style: { '--svc': SERVICE_COLORS[w.name] || 'var(--accent)' } }), w.name)]),
+    watch.map((w, i) => [i ? h('span.dot', ' · ') : null, h('a', { href: w.url, target: '_blank', rel: 'noopener' }, w.name)]),
     x.freeVideo ? [watch.length ? h('span.dot', ' · ') : null, h('a', { href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(x.freeVideo)}`, target: '_blank', rel: 'noopener' }, 'Free on Wikimedia Commons')] : null);
 }
 
@@ -182,8 +181,8 @@ function side(media) {
     media.rankings?.length ? h('div.side-card', h('h3', 'Rankings'), h('div.rankings', media.rankings.map((r) => h(`div.rank.${r.kind}`, icon(r.kind === 'rated' ? 'star' : 'heart'),
       h('span', h('strong', `#${r.rank}`), ` ${r.kind === 'rated' ? 'Highest rated' : 'Most popular'} ${r.scope === 'all' ? 'all time' : r.scope}`))))) : null,
     watch.length || x.freeVideo ? h('div.side-card', h('h3', 'Available on'),
-      h('ul.avail-list', watch.map((w) => h('li', h('a', { href: w.url, target: '_blank', rel: 'noopener' }, h('span.avail-dot', { style: { '--svc': SERVICE_COLORS[w.name] || 'var(--accent)' } }), w.name, icon('ext')))),
-        x.freeVideo && h('li', h('a', { href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(x.freeVideo)}`, target: '_blank', rel: 'noopener' }, h('span.avail-dot', { style: { '--svc': 'var(--st-completed)' } }), 'Free on Wikimedia Commons', icon('ext')))),
+      h('ul.avail-list', watch.map((w) => h('li', h('a', { href: w.url, target: '_blank', rel: 'noopener' }, w.name, icon('ext')))),
+        x.freeVideo && h('li', h('a', { href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(x.freeVideo)}`, target: '_blank', rel: 'noopener' }, 'Free on Wikimedia Commons', icon('ext')))),
       watch.length ? h('p.small.muted.avail-note', 'Service pages for this title; availability varies by region.') : null) : null,
     links.length || x.website ? h('div.side-card', h('h3', 'Links'), h('ul.avail-list',
       x.website && h('li', h('a', { href: x.website, target: '_blank', rel: 'noopener' }, 'Official site', icon('ext'))),
@@ -294,7 +293,6 @@ function episodes(media) {
 
 // ---------- trailers & where to watch ----------
 
-const SERVICE_COLORS = { Netflix: '#e50914', 'Prime Video': '#00a8e1', 'Disney+': '#1a3fd1', 'Apple TV': '#444b55', Hulu: '#1ce783', Max: '#2a3bff', Plex: '#e5a00d' };
 
 // These are the title's pages on each service (from Wikidata), not a promise it's streaming in your region,
 // so the wording says "Find on"; Plex's page lists where it can be streamed, rented or bought.
