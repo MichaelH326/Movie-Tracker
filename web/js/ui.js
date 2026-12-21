@@ -472,6 +472,7 @@ let closePrompt = null;
 /** A small card at the bottom of the screen: rate this film, or carry on. It never blocks the page. */
 export function ratePrompt(media, { undo } = {}) {
   closePrompt?.();
+  document.querySelector('.toasts')?.replaceChildren(); // they'd sit on top of the card
   const el = h('section.rate-prompt', { 'aria-label': `Rate ${media.title}` },
     h('header.rp-head', poster(media, 'xs'),
       h('div.rp-copy', undo && h('div.rp-done', icon('check'), 'Marked as ', statusLabel('completed', media.type).toLowerCase()), h('div.rp-title', media.title)),
