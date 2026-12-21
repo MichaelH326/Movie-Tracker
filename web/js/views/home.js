@@ -1,7 +1,7 @@
 // Home: featured titles, then what you're in the middle of, then rows of posters
 // that scroll sideways (Netflix-style), with a ranked Top 10 row.
-import { getEntries, getEntry, getSettings, saveEntry, statusLabel } from '../store.js';
-import { h, icon, poster, titleHref, shelf, metaLine, progressBar, plusOne, toast, runtime, statusPicker } from '../ui.js';
+import { getEntries, getEntry, getSettings, statusLabel } from '../store.js';
+import { h, icon, poster, titleHref, shelf, metaLine, progressBar, plusOne, runtime, statusPicker, markWatched, quickRating } from '../ui.js';
 import { section, sectionsFor, provider, top, genres, trending } from '../api.js';
 import { genreTile } from './genres.js';
 
@@ -11,6 +11,9 @@ export default async function home() {
   const byUpdated = (a, b) => b.updatedAt - a.updatedAt;
   const watching = entries.filter((e) => e.status === 'watching').sort(byUpdated);
   const planning = entries.filter((e) => e.status === 'planning').sort((a, b) => b.createdAt - a.createdAt);
+
+  // Only recent ones: an imported library can hold hundreds of unrated films.
+  const unrated = entries.filter((e) => e.status === 'completed' && !e.score && Date.now() - e.updatedAt < 30 * 864e5).sort(byUpdated).slice(0, 2);
 
   const page = h('div.page.home');
   const root = h('div.home-root');
@@ -37,9 +40,11 @@ export default async function home() {
     else rows[0] = [rows[0][0], rows[0][1], 'Popular'];
   }
 
-  const pool = (results[0]?.value?.items || []).filter((m) => m.overview && m.poster).slice(0, 6);
+  // Suggestions are for something new: titles you've finished or dropped aren't featured.
+  const seen = (m) => ['completed', 'dropped'].includes(getEntry(m.id)?.status);
+  const pool = (results[0]?.value?.items || []).filter((m) => m.overview && m.poster && !seen(m)).slice(0, 6);
   const shown = new Set(pool.map((m) => m.id));
-  const pickOf = (t10.items || []).filter((m) => m.poster && m.overview && !shown.has(m.id))[new Date().getDate() % 5] || null;
+  const pickOf = (t10.items || []).filter((m) => m.poster && m.overview && !shown.has(m.id) && !seen(m))[new Date().getDate() % 5] || null;
   const rankOf = (m) => (hot ? `Trending #${hot.indexOf(m) + 1}` : 'Popular');
   if (pool.length) root.append(billboard(pool), heroCards(pool, rankOf)); // the billboard on wide screens, cards on phones (CSS picks)
 
@@ -52,6 +57,14 @@ export default async function home() {
     const next = shelf('Up next', planning.slice(0, 20).map((e) => e.media), '#/list?status=planning');
     next.classList.add('up-next');
     page.append(next);
+  }
+
+  if (unrated.length) {
+    page.append(h('section.shelf',
+      h('header.shelf-head', h('h2', 'Rate what you watched')),
+      h('div.to-rate', unrated.map((e) => h('div.to-rate-item',
+        h('a.continue-art', { href: titleHref(e.media), tabIndex: -1 }, poster(e.media, 'sm')),
+        h('div.continue-body', h('a.continue-title', { href: titleHref(e.media) }, e.media.title), quickRating(e.media)))))));
   }
 
   // Home rows show real posters first; the generated stand-ins are for lists where every title matters.
@@ -81,7 +94,7 @@ function continueItem(e) {
       m.type === 'tv' ? h('div.continue-progress', progressBar(e)) : null),
     m.type === 'tv'
       ? plusOne(e)
-      : h('button.btn-ghost.small', { type: 'button', onclick: () => { saveEntry(m, { status: 'completed' }); toast(`Marked “${m.title}” as watched`); } }, icon('check'), 'Watched'));
+      : h('button.btn-ghost.small', { type: 'button', onclick: () => markWatched(m) }, icon('check'), 'Watched'));
 }
 
 /** Featured titles, one at a time: copy left, poster right, on the plain page. Changes only by dot, or by swipe. */
@@ -100,7 +113,7 @@ function billboard(items) {
           h('button.btn.btn-light', { type: 'button', onclick: (e) => statusPicker(m, e.currentTarget) }, icon(getEntry(m.id) ? 'edit' : 'plus'), getEntry(m.id) ? statusLabel(getEntry(m.id).status, m.type) : 'Add to list'),
           h('a.btn.btn-glass', { href: titleHref(m) }, icon('info'), 'More info'))));
   });
-  const thumbs = items.map((m, i) => h(`button.bb-thumb${i ? '' : '.on'}`, { type: 'button', 'aria-label': `Show ${m.title}`, 'aria-current': i ? 'false' : 'true', onclick: () => show(i) }));
+  const thumbs = items.map((m, i) => h(`button.bb-thumb${i ? '' : '.on'}`, { type: 'button', 'aria-label': `Show ${m.title}`, 'aria-current': i ? 'false' : 'true', onclick: () => show(i) }, h('img', { src: m.poster, alt: '' })));
   const el = h('section.billboard', { 'aria-roledescription': 'carousel', 'aria-label': 'Featured' },
     slides, h('div.bb-thumbs', thumbs));
   // Swipe left or right on touch screens.

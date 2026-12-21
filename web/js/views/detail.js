@@ -2,7 +2,7 @@
 // then your library actions and the trailer in one row), then a details spec sheet, cast, crew, relations and similar titles. Where-to-watch
 // links and rankings sit in the side column; the trailer has its own Media tab.
 import { getEntry, getSettings, saveEntry, statusLabel, STATUSES } from '../store.js';
-import { h, icon, poster, runtime, card, shelf, onImageFail, progressBar, plusOne, toast, statusPicker, quickRating } from '../ui.js';
+import { h, icon, poster, runtime, card, shelf, onImageFail, progressBar, plusOne, toast, statusPicker, quickRating, markWatched } from '../ui.js';
 import { details, coverSource, personSlug, peopleAvailable } from '../api.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
@@ -54,10 +54,10 @@ export default async function detail({ params: [id], query }) {
         media.genres?.length ? h('div.t-genres', media.genres.map((g) => h('a.genre-chip', { href: genreLink(g, media.type) }, g)),
           (media.subgenres || []).filter((g) => !media.genres.includes(g)).map((g) => h('a.genre-chip.sub', { href: genreLink(g, media.type) }, g))) : null,
         directors.length ? h('div.t-credit', h('span.muted', isTv ? 'Created by ' : 'Directed by '), names(directors)) : null,
+        x.trailer && h('button.btn-ghost.small.t-trailer', { type: 'button', onclick: () => openTrailer(media) }, icon('play'), 'Trailer'),
+        h('div.t-actions', entryBar(media)),
         description(media.overview || media.description || 'No description yet.'),
-        watchLine(media),
-        h('div.t-actions', entryBar(media),
-          x.trailer && h('button.btn.btn-glass.t-trailer', { type: 'button', onclick: () => openTrailer(media) }, icon('play'), 'Trailer')))),
+        watchLine(media))),
     h('div.container', h('nav.media-tabs', { 'aria-label': 'Sections' }, tabs.map(([k, label]) =>
       h(`a${k === tab ? '.on' : ''}`, { href: `#/title/${id}${k === 'overview' ? '' : `?tab=${k}`}`, 'aria-current': k === tab ? 'page' : null }, label)))));
 
@@ -101,21 +101,33 @@ function description(text) {
   return h('div', p, more);
 }
 
-/** Everything about your entry in one place: status, favourite, rating, and episode progress for shows. */
+const unreleased = (m) => Boolean(m.date && m.date > new Date().toISOString().slice(0, 10));
+
+/**
+ * Everything about your entry in one place. The two things people come here to do, plan it or mark it watched, are
+ * one tap each; the status button opens the rest. Then favourite, rating, and episode progress for shows.
+ */
 function entryBar(media) {
   const entry = getEntry(media.id);
   const st = entry && STATUSES[entry.status];
-  const statusBtn = h(`button.status-btn${entry ? '.has-entry' : ''}`, {
-    type: 'button', 'aria-haspopup': 'menu', style: st ? { '--c': st.color } : null,
+  const isTv = media.type === 'tv';
+  const statusBtn = !entry ? h('button.status-btn', {
+    type: 'button', onclick: () => { saveEntry(media, { status: 'planning' }); toast(`Added to ${statusLabel('planning', media.type)}`); },
+  }, icon('plus'), statusLabel('planning', media.type)) : h('button.status-btn.has-entry', {
+    type: 'button', 'aria-haspopup': 'menu', style: { '--c': st.color },
     onclick: (e) => statusPicker(media, e.currentTarget),
-  }, entry ? [h('span.status-btn-dot'), statusLabel(entry.status, media.type)] : [icon('plus'), 'Add to list'], icon('chevron'));
+  }, h('span.status-btn-dot'), statusLabel(entry.status, media.type), icon('chevron'));
+  // The likely next step: a film gets watched, a show gets started. Not offered before a film is out.
+  const next = isTv
+    ? (!entry || entry.status === 'planning') && h('button.next-btn', { type: 'button', onclick: () => { saveEntry(media, { status: 'watching' }); toast('Added to Watching'); } }, icon('play'), 'Start watching')
+    : (!entry || ['planning', 'watching', 'paused'].includes(entry.status)) && !unreleased(media) && h('button.next-btn', { type: 'button', onclick: () => markWatched(media) }, icon('check'), 'Watched');
   const fav = h(`button.fav-btn${entry?.favorite ? '.on' : ''}`, {
     type: 'button', 'aria-pressed': String(Boolean(entry?.favorite)), 'aria-label': entry?.favorite ? 'Remove from favorites' : 'Add to favorites', title: 'Favorite',
     onclick: () => { const on = !getEntry(media.id)?.favorite; saveEntry(media, { favorite: on, ...(getEntry(media.id) ? {} : { status: 'planning' }) }); toast(on ? 'Added to favorites' : 'Removed from favorites'); },
   }, icon('heart'));
   return h('div.entry-bar',
-    h('div.entry-main', statusBtn, fav),
-    entry && quickRating(media),
+    h(`div.entry-main${next ? '.two' : ''}`, statusBtn, next, fav),
+    (isTv ? entry : !unreleased(media)) && quickRating(media),
     entry && media.type === 'tv' && h('div.entry-progress', h('span.quick-rate-label', 'Episodes'), h('div.entry-progress-row', progressBar(entry), plusOne(entry))));
 }
 

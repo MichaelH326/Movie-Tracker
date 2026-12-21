@@ -171,6 +171,14 @@ export function removeEntry(id) {
   persist();
 }
 
+/** Undo for one-tap changes: put an entry back as it was (or take it out if it was new) and drop its activity line. */
+export function restoreEntry(id, prev) {
+  if (prev) state.entries[id] = prev;
+  else delete state.entries[id];
+  if (state.activity[0]?.id === id) state.activity.shift();
+  persist();
+}
+
 export function bumpProgress(id, delta = 1) {
   const e = state.entries[id];
   if (!e) return;

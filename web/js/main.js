@@ -57,14 +57,16 @@ function shell() {
   searchInput = h('input', {
     type: 'search', placeholder: 'Search movies…', 'aria-label': 'Search',
     onkeydown: (e) => { if (e.key === 'Enter') go(); },
-    oninput: debounce(() => go(true), 350),
+    oninput: debounce(go, 350),
   });
-  function go(replace) {
+  // Typing refines one search page, so Cancel or Back leaves it in one step.
+  function go() {
     const q = searchInput.value.trim();
-    if (!q) return;
-    const target = `#/search?q=${encodeURIComponent(q)}`;
-    if (replace && location.hash === target) return; // only whitespace changed: nothing new to search
-    if (replace && location.hash.startsWith('#/search')) history.replaceState(null, '', target), render();
+    const searching = location.hash.startsWith('#/search');
+    if (!q && !searching) return;
+    const target = q ? `#/search?q=${encodeURIComponent(q)}` : '#/search';
+    if (location.hash === target) return; // only whitespace changed: nothing new to search
+    if (searching) history.replaceState(null, '', target), render();
     else location.hash = target;
   }
 
@@ -87,7 +89,8 @@ function shell() {
 // Phones: the header shows a search icon; tapping it turns the bar into a full-width field with Cancel.
 function openSearch() {
   document.body.classList.add('searching');
-  searchInput.focus();
+  searchInput.focus(); // first, inside the tap: phones only open the keyboard then
+  if (!location.hash.startsWith('#/search')) location.hash = '#/search';
 }
 function closeSearch() {
   document.body.classList.remove('searching');
@@ -160,7 +163,10 @@ async function render({ keepScroll = false, restore = null } = {}) {
   clearTimeout(spin);
   if (token !== renderToken) return;
   if (!keepScroll && !restore && node instanceof Element) node.classList.add('view-enter');
+  // An update in place keeps keyboard focus on the control that caused it.
+  const focusKey = keepScroll && main.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
   main.replaceChildren(node);
+  if (focusKey) main.querySelector(`[data-focus-key="${focusKey}"]`)?.focus({ preventScroll: true });
   document.body.classList.toggle('deep', !TOP_LEVEL.has(path) && path !== '/search');
   if (restore) {
     window.scrollTo({ top: restore.y, behavior: 'instant' });

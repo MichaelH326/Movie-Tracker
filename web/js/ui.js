@@ -2,7 +2,7 @@
 
 import {
   STATUSES, STATUS_ORDER, statusLabel, getEntry, saveEntry, removeEntry, getSettings,
-  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress,
+  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, restoreEntry,
 } from './store.js';
 import { attachCover } from './covers.js';
 
@@ -194,7 +194,9 @@ export function card(media) {
   const [, accent] = paletteFor(media);
   const el = h('a.card', { href: titleHref(media), style: { '--card-ac': accent } },
     h('div.card-art', poster(media), quick,
-      entry && h('span.card-status', { style: { '--c': STATUSES[entry.status].color } }, statusLabel(entry.status, media.type)),
+      entry && (entry.status === 'completed' && entry.score
+        ? h('span.card-status.scored', { 'aria-label': `Your rating: ${formatScore(entry.score)}` }, getSettings().scoreFormat === 'star5' ? null : icon('star'), formatScore(entry.score))
+        : h('span.card-status', { style: { '--c': STATUSES[entry.status].color } }, statusLabel(entry.status, media.type))),
       entry && media.type === 'tv' && media.episodes ? h('span.card-progress', h('span', { style: { width: `${Math.min(100, (entry.progress / media.episodes) * 100)}%` } })) : null),
     h('div.card-title', media.title),
     h('div.card-meta', metaLine(media)),
@@ -253,45 +255,59 @@ export function errorBox(err) {
 
 // ---------- toast ----------
 
-export function toast(msg) {
+export function toast(msg, { action, onAction } = {}) {
   let host = document.querySelector('.toasts');
   if (!host) document.body.append((host = h('div.toasts', { role: 'status', 'aria-live': 'polite' })));
-  const t = h('div.toast', msg);
+  const t = h('div.toast', msg, action && h('button.toast-action', { type: 'button', onclick: () => { t.remove(); onAction(); } }, action));
   host.append(t);
   while (host.children.length > 2) host.firstChild.remove();
-  setTimeout(() => t.classList.add('out'), 2600);
-  setTimeout(() => t.remove(), 3000);
+  const stay = action ? 6000 : 2600; // long enough to reach the button
+  setTimeout(() => t.classList.add('out'), stay);
+  setTimeout(() => t.remove(), stay + 400);
 }
 
 // ---------- entry editor ----------
 
-export function scoreInput(value100, onChange) {
+// MyAnimeList-style score labels, shown in the user's score format.
+const SCORE_WORDS = { 10: 'Masterpiece', 9: 'Great', 8: 'Very good', 7: 'Good', 6: 'Fine', 5: 'Average', 4: 'Bad', 3: 'Very bad', 2: 'Horrible', 1: 'Appalling' };
+
+/**
+ * The rating control, the same everywhere: every score is on screen and one tap sets it. Numbers for the 10-point
+ * scales (with a ½ key when decimals are on), stars for 5 stars, a slider for 100 points. onChange gets 0–100.
+ */
+export function ratingScale(value100, onChange, { label = 'Your rating' } = {}) {
   const fmt = getSettings().scoreFormat;
   const f = SCORE_FORMATS[fmt];
-  if (fmt === 'star5') {
-    const current = toDisplayScore(value100, fmt);
-    const wrap = h('div.stars', { role: 'radiogroup', 'aria-label': 'Score' });
-    for (let i = 1; i <= 5; i++) {
-      wrap.append(h(`button.star${i <= current ? '.on' : ''}`, {
-        type: 'button', role: 'radio', 'aria-checked': String(i === current), 'aria-label': `${i} star${i > 1 ? 's' : ''}`,
-        onclick: () => {
-          const next = i === current ? 0 : i;
-          onChange(fromDisplayScore(next, fmt));
-          [...wrap.children].forEach((b, j) => { b.classList.toggle('on', j < next); b.setAttribute('aria-checked', String(j + 1 === next)); });
-        },
-      }, '★'));
-    }
-    return wrap;
+  const stars = fmt === 'star5';
+  let value = value100 ? toDisplayScore(value100, fmt) : 0;
+  const set = (v) => { if (v === value) return; value = v; paint(); onChange(v ? fromDisplayScore(v, fmt) : 0); };
+
+  const word = h('span.rate-word', { 'aria-live': 'polite' });
+  const clear = h('button.rate-clear', { type: 'button', onclick: () => set(0) }, 'Clear');
+  let cells = [], half = null, slider = null;
+  if (fmt === 'point100') {
+    slider = h('input.rate-slider', { type: 'range', min: 0, max: 100, step: 1, 'aria-label': label,
+      oninput: () => { word.textContent = slider.value; }, onchange: () => set(Number(slider.value)) });
+  } else {
+    cells = Array.from({ length: f.max }, (_, i) => h(`button.rate-cell${stars ? '.star' : ''}`, {
+      type: 'button', dataset: { focusKey: `rate-${i + 1}` }, 'aria-label': `${i + 1} out of ${f.max}`, onclick: () => set(i + 1),
+    }, stars ? icon('star') : String(i + 1)));
+    if (fmt === 'point10d') half = h('button.rate-half', { type: 'button', dataset: { focusKey: 'rate-half' }, 'aria-label': 'Add half a point', onclick: () => set(Number.isInteger(value) ? value + 0.5 : value - 0.5) }, '+½');
   }
-  const input = h('input.score-input', {
-    type: 'number', min: 0, max: f.max, step: f.step, inputMode: 'decimal',
-    value: value100 ? toDisplayScore(value100, fmt) : '', placeholder: `0–${f.max}`,
-    oninput: () => {
-      const v = Math.max(0, Math.min(f.max, Number(input.value) || 0));
-      onChange(fromDisplayScore(v, fmt));
-    },
-  });
-  return h('div.score-wrap', input, h('span.score-max', `/ ${f.max}`));
+  function paint() {
+    const whole = Math.floor(value);
+    cells.forEach((c, i) => { c.classList.toggle('on', i < whole); c.classList.toggle('current', i + 1 === whole); c.setAttribute('aria-pressed', String(i + 1 === whole)); });
+    if (half) { half.disabled = !value || value >= f.max; half.classList.toggle('current', !Number.isInteger(value)); half.setAttribute('aria-pressed', String(!Number.isInteger(value))); }
+    if (slider) slider.value = value;
+    word.textContent = !value ? 'Not rated' : stars ? `${value} of 5` : fmt === 'point100' ? String(value)
+      : `${fmt === 'point10d' ? value.toFixed(1) : value}${SCORE_WORDS[value] ? ` · ${SCORE_WORDS[value]}` : ''}`;
+    word.classList.toggle('set', value > 0);
+    clear.hidden = !value;
+  }
+  paint();
+  return h('div.rate', { role: 'group', 'aria-label': label },
+    h('div.rate-head', h('span.rate-label', label), word, clear),
+    slider || h(`div.rate-cells${stars ? '.stars' : ''}`, cells, half));
 }
 
 /** The full editor (status, score, progress, dates, rewatches, notes). Used inline and in a dialog. */
@@ -322,9 +338,9 @@ export function entryEditor(media, { onDone } = {}) {
       onDone?.('saved');
     },
   },
+    ratingScale(draft.score, (v) => { draft.score = v; }),
     h('div.editor-grid',
       field('Status', statusSel),
-      field('Score', scoreInput(draft.score, (v) => { draft.score = v; })),
       media.type === 'tv' && field('Episodes', h('div.progress-wrap', progressInput, h('span.score-max', total ? `/ ${total}` : ''),
         h('button.btn-ghost.small', { type: 'button', onclick: () => { progressInput.value = Math.min(total || Infinity, Number(progressInput.value || 0) + 1); draft.progress = Number(progressInput.value); } }, '+1'))),
       field('Started', dateInput('startedAt')),
@@ -385,7 +401,12 @@ let openPicker = null;
 export function statusPicker(media, anchor, { onDone } = {}) {
   openPicker?.remove();
   const entry = getEntry(media.id);
-  const choose = (status) => { saveEntry(media, { status }); toast(`${media.title}: ${statusLabel(status, media.type)}`); close(); };
+  const choose = (status) => {
+    close();
+    if (status === 'completed' && entry?.status !== 'completed') { markWatched(media); return; }
+    saveEntry(media, { status });
+    toast(`${media.title}: ${statusLabel(status, media.type)}`);
+  };
   const menu = h('div.picker', { role: 'menu', 'aria-label': `List status for ${media.title}` },
     h('div.picker-title', entry ? 'Move to' : 'Add to'),
     STATUS_ORDER.filter((s) => media.type === 'tv' || s !== 'paused').map((s) => h(`button.picker-item${entry?.status === s ? '.on' : ''}`, {
@@ -425,28 +446,44 @@ export function statusPicker(media, anchor, { onDone } = {}) {
   openPicker = menu;
 }
 
-// MyAnimeList-style score labels, shown in the user's score format.
-const SCORE_WORDS = { 10: 'Masterpiece', 9: 'Great', 8: 'Very good', 7: 'Good', 6: 'Fine', 5: 'Average', 4: 'Bad', 3: 'Very bad', 2: 'Horrible', 1: 'Appalling' };
+// ---------- one-tap watched & rating ----------
 
-/** One-tap rating: a select with the score scale (and MAL-style words on the 10-point scales). */
-export function quickRating(media) {
-  const entry = getEntry(media.id);
-  const fmt = getSettings().scoreFormat;
-  const f = SCORE_FORMATS[fmt];
-  const steps = [];
-  for (let v = f.max; v >= f.step; v -= fmt === 'point100' ? 5 : f.step) steps.push(+v.toFixed(1));
-  const current = entry?.score ? toDisplayScore(entry.score, fmt) : '';
-  const label = (v) => fmt === 'star5' ? `${'★'.repeat(v)}${'☆'.repeat(5 - v)}`
-    : fmt === 'point100' ? `${v}` : `${fmt === 'point10d' ? v.toFixed(1) : v}${Number.isInteger(v) && SCORE_WORDS[v] ? ` – ${SCORE_WORDS[v]}` : ''}`;
-  return h('label.quick-rate', h('span.quick-rate-label', 'Your rating'),
-    h('select', {
-      'aria-label': `Your rating for ${media.title}`,
-      onchange: (e) => {
-        const v = e.target.value;
-        saveEntry(media, { score: v ? fromDisplayScore(v, fmt) : 0, ...(getEntry(media.id) ? {} : { status: 'completed' }) });
-        toast(v ? `Rated ${label(Number(v)).split(' – ')[0]}` : 'Rating cleared');
-      },
-    }, h('option', { value: '' }, 'Not rated'), steps.map((v) => h('option', { value: v, selected: String(v) === String(current) }, label(v)))));
+/** Rating a film you hadn't logged, or had only planned, means you've seen it. */
+export function rate(media, score) {
+  const status = getEntry(media.id)?.status;
+  const nowWatched = score && media.type === 'movie' && (!status || status === 'planning');
+  saveEntry(media, { score, ...(nowWatched ? { status: 'completed' } : {}) });
+  toast(score ? `Rated ${formatScore(score)}${nowWatched ? ' and marked as watched' : ''}` : 'Rating cleared');
+}
+
+export const quickRating = (media) => ratingScale(getEntry(media.id)?.score || 0, (v) => rate(media, v));
+
+/** Mark as watched, then offer the rating while it's fresh. The title page already shows the scale, so there it only confirms. */
+export function markWatched(media) {
+  const prev = getEntry(media.id);
+  const entry = saveEntry(media, { status: 'completed' });
+  const undo = () => { restoreEntry(media.id, prev); toast('Undone'); };
+  const done = `Marked “${media.title}” as ${statusLabel('completed', media.type).toLowerCase()}`;
+  if (entry.score || location.hash.startsWith(`#/title/${media.id}`)) toast(done, { action: 'Undo', onAction: undo });
+  else ratePrompt(media, { undo });
+}
+
+let closePrompt = null;
+/** A small card at the bottom of the screen: rate this film, or carry on. It never blocks the page. */
+export function ratePrompt(media, { undo } = {}) {
+  closePrompt?.();
+  const el = h('section.rate-prompt', { 'aria-label': `Rate ${media.title}` },
+    h('header.rp-head', poster(media, 'xs'),
+      h('div.rp-copy', undo && h('div.rp-done', icon('check'), 'Marked as ', statusLabel('completed', media.type).toLowerCase()), h('div.rp-title', media.title)),
+      h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: () => close() }, icon('x'))),
+    ratingScale(getEntry(media.id)?.score || 0, (v) => { close(); rate(media, v); }, { label: 'How was it?' }),
+    undo && h('button.rp-undo', { type: 'button', onclick: () => { close(); undo(); } }, 'Undo'));
+  const esc = (e) => { if (e.key === 'Escape') close(); };
+  function close() { el.remove(); closePrompt = null; document.removeEventListener('keydown', esc); window.removeEventListener('hashchange', close); }
+  document.addEventListener('keydown', esc);
+  window.addEventListener('hashchange', close);
+  document.body.append(el);
+  closePrompt = close;
 }
 
 // ---------- people ----------

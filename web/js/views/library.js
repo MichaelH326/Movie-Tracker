@@ -1,5 +1,5 @@
 import { getEntries, getSettings, updateSettings, STATUS_ORDER, STATUSES, statusLabel } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, formatScore, openEditor, progressBar, plusOne, card, runtime } from '../ui.js';
+import { h, icon, poster, titleHref, metaLine, formatScore, openEditor, progressBar, plusOne, card, markWatched, ratePrompt } from '../ui.js';
 
 const SORTS = [
   ['updated', 'Last updated'],
@@ -34,7 +34,7 @@ export default async function library({ query }) {
   const counts = Object.fromEntries(STATUS_ORDER.map((s) => [s, all.filter((e) => e.status === s).length]));
   const labelType = type || 'tv'; // generic labels when mixing movies and shows
 
-  const filterInput = h('input', { type: 'search', placeholder: 'Filter', 'aria-label': 'Filter library', value: query.q || '' });
+  const filterInput = h('input', { type: 'search', placeholder: 'Find in library', 'aria-label': 'Filter library', value: query.q || '' });
   const listHost = h('div');
 
   function draw() {
@@ -64,7 +64,7 @@ export default async function library({ query }) {
     listHost.replaceChildren(...groups.map(([s, group], gi) => h('section.list-group',
       h('h2.list-group-title', { style: { '--c': STATUSES[s].color } }, statusLabel(s, labelType), h('span.count', group.length)),
       h('div.table', { role: 'table' },
-        gi === 0 && h('div.tr.th', { role: 'row' }, h('span', ''), h('span', 'Title'), h('span.c', 'Score'), h('span.c.hide-sm', type === 'movie' ? 'Runtime' : type === 'tv' ? 'Progress' : 'Progress / runtime'), h('span', '')),
+        gi === 0 && h('div.tr.th', { role: 'row' }, h('span', ''), h('span', 'Title'), h('span.c', 'Score'), h('span.c.hide-sm', type === 'movie' ? 'Date' : type === 'tv' ? 'Progress' : 'Progress / date'), h('span', '')),
         group.map(row)))));
   }
 
@@ -103,12 +103,30 @@ function row(e) {
       h('span.t', m.title, e.favorite && h('span.fav-dot', { title: 'Favorite' }, icon('heart'))),
       h('span.muted.small', metaLine(m)),
       e.notes && h('span.note', e.notes)),
-    h('span.c.score', formatScore(e.score)),
+    h('span.c.score', scoreCell(e)),
     h('span.c.hide-sm', m.type === 'tv'
       ? h('span.progress-cell', progressBar(e), e.status === 'watching' ? plusOne(e) : h('span.muted', `${e.progress}/${m.episodes || '?'}`))
-      : h('span.muted', m.runtime ? runtime(m.runtime) : '–')),
+      : h('span.muted.small', dateCell(e))),
     h('span.c', h('button.icon-btn', {
       type: 'button', 'aria-label': `Edit ${m.title}`,
       onclick: (ev) => { ev.preventDefault(); ev.stopPropagation(); openEditor(m); },
     }, icon('edit'))));
+}
+
+/** Your score, or the next step when there isn't one: rate it if you've seen it, mark it watched if you haven't. */
+function scoreCell(e) {
+  const m = e.media;
+  if (e.score) return formatScore(e.score);
+  const act = (name, label, fn) => h('button.btn-ghost.small.row-act', {
+    type: 'button', 'aria-label': `${label} ${m.title}`, onclick: (ev) => { ev.preventDefault(); ev.stopPropagation(); fn(); },
+  }, icon(name), h('span', label));
+  if (e.status === 'completed') return act('star', 'Rate', () => ratePrompt(m));
+  if (m.type === 'movie' && e.status !== 'dropped') return act('check', 'Watched', () => markWatched(m));
+  return '–';
+}
+
+function dateCell(e) {
+  const day = (d, opts) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', ...opts });
+  if (e.status === 'completed' && e.finishedAt) return day(new Date(`${e.finishedAt}T00:00:00Z`), { timeZone: 'UTC' });
+  return `Added ${day(new Date(e.createdAt))}`;
 }
