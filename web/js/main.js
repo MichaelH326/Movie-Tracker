@@ -163,7 +163,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
   main.replaceChildren(node);
   document.body.classList.toggle('deep', !TOP_LEVEL.has(path) && path !== '/search');
   // Pages that open on a full-bleed hero tuck it under a see-through top bar.
-  document.body.classList.toggle('has-hero', Boolean(main.querySelector('.billboard, .t-head, .p-hero, .genre-hero')));
+  document.body.classList.toggle('has-hero', Boolean(main.querySelector('.t-head, .p-hero, .genre-hero')));
   if (restore) {
     window.scrollTo({ top: restore.y, behavior: 'instant' });
     document.querySelectorAll('.rail-track').forEach((t, i) => { if (restore.rails[i]) t.scrollLeft = restore.rails[i]; });

@@ -1,7 +1,7 @@
-// Home: a full-width billboard of featured titles, then what you're in the middle of, then rows of posters
+// Home: featured titles, then what you're in the middle of, then rows of posters
 // that scroll sideways (Netflix-style), with a ranked Top 10 row.
 import { getEntries, getEntry, getSettings, saveEntry, statusLabel } from '../store.js';
-import { h, icon, poster, titleHref, shelf, metaLine, progressBar, plusOne, paletteFor, toast, runtime, statusPicker } from '../ui.js';
+import { h, icon, poster, titleHref, shelf, metaLine, progressBar, plusOne, toast, runtime, statusPicker } from '../ui.js';
 import { section, sectionsFor, provider, top, genres, trending } from '../api.js';
 import { genreTile } from './genres.js';
 
@@ -40,22 +40,29 @@ export default async function home() {
   const pool = (results[0]?.value?.items || []).filter((m) => m.overview && m.poster).slice(0, 6);
   const shown = new Set(pool.map((m) => m.id));
   const pickOf = (t10.items || []).filter((m) => m.poster && m.overview && !shown.has(m.id))[new Date().getDate() % 5] || null;
-  if (pool.length) root.append(billboard(pool), heroCards(pool)); // the billboard on wide screens, cards on phones (CSS picks)
+  const rankOf = (m) => (hot ? `Trending #${hot.indexOf(m) + 1}` : 'Popular');
+  if (pool.length) root.append(billboard(pool), heroCards(pool, rankOf)); // the billboard on wide screens, cards on phones (CSS picks)
 
   if (watching.length) {
     page.append(h('section.shelf',
       h('header.shelf-head', h('h2', 'Continue watching'), h('a.more', { href: '#/list?status=watching' }, 'View all')),
       h('div.continue', watching.slice(0, 6).map(continueItem))));
   }
-  if (planning.length) page.append(shelf('Up next', planning.slice(0, 20).map((e) => e.media), '#/list?status=planning'));
+  if (planning.length) {
+    const next = shelf('Up next', planning.slice(0, 20).map((e) => e.media), '#/list?status=planning');
+    next.classList.add('up-next');
+    page.append(next);
+  }
 
   // Home rows show real posters first; the generated stand-ins are for lists where every title matters.
   const withArt = (items) => { const a = items.filter((m) => m.poster); return a.length >= 8 ? a : items; };
   const ranked = t10.items?.length
     ? shelf(t10.by === 'rated' ? 'Top 10 movies of all time' : 'All-time favourites', withArt(t10.items), '#/top', { ranked: true }) : null;
+  // The featured titles are already at the top of the page, so the first row carries on after them.
+  const rest = (items) => { const a = items.filter((m) => !shown.has(m.id)); return a.length >= 8 ? a : items; };
   results.forEach((r, i) => {
     const [t, k, title] = rows[i];
-    if (r.status === 'fulfilled') page.append(shelf(title, withArt(r.value.items), `#/browse?${t === 'tv' ? 'type=tv&' : ''}section=${k}`));
+    if (r.status === 'fulfilled') page.append(shelf(title, withArt(i ? r.value.items : rest(r.value.items)), `#/browse?${t === 'tv' ? 'type=tv&' : ''}section=${k}`));
     if (i === 0 && ranked) page.append(ranked);
     if (i === 1 && gs.length) page.append(genreRail(gs));
     if (i === 1 && pickOf) page.append(criticsPick(pickOf));
@@ -77,51 +84,38 @@ function continueItem(e) {
       : h('button.btn-ghost.small', { type: 'button', onclick: () => { saveEntry(m, { status: 'completed' }); toast(`Marked “${m.title}” as watched`); } }, icon('check'), 'Watched'));
 }
 
-/** Rotating hero: blurred key art fills the band, the sharp poster sits right, the copy left. */
+/** Featured titles, one at a time: copy left, poster right, on the plain page. Changes only by dot, or by swipe. */
 function billboard(items) {
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let at = 0, timer = null;
+  let at = 0;
   const slides = items.map((m, i) => {
-    const [bg] = paletteFor(m);
     const genres = (m.genres || []).slice(0, 3);
     const facts = [m.year, m.type === 'tv' ? (m.episodes ? `${m.episodes} episodes` : 'Series') : m.runtime ? runtime(m.runtime) : null, m.rating ? (m.ratingSource === 'Metacritic' ? `Metacritic ${m.rating}` : m.type === 'tv' ? `${m.rating}% on TVmaze` : `${m.rating}% critics`) : null].filter(Boolean);
-    return h(`article.bb-slide${i ? '' : '.on'}`, { style: { '--hero-bg': bg, '--poster-img': `url("${m.poster}")` }, 'aria-hidden': i ? 'true' : 'false' },
-      h('div.bb-art', { 'aria-hidden': 'true' }),
+    return h(`article.bb-slide${i ? '' : '.on'}`, { 'aria-hidden': i ? 'true' : 'false' },
       h('a.bb-poster', { href: titleHref(m), tabIndex: -1, 'aria-hidden': 'true' }, h('img', { src: m.poster, alt: '' })),
       h('div.bb-copy',
-        h('div.bb-tag', h('span.bb-rank', `#${i + 1}`), ' in trending ', m.type === 'tv' ? 'shows' : 'movies'),
         h('h2.bb-title', h('a', { href: titleHref(m) }, m.title)),
         h('div.bb-facts', facts.map((f) => h('span', f)), genres.length ? h('span.bb-genres', genres.join(' · ')) : null),
-        m.director && h('div.bb-credit', `${m.type === 'tv' ? 'Created' : 'Directed'} by ${m.director.split(', ').slice(0, 2).join(' & ')}`),
         h('p.bb-text', m.overview),
         h('div.bb-actions',
           h('button.btn.btn-light', { type: 'button', onclick: (e) => statusPicker(m, e.currentTarget) }, icon(getEntry(m.id) ? 'edit' : 'plus'), getEntry(m.id) ? statusLabel(getEntry(m.id).status, m.type) : 'Add to list'),
           h('a.btn.btn-glass', { href: titleHref(m) }, icon('info'), 'More info'))));
   });
-  const thumbs = items.map((m, i) => h(`button.bb-thumb${i ? '' : '.on'}`, { type: 'button', 'aria-label': `Show ${m.title}`, onclick: () => { show(i); restart(); } }, h('img', { src: m.poster, alt: '' })));
-  const el = h('section.billboard', { 'aria-roledescription': 'carousel', 'aria-label': 'Featured', onmouseenter: () => stop(), onmouseleave: () => restart(), onfocusin: () => stop() },
-    slides, h('div.bb-thumbs', thumbs), h('div.bb-fade', { 'aria-hidden': 'true' }));
+  const thumbs = items.map((m, i) => h(`button.bb-thumb${i ? '' : '.on'}`, { type: 'button', 'aria-label': `Show ${m.title}`, 'aria-current': i ? 'false' : 'true', onclick: () => show(i) }));
+  const el = h('section.billboard', { 'aria-roledescription': 'carousel', 'aria-label': 'Featured' },
+    slides, h('div.bb-thumbs', thumbs));
   // Swipe left or right on touch screens.
   let x0 = null;
-  el.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; stop(); }, { passive: true });
+  el.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
   el.addEventListener('touchend', (e) => {
     if (x0 == null) return;
     const dx = e.changedTouches[0].clientX - x0; x0 = null;
     if (Math.abs(dx) > 40) show(at + (dx < 0 ? 1 : -1));
-    restart();
   }, { passive: true });
   function show(i) {
     at = (i + items.length) % items.length;
     slides.forEach((s, j) => { s.classList.toggle('on', j === at); s.setAttribute('aria-hidden', j === at ? 'false' : 'true'); });
-    thumbs.forEach((t, j) => t.classList.toggle('on', j === at));
+    thumbs.forEach((t, j) => { t.classList.toggle('on', j === at); t.setAttribute('aria-current', j === at ? 'true' : 'false'); });
   }
-  function stop() { clearInterval(timer); timer = null; }
-  function restart() {
-    stop();
-    if (reduce || items.length < 2) return;
-    timer = setInterval(() => (el.isConnected ? show(at + 1) : stop()), 8000);
-  }
-  restart();
   return el;
 }
 
@@ -135,14 +129,14 @@ function genreRail(gs) {
 
 /** One title, large: a change of pace between the rows. */
 function criticsPick(m) {
-  const score = m.rating ? (m.ratingSource === 'Metacritic' ? `Metacritic ${m.rating}` : `${m.rating}% critics`) : '';
-  return h('section.pick', { style: { '--poster-img': `url("${m.poster}")` } },
-    h('div.pick-art', { 'aria-hidden': 'true' }),
-    h('a.pick-poster', { href: titleHref(m), tabIndex: -1 }, h('img', { src: m.poster, alt: '' })),
+  const metacritic = m.ratingSource === 'Metacritic';
+  return h('section.pick',
+    h('a.pick-poster', { href: titleHref(m), tabIndex: -1 }, h('img', { src: m.poster, alt: '' }),
+      m.rating ? h('span.stub', h('strong', metacritic ? m.rating : `${m.rating}%`), h('span.stub-by', metacritic ? 'Metacritic' : 'Critics')) : null),
     h('div.pick-copy',
       h('div.pick-label', 'Critics’ pick'),
       h('h2.pick-title', h('a', { href: titleHref(m) }, m.title)),
-      h('div.pick-facts', [m.year, m.runtime ? runtime(m.runtime) : null, score, (m.genres || []).slice(0, 2).join(' · ')].filter(Boolean).join('  ·  ')),
+      h('div.pick-facts', [m.year, m.runtime ? runtime(m.runtime) : null, (m.genres || []).slice(0, 2).join(' · ')].filter(Boolean).join(' · ')),
       h('p.pick-text', m.overview),
       h('div.pick-actions',
         h('button.btn.btn-light', { type: 'button', onclick: (e) => statusPicker(m, e.currentTarget) }, icon('plus'), 'Add to list'),
@@ -150,20 +144,20 @@ function criticsPick(m) {
 }
 
 /** Phones: the featured titles as swipeable cards (poster and info side by side, the next card peeking in). */
-function heroCards(items) {
+function heroCards(items, label) {
   return h('section.m-hero', { 'aria-label': 'Featured' },
-    h('div.m-hero-track', items.map((m, i) => {
+    h('div.m-hero-track', items.map((m) => {
       const facts = [m.year, m.runtime ? runtime(m.runtime) : null, m.rating ? (m.ratingSource === 'Metacritic' ? `Metacritic ${m.rating}` : `${m.rating}%`) : null].filter(Boolean);
-      return h('article.m-hero-card', { style: { '--poster-img': `url("${m.poster}")` } },
-        h('div.mh-art', { 'aria-hidden': 'true' }),
+      const entry = getEntry(m.id);
+      return h('article.m-hero-card',
         h('a.mh-poster', { href: titleHref(m), tabIndex: -1 }, h('img', { src: m.poster, alt: '' })),
         h('div.mh-copy',
-          h('div.mh-tag', `Trending #${i + 1}`),
+          h('div.mh-tag', label(m)),
           h('a.mh-title', { href: titleHref(m) }, m.title),
           h('div.mh-facts', facts.join(' · ')),
           h('p.mh-text', m.overview),
           h('div.mh-actions',
-            h('button.btn.btn-light.mh-add', { type: 'button', 'aria-label': `Add ${m.title} to a list`, onclick: (e) => statusPicker(m, e.currentTarget) }, icon(getEntry(m.id) ? 'edit' : 'plus'), getEntry(m.id) ? statusLabel(getEntry(m.id).status, m.type) : 'Add'),
-            h('a.btn.btn-glass.mh-more', { href: titleHref(m) }, 'Details'))));
+            h('button.btn.btn-light.mh-add', { type: 'button', 'aria-label': `Add ${m.title} to a list`, onclick: (e) => statusPicker(m, e.currentTarget) }, icon(entry ? 'edit' : 'plus'), entry ? statusLabel(entry.status, m.type) : 'Add'),
+            !entry && h('a.btn.btn-glass.mh-more', { href: titleHref(m) }, 'Details')))); // a longer status needs the width; the poster and title link there too
     })));
 }
