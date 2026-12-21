@@ -20,7 +20,7 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Home**: summary numbers, a Continue watching list, Up next, trending titles and an activity feed.
 - **Stats**: time watched, mean score, score distribution, top genres with average score, release decades, titles finished per month, highest rated and favourites.
 - **Browse and search**: popular, recent, coming soon, award winners and classics (airing now and top rated for shows), with genre and sort filters, all from Kinora's own catalog.
-- **Your data**: everything is stored in your browser. You can export or import JSON. There is no account and no server.
+- **Your data**: everything is stored in your browser, so each device has its own library. There is no account and no server. Settings has a backup you can download and restore, here or on another device; Home mentions it once there's a library worth keeping.
 
 ## The catalog: Kinora's own open-data database
 

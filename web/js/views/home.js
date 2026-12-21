@@ -1,9 +1,10 @@
 // Home: featured titles, then what you're in the middle of, then rows of posters
 // that scroll sideways (Netflix-style), with a ranked Top 10 row.
-import { getEntries, getEntry, getSettings, statusLabel } from '../store.js';
+import { getEntries, getEntry, getSettings, statusLabel, librarySize, getDevice, updateDevice, backupDue } from '../store.js';
 import { h, icon, poster, titleHref, shelf, metaLine, progressBar, plusOne, runtime, statusPicker, markWatched, quickRating } from '../ui.js';
 import { section, sectionsFor, provider, top, genres, trending } from '../api.js';
 import { genreTile } from './genres.js';
+import { downloadBackup } from '../backup.js';
 
 export default async function home() {
   const { showsEnabled } = getSettings();
@@ -46,8 +47,10 @@ export default async function home() {
   const shown = new Set(pool.map((m) => m.id));
   const pickOf = (t10.items || []).filter((m) => m.poster && m.overview && !shown.has(m.id) && !seen(m))[new Date().getDate() % 5] || null;
   const rankOf = (m) => (hot ? `Trending #${hot.indexOf(m) + 1}` : 'Popular');
+  if (!librarySize() && !getDevice().welcomeClosed) root.append(welcome());
   if (pool.length) root.append(billboard(pool), heroCards(pool, rankOf)); // the billboard on wide screens, cards on phones (CSS picks)
 
+  if (backupDue()) page.append(backupNote());
   if (watching.length) {
     page.append(h('section.shelf',
       h('header.shelf-head', h('h2', 'Continue watching'), h('a.more', { href: '#/list?status=watching' }, 'View all')),
@@ -82,6 +85,30 @@ export default async function home() {
   });
   root.append(page);
   return root;
+}
+
+/** First visit, while the library is empty: what Kinora is for, and the two ways to start. */
+function welcome() {
+  return h('section.welcome', { 'aria-labelledby': 'welcome-title' },
+    h('div.welcome-copy',
+      h('h1#welcome-title', 'Keep track of the movies you watch'),
+      h('p', 'Add a movie, or bring your history from Letterboxd or IMDb. No account: your library is saved in this browser only. ',
+        h('a', { href: '#/settings?at=backup' }, 'How that works'))),
+    h('div.welcome-actions',
+      h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:search')) }, 'Add a movie'),
+      h('a.btn-ghost', { href: '#/settings?at=import' }, 'Import my list')),
+    h('button.icon-btn.welcome-close', { type: 'button', 'aria-label': 'Close welcome', onclick: () => updateDevice({ welcomeClosed: true }) }, icon('x')));
+}
+
+/** Shown now and then once there's a library worth keeping (see backupDue). */
+function backupNote() {
+  const n = librarySize();
+  return h('section.backup-note', { 'aria-label': 'Back up your library' },
+    h('p', h('strong', `Your ${n} titles are saved only in this browser. `),
+      'A backup file keeps them safe and moves them to another device. ', h('a', { href: '#/settings?at=backup' }, 'How it works')),
+    h('div.row',
+      h('button.btn-ghost.small', { type: 'button', onclick: downloadBackup }, 'Download backup'),
+      h('button.backup-later', { type: 'button', onclick: () => updateDevice({ backupNoteAt: Date.now() }) }, 'Not now')));
 }
 
 function continueItem(e) {

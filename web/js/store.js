@@ -29,6 +29,13 @@ const DEFAULT_SETTINGS = {
   defaultListView: 'rows',
 };
 
+// About this browser rather than the library, so it's never exported or restored.
+const DEFAULT_DEVICE = {
+  welcomeClosed: false,
+  backupAt: 0,        // when a backup was last downloaded here
+  backupNoteAt: 0,    // when the backup note on Home was last put off
+};
+
 function load() {
   try {
     const raw = localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY);
@@ -40,12 +47,13 @@ function load() {
         entries: data.entries || {},
         activity: data.activity || [],
         settings,
+        device: { ...DEFAULT_DEVICE, ...(data.device || {}) },
       };
     }
   } catch (e) {
     console.warn('Kinora: could not read saved data', e);
   }
-  return { entries: {}, activity: [], settings: { ...DEFAULT_SETTINGS } };
+  return { entries: {}, activity: [], settings: { ...DEFAULT_SETTINGS }, device: { ...DEFAULT_DEVICE } };
 }
 
 let state = load();
@@ -216,22 +224,51 @@ export function formatScore(score100, format = state.settings.scoreFormat) {
 // ---------- import / export ----------
 
 export function exportData() {
-  return JSON.stringify({ app: 'kinora', version: 1, exportedAt: new Date().toISOString(), ...state }, null, 2);
+  const { entries, activity, settings } = state;
+  return JSON.stringify({ app: 'kinora', version: 1, exportedAt: new Date().toISOString(), entries, activity, settings }, null, 2);
 }
 
 export function importData(json, { merge = true } = {}) {
   const data = JSON.parse(json);
-  if (!data || typeof data.entries !== 'object') throw new Error('Not a Kinora export');
+  if (!data?.entries || typeof data.entries !== 'object') throw new Error('Not a Kinora backup');
+  // Restoring into an empty library: the file already is its backup.
+  const device = librarySize() ? state.device : { ...state.device, backupAt: Date.parse(data.exportedAt) || Date.now() };
+  // A title in both keeps whichever was changed last, so an old backup never undoes newer ratings.
+  const entries = merge ? { ...state.entries } : {};
+  for (const [id, e] of Object.entries(data.entries)) {
+    if (!entries[id] || (e.updatedAt || 0) >= (entries[id].updatedAt || 0)) entries[id] = e;
+  }
   state = {
-    entries: merge ? { ...state.entries, ...data.entries } : data.entries,
+    entries,
     activity: merge ? [...(data.activity || []), ...state.activity].sort((a, b) => b.ts - a.ts).slice(0, 300) : data.activity || [],
     settings: { ...state.settings, ...(data.settings || {}), tmdbKey: state.settings.tmdbKey || data.settings?.tmdbKey || '' },
+    device,
   };
   persist();
   return Object.keys(data.entries).length;
 }
 
 export function clearAll() {
-  state = { entries: {}, activity: [], settings: state.settings };
+  state = { entries: {}, activity: [], settings: state.settings, device: { ...state.device, backupAt: 0, backupNoteAt: 0 } };
   persist();
+}
+
+// ---------- first visit and backups ----------
+
+/** Every saved title, including shows that are hidden while shows are off. */
+export const librarySize = () => Object.keys(state.entries).length;
+
+export const getDevice = () => state.device;
+export function updateDevice(patch) {
+  state.device = { ...state.device, ...patch };
+  persist();
+}
+
+const MONTH = 30 * 24 * 60 * 60 * 1000;
+/** Whether Home should mention backing up: a library worth keeping that isn't backed up, or has moved on since. */
+export function backupDue(now = Date.now()) {
+  const { backupAt, backupNoteAt } = state.device;
+  if (now - backupNoteAt < MONTH) return false;
+  if (!backupAt) return librarySize() >= 5;
+  return now - backupAt >= MONTH && Object.values(state.entries).filter((e) => e.updatedAt > backupAt).length >= 5;
 }
