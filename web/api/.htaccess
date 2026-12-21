@@ -1,11 +1,11 @@
-# /api/<route> → index.php?route=<route> (install.php and lib.php are real files and stay as they are).
+# /api/<route> → index.php?route=<route> (install.php is a real file and stays as it is).
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteRule ^(.*)$ index.php?route=$1 [QSA,L]
 </IfModule>
 # The database settings and helpers are only ever included by the API, never served.
-<FilesMatch "^(config|lib)\.php$">
+<FilesMatch "^(config|lib|search)\.php$">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>

@@ -22,7 +22,7 @@ const routes = [
   [/^\/people$/, peopleView, 'people'],
   [/^\/person\/(person:[a-z0-9-]+)$/, personView, 'people'],
   [/^\/search$/, search, 'search'],
-  [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, 'browse'],
+  [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, ''],
   [/^\/list$/, library, 'list'],
   [/^\/stats$/, stats, 'list'],
   [/^\/settings$/, settings, 'settings'],
@@ -57,14 +57,16 @@ function shell() {
   searchInput = h('input', {
     type: 'search', placeholder: 'Search movies…', 'aria-label': 'Search',
     onkeydown: (e) => { if (e.key === 'Enter') go(); },
-    oninput: debounce(() => go(true), 350),
+    oninput: debounce(go, 350),
   });
-  function go(replace) {
+  // Typing refines one search page, so Cancel or Back leaves it in one step.
+  function go() {
     const q = searchInput.value.trim();
-    if (!q) return;
-    const target = `#/search?q=${encodeURIComponent(q)}`;
-    if (replace && location.hash === target) return; // only whitespace changed: nothing new to search
-    if (replace && location.hash.startsWith('#/search')) history.replaceState(null, '', target), render();
+    const searching = location.hash.startsWith('#/search');
+    if (!q && !searching) return;
+    const target = q ? `#/search?q=${encodeURIComponent(q)}` : '#/search';
+    if (location.hash === target) return; // only whitespace changed: nothing new to search
+    if (searching) history.replaceState(null, '', target), render();
     else location.hash = target;
   }
 
@@ -87,7 +89,8 @@ function shell() {
 // Phones: the header shows a search icon; tapping it turns the bar into a full-width field with Cancel.
 function openSearch() {
   document.body.classList.add('searching');
-  searchInput.focus();
+  searchInput.focus(); // first, inside the tap: phones only open the keyboard then
+  if (!location.hash.startsWith('#/search')) location.hash = '#/search';
 }
 function closeSearch() {
   document.body.classList.remove('searching');
@@ -106,6 +109,27 @@ let entryKey = history.state?.k || newKey();
 if (!history.state?.k) history.replaceState({ ...(history.state || {}), k: entryKey }, '');
 function capturePlace() {
   return { y: window.scrollY, rails: [...document.querySelectorAll('.rail-track')].map((t) => t.scrollLeft) };
+}
+/**
+ * A library change redraws the page under the person's finger. Remember where each row was scrolled sideways, and put
+ * that back afterwards. The row they last touched (or else the one at the top of the screen) also stays at the same
+ * height, even when a row such as "Up next" appears above it.
+ */
+const ROWS = '.billboard, .m-hero, .shelf, .pick';
+const rowKey = (el) => (el.matches('.shelf') ? el.querySelector('h2')?.textContent : el.classList[0]);
+let touchedRow = '';
+document.addEventListener('pointerdown', (e) => { const row = e.target.closest?.(ROWS); if (row) touchedRow = rowKey(row); }, true);
+function holdPlace() {
+  const rows = () => new Map([...main.querySelectorAll(ROWS)].map((el) => [rowKey(el), el]));
+  const track = (el) => el.querySelector('.rail-track, .m-hero-track');
+  const before = [...rows()].map(([key, el]) => ({ key, x: track(el)?.scrollLeft || 0, box: el.getBoundingClientRect() }));
+  return () => {
+    const now = rows();
+    for (const { key, x } of before) if (x && now.has(key)) track(now.get(key)).scrollLeft = x;
+    const onScreen = before.filter(({ key, box }) => box.height && box.bottom > 80 && box.top < window.innerHeight && now.has(key)); // 80: clear of the top bar
+    const hold = onScreen.find(({ key }) => key === touchedRow) || onScreen[0];
+    if (hold) window.scrollBy({ top: now.get(hold.key).getBoundingClientRect().top - hold.box.top, behavior: 'instant' });
+  };
 }
 function goBack() {
   // Back within the app when there's somewhere to go back to; otherwise Home.
@@ -126,7 +150,7 @@ function applySettings() {
   const s = getSettings();
   document.documentElement.dataset.theme = s.theme;
   document.documentElement.dataset.shows = s.showsEnabled ? 'on' : 'off';
-  searchInput.placeholder = matchMedia('(max-width: 520px)').matches ? 'Search' : s.showsEnabled ? 'Search titles & people…' : 'Search movies & people…';
+  searchInput.placeholder = matchMedia('(max-width: 520px)').matches ? 'Search' : s.showsEnabled ? 'Search titles and people' : 'Search movies and people';
 }
 
 async function render({ keepScroll = false, restore = null } = {}) {
@@ -160,21 +184,26 @@ async function render({ keepScroll = false, restore = null } = {}) {
   clearTimeout(spin);
   if (token !== renderToken) return;
   if (!keepScroll && !restore && node instanceof Element) node.classList.add('view-enter');
+  // An update in place keeps keyboard focus on the control that caused it.
+  const focusKey = keepScroll && main.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
+  const settle = keepScroll ? holdPlace() : null;
   main.replaceChildren(node);
+  if (focusKey) main.querySelector(`[data-focus-key="${focusKey}"]`)?.focus({ preventScroll: true });
   document.body.classList.toggle('deep', !TOP_LEVEL.has(path) && path !== '/search');
-  // Pages that open on a full-bleed hero tuck it under a see-through top bar.
-  document.body.classList.toggle('has-hero', Boolean(main.querySelector('.billboard, .t-head, .p-hero, .genre-hero')));
   if (restore) {
     window.scrollTo({ top: restore.y, behavior: 'instant' });
     document.querySelectorAll('.rail-track').forEach((t, i) => { if (restore.rails[i]) t.scrollLeft = restore.rails[i]; });
-  } else window.scrollTo({ top: keepScroll ? scrollY : 0, behavior: 'instant' });
+  } else {
+    window.scrollTo({ top: keepScroll ? scrollY : 0, behavior: 'instant' });
+    if (!keepScroll && query.at) document.getElementById(query.at)?.scrollIntoView({ behavior: 'instant' }); // a link to one part of a page
+  }
+  settle?.();
   syncBar();
 }
 
 let lastY = 0;
 function syncBar() {
   const y = window.scrollY;
-  document.body.classList.toggle('scrolled', y > 24);
   // Like a native app: the top bar slides away while you scroll down and comes back as soon as you scroll up.
   if (Math.abs(y - lastY) > 6) {
     document.body.classList.toggle('bar-hidden', y > lastY && y > 160 && !document.body.classList.contains('searching'));
@@ -218,6 +247,8 @@ subscribe(debounce(async () => {
   render({ keepScroll: true });
 }, 30));
 render();
+
+window.addEventListener('kinora:search', openSearch); // “Add a movie” on Home
 
 document.addEventListener('keydown', (e) => {
   if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) {

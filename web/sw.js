@@ -3,7 +3,7 @@
 const CACHE = 'kinora-v2';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
-  'js/main.js', 'js/store.js', 'js/api.js', 'js/seed.js', 'js/ui.js', 'js/covers.js',
+  'js/main.js', 'js/store.js', 'js/api.js', 'js/match.js', 'js/seed.js', 'js/ui.js', 'js/covers.js', 'js/backup.js',
   'js/views/home.js', 'js/views/browse.js', 'js/views/search.js', 'js/views/detail.js', 'js/views/library.js',
   'js/views/stats.js', 'js/views/settings.js', 'js/views/top.js', 'js/views/people.js', 'js/views/person.js',
   'data/snapshot.json',

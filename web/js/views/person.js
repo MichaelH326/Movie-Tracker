@@ -35,18 +35,20 @@ export default async function personView({ params: [id], query }) {
   };
 
   const a = age(p.born, p.died);
+  const titles = new Set(credits.map((c) => c.media.id)).size;
+  const st = p.stats;
+  // One line of facts, the same as a title page.
   const facts = [
-    p.born && h('div.p-fact', h('span', 'Born'), h('strong', fmtDate(p.born), !p.died && a != null ? ` (age ${a})` : '')),
-    p.died && h('div.p-fact', h('span', 'Died'), h('strong', fmtDate(p.died), a != null ? ` (aged ${a})` : '')),
-    p.birthplace && h('div.p-fact', h('span', 'Birthplace'), h('strong', p.birthplace)),
-    h('div.p-fact', h('span', 'Known for'), h('strong', p.department === 'Voice' ? 'Voice acting' : p.department || '—')),
-    h('div.p-fact', h('span', 'Titles'), h('strong', String(credits.length ? new Set(credits.map((c) => c.media.id)).size : 0))),
-    p.stats?.firstYear && h('div.p-fact', h('span', 'Active'), h('strong', p.stats.firstYear === p.stats.lastYear ? p.stats.firstYear : `${p.stats.firstYear}–${p.stats.lastYear}`)),
+    p.born && `Born ${fmtDate(p.born)}${p.birthplace ? ` in ${p.birthplace}` : ''}${!p.died && a != null ? ` (age ${a})` : ''}`,
+    p.died && `Died ${fmtDate(p.died)}${a != null ? ` (aged ${a})` : ''}`,
+    !p.born && p.birthplace && `Born in ${p.birthplace}`,
+    titles > 0 && `${titles} title${titles === 1 ? '' : 's'}${st?.firstYear ? `, ${st.firstYear === st.lastYear ? st.firstYear : `${st.firstYear}–${st.lastYear}`}` : ''}`,
   ].filter(Boolean);
+  const role = p.department === 'Acting' ? 'Actor' : p.department === 'Voice' ? 'Voice actor' : p.department === 'Directing' ? 'Director' : p.department;
+  const about = p.description || p.occupations?.join(', ') || role;
 
   const initials = p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
-  const tint = [...p.name].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
-  const photo = h('figure.p-photo', h('div.person-face.large', { style: { '--tint': tint } }, h('span', initials),
+  const photo = h('figure.p-photo', h('div.person-face.large', h('span', initials),
     p.photo && (() => { const img = h('img', { src: p.photo, alt: '' }); onImageFail(img, () => img.remove()); return img; })()),
     p.photoCredit && h('figcaption.small.muted', p.photoCredit.replace(/ · /g, ' ⋅ ')));
 
@@ -54,17 +56,13 @@ export default async function personView({ params: [id], query }) {
   const header = h('section.p-header',
     photo,
     h('div.p-body',
-      h('div.eyebrow', p.department === 'Acting' ? 'Actor' : p.department === 'Voice' ? 'Voice actor' : p.department === 'Directing' ? 'Director' : p.department || 'Person'),
       h('h1.p-name', p.name),
-      (p.description || p.occupations?.length > 0) ? h('p.p-desc', p.description || p.occupations.join(', ')) : null,
-      h('div.p-facts', facts),
+      about ? h('p.p-desc', about) : null,
+      facts.length ? h('div.t-facts.p-facts', facts.map((f) => h('span', f))) : null,
       p.bio && bio(p.bio),
-      links.length ? h('div.row.p-links', links.map(([k, u]) => h('a.btn-ghost.small', { href: u, target: '_blank', rel: 'noopener' }, icon('ext'), k === 'wikipedia' ? 'Wikipedia' : 'Wikidata'))) : null));
+      links.length ? h('div.t-links.p-links', links.map(([k, u]) => h('a', { href: u, target: '_blank', rel: 'noopener' }, k === 'wikipedia' ? 'Wikipedia' : 'Wikidata', icon('ext')))) : null));
 
-  // Full-bleed header: their photo (or best-known poster) blurred behind them.
-  const art = p.photo || knownFor.find((m) => m.poster)?.poster;
-  const hero = h('div.p-hero', { style: art ? { '--poster-img': `url("${art}")`, '--tint': tint } : { '--tint': tint } },
-    h('div.p-hero-art', { 'aria-hidden': 'true' }), h('div.container', header));
+  const hero = h('div.p-hero', h('div.container', header));
   const page = h('div.page.person');
   if (knownFor.length) page.append(shelf('Known for', knownFor));
 

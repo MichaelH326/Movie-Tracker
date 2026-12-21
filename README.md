@@ -17,10 +17,10 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Library** in the AniList style: Watching, Plan to watch, Completed (shown as "Watched" for movies), On hold and Dropped. Each status has a count, and you can filter, sort, switch between rows and a grid, and view favourites.
 - **Entries**: status, score, episode progress, start and finish dates (filled in automatically), rewatch count, private notes and favourite.
 - **Score formats**: 10 point, 10 point decimal, 100 point or 5 stars. Scores are stored precisely, so switching formats loses nothing.
-- **Home**: summary numbers, a Continue watching list, Up next, trending titles and an activity feed.
+- **Home**: what you left unfinished (still watching, or watched but not rated), Up next, a few suggestions, then popular titles and new releases.
 - **Stats**: time watched, mean score, score distribution, top genres with average score, release decades, titles finished per month, highest rated and favourites.
 - **Browse and search**: popular, recent, coming soon, award winners and classics (airing now and top rated for shows), with genre and sort filters, all from Kinora's own catalog.
-- **Your data**: everything is stored in your browser. You can export or import JSON. There is no account and no server.
+- **Your data**: everything is stored in your browser, so each device has its own library. There is no account and no server. Settings has a backup you can download and restore, here or on another device; Home mentions it once there's a library worth keeping.
 
 ## The catalog: Kinora's own open-data database
 
@@ -67,7 +67,7 @@ Every actor, director, creator and credited crew member has a page. It shows the
 
 `npm run ingest -- --extras` adds both from Wikidata (CC0), with no keys and no scraping. Movies are matched by Wikidata ID, shows by IMDb ID. The step resumes if interrupted.
 
-- **Trailers:** Wikidata's "YouTube video ID", usually the official trailer. Title pages have a Trailer button and a click-to-play player using YouTube's privacy-enhanced mode, which loads nothing from YouTube until you press play.
+- **Trailers:** Wikidata's "YouTube video ID", usually the official trailer. Title pages have a Trailer button that opens a player using YouTube's privacy-enhanced mode; nothing loads from YouTube until you press it.
 - **Where to watch:** each title's page on Netflix, Prime Video, Disney+, Max, Hulu and Apple TV, built from the service IDs Wikidata stores and each service's own link format, plus Plex's "where to stream" page. These are the title's pages on each service, not a guarantee it's streaming in your region, so the app says "Find on…" and notes that availability varies.
 - **Free to watch:** public-domain films that have a video on Wikimedia Commons get a "Free to watch" link.
 
@@ -110,7 +110,7 @@ The server (`server/index.mjs`, no dependencies, Node ≥ 22.13 for built-in SQL
 | Endpoint | |
 |---|---|
 | `GET /api/meta` | Counts, build time, sources and licenses |
-| `GET /api/search?q=&types=movie,tv` | Full-text search over titles, original titles, directors and cast |
+| `GET /api/search?q=&types=movie,tv` | Search over titles, original titles, directors and cast. Forgives spacing, punctuation, a release year and typos (`web/js/match.js`, and `web/api/search.php` for PHP). `typos=0` keeps only what matches as typed |
 | `GET /api/section/:type/:key` | Movies: `popular`, `recent`, `upcoming`, `acclaimed`, `classics`. Shows: `popular`, `airing`, `top_rated`, `recent`, `classics` |
 | `GET /api/discover/:type?genre=&sort=` | Sort by `popularity`, `newest`, `oldest`, `title` or `rating` |
 | `GET /api/title/:id` | Full record, recommendations, external links, attribution |
@@ -182,6 +182,7 @@ web/
   css/app.css                               all styling (dark and light themes)
   js/store.js                               library, settings, activity, scores, import/export
   js/api.js                                 catalog providers: Kinora server, TMDB, demo
+  js/match.js                               search matching: spacing, years, typos, ranking
   js/seed.js                                demo catalog
   js/ui.js                                  DOM helper, cards, entry editor, toasts
   js/views/*.js                             home, browse, search, detail, library, stats, settings
@@ -203,7 +204,7 @@ The design takes **AniList**, **Kitsu** and **MyAnimeList** as references and ap
 - **Look (after AniList):** deep navy surfaces, one red-pink accent, the Overpass typeface, cover cards whose hover popover shows date, score, credit and genre chips, and uppercase section heads.
 - **Title pages (after Kitsu):** a full-width banner with the cover overlapping it, an "Add to List" button with a status menu, a favourite heart, and tabs for Overview, Cast, Staff and Episodes. Overview has a library box, relations, two-sided character/actor cards and recommendations.
 - **Information density (after MyAnimeList):** a sidebar of data rows (format, duration, status, dates, season, broadcast, score, popularity rank, studios, source, genres, country, language, rating, budget, box office, alternative titles) with ranking badges ("#1 Most popular 2008"). The Top 100 page is a ranked table, and shows have a per-episode watch list.
-- **Browse (after AniList search):** a labelled filter bar (search, genres, year, status, sort, format) with removable filter chips.
+- **Browse (after AniList search):** a labelled filter bar (genres, year, status, sort, format) with removable filter chips.
 
 Rows without data are hidden. Run `npm run ingest -- --extended` (opt-in) to add Wikidata's staff, studios, source material, sequels, MPA ratings, budgets, critic scores and streaming links to the title pages.
 

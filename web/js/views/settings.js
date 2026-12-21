@@ -1,12 +1,16 @@
-import { getSettings, updateSettings, SCORE_FORMATS, exportData, importData, clearAll, getEntries } from '../store.js';
+import { getSettings, updateSettings, SCORE_FORMATS, importData, clearAll, librarySize, getDevice } from '../store.js';
 import { h, toast } from '../ui.js';
 import { testKey, provider, catalogMeta, snapshotInfo } from '../api.js';
 import { importHistory } from '../importer.js';
+import { downloadBackup } from '../backup.js';
 
 function toggle(label, desc, checked, onChange) {
   const input = h('input', { type: 'checkbox', role: 'switch', checked, onchange: (e) => onChange(e.target.checked) });
   return h('label.setting.toggle', h('div', h('div.setting-label', label), h('div.muted.small', desc)), h('span.switch', input, h('span.knob')));
 }
+
+// Kept outside the view: saving the imported titles redraws the page, and the result has to survive that.
+const importStatus = h('div.import-status', { 'aria-live': 'polite' });
 
 export default async function settings() {
   const s = getSettings();
@@ -16,17 +20,17 @@ export default async function settings() {
 
   const fileInput = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: async (e) => {
     const file = e.target.files[0];
+    e.target.value = '';
     if (!file) return;
     try {
       const n = importData(await file.text());
-      toast(`Imported ${n} entries`);
+      toast(`Restored ${n} ${n === 1 ? 'title' : 'titles'}`);
     } catch (err) {
-      toast(`Import failed: ${err.message}`);
+      toast(err instanceof SyntaxError ? 'That file isn’t a Kinora backup' : `Couldn’t restore: ${err.message}`);
     }
   } });
 
   // Letterboxd / IMDb import: files are read in the browser and matched against the catalog.
-  const importStatus = h('div.import-status', { 'aria-live': 'polite' });
   const historyInput = h('input', { type: 'file', id: 'history-files', accept: '.csv,.zip,text/csv,application/zip', multiple: true, hidden: true, onchange: async (e) => {
     const files = [...e.target.files];
     e.target.value = '';
@@ -37,6 +41,7 @@ export default async function settings() {
       const lines = [
         h('p.import-summary', h('strong', `${res.added} added`), res.updated ? `, ${res.updated} updated` : '',
           ` from ${res.total} titles.`, res.unmatched.length ? ` ${res.unmatched.length} ${res.unmatched.length === 1 ? 'isn’t' : 'aren’t'} in this catalog.` : ''),
+        res.added + res.updated ? h('p', h('a.inline-link', { href: '#/list' }, 'See your library')) : null,
         res.skippedShows ? h('p.muted.small', `${res.skippedShows} TV ${res.skippedShows === 1 ? 'show' : 'shows'} skipped: turn on TV shows above to import them too.`) : null,
         res.unmatched.length ? h('details.import-missing', h('summary', 'Show titles that weren’t found'),
           h('ul', res.unmatched.slice(0, 200).map((m) => h('li', m.title, m.year ? ` (${m.year})` : '')))) : null,
@@ -51,16 +56,8 @@ export default async function settings() {
   return h('div.page.settings',
     h('header.page-head', h('h1', 'Settings')),
 
-    h('section.panel', { id: 'import' },
-      h('h2', 'Import from Letterboxd or IMDb'),
-      h('p.muted', 'Bring in what you’ve watched, your ratings and your watchlist. Choose the Letterboxd export ',
-        h('strong', '.zip'), ' as downloaded (Letterboxd → Settings → Data → Export your data), or IMDb’s ',
-        h('strong', 'ratings'), ' and ', h('strong', 'watchlist'), ' CSV exports. Files are read here in your browser.'),
-      h('div.row', h('button.btn', { type: 'button', onclick: () => historyInput.click() }, 'Choose files'), historyInput),
-      importStatus),
-
     h('section.panel',
-      h('h2', 'Library'),
+      h('h2', 'Preferences'),
       toggle('Track TV shows', 'Off by default. When on, shows appear in browse, search, your library and stats, with episode progress.',
         s.showsEnabled, (v) => { updateSettings({ showsEnabled: v }); toast(v ? 'Shows turned on' : 'Shows turned off. Your show entries are kept.'); }),
       h('label.setting', h('div', h('div.setting-label', 'Score format'), h('div.muted.small', 'Scores are stored precisely, so you can switch any time.')),
@@ -69,6 +66,16 @@ export default async function settings() {
       h('label.setting', h('div', h('div.setting-label', 'Theme')),
         h('select', { onchange: (e) => updateSettings({ theme: e.target.value }) },
           [['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => h('option', { value: v, selected: v === s.theme }, l))))),
+
+    h('section.panel', { id: 'import' },
+      h('h2', 'Import from Letterboxd or IMDb'),
+      h('p.muted', 'Bring in what you’ve watched, your ratings and your watchlist. Choose the Letterboxd export ',
+        h('strong', '.zip'), ' as downloaded (Letterboxd → Settings → Data → Export your data), or IMDb’s ',
+        h('strong', 'ratings'), ' and ', h('strong', 'watchlist'), ' CSV exports. Files are read here in your browser.'),
+      h('div.row', h('button.btn-ghost', { type: 'button', onclick: () => historyInput.click() }, 'Choose files'), historyInput),
+      importStatus),
+
+    backupPanel(fileInput),
 
     catalogPanel(s),
 
@@ -89,26 +96,34 @@ export default async function settings() {
             keyStatus.textContent = `That key didn’t work: ${err.message}`;
           }
         },
-      }, keyInput, h('button.btn', { type: 'submit' }, 'Save')),
+      }, keyInput, h('button.btn-ghost', { type: 'submit' }, 'Save')),
       keyStatus,
-      h('p.attribution.small.muted', 'This product uses the TMDB API but is not endorsed or certified by TMDB.')),
+      h('p.attribution.small.muted', 'This product uses the TMDB API but is not endorsed or certified by TMDB.')));
+}
 
-    h('section.panel',
-      h('h2', 'Your data'),
-      h('p.muted', `${getEntries().length} entries saved in this browser. Export a backup, or move your library to another browser.`),
-      h('div.row',
-        h('button.btn-ghost', { type: 'button', onclick: () => {
-          const blob = new Blob([exportData()], { type: 'application/json' });
-          const a = h('a', { href: URL.createObjectURL(blob), download: `kinora-${new Date().toISOString().slice(0, 10)}.json` });
-          a.click();
-          URL.revokeObjectURL(a.href);
-        } }, 'Export JSON'),
-        h('button.btn-ghost', { type: 'button', onclick: () => fileInput.click() }, 'Import JSON'),
-        fileInput,
-        h('span.spacer'),
-        h('button.btn-ghost.danger', { type: 'button', onclick: () => {
-          if (confirm('Delete every entry and all activity? This can’t be undone.')) { clearAll(); toast('Library cleared'); }
-        } }, 'Clear library'))));
+/** Where the library lives, and how to keep a copy or move it. */
+function backupPanel(fileInput) {
+  const n = librarySize();
+  const { backupAt } = getDevice();
+  const last = backupAt ? `Last backup: ${new Date(backupAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}.` : 'Not backed up yet.';
+  return h('section.panel', { id: 'backup' },
+    h('h2', 'Your library and backups'),
+    h('p.muted', 'Your library is saved in this browser, on this device. There’s no account and nothing is uploaded, so your phone and computer each keep their own. Clearing this browser’s site data deletes it.'),
+    h('p.backup-status', h('strong', n ? `${n} ${n === 1 ? 'title' : 'titles'} saved here.` : 'Nothing saved here yet.'), n ? ` ${last}` : ''),
+    h('div.row',
+      h('button.btn-ghost', { type: 'button', disabled: !n, onclick: downloadBackup }, 'Download backup'),
+      h('button.btn-ghost', { type: 'button', onclick: () => fileInput.click() }, 'Restore from backup'),
+      fileInput),
+    h('h3.backup-move', 'Move to another device'),
+    h('ol.backup-steps.muted',
+      h('li', 'Download a backup here and send the file to the other device.'),
+      h('li', 'Open Kinora there, go to Settings and choose Restore from backup.')),
+    h('p.muted.small', 'Restoring adds to what’s already there. If a title is in both, the one you changed last is kept. The two devices don’t stay in sync afterwards.'),
+    n ? h('div.setting.clear-row',
+      h('div', h('div.setting-label', 'Clear library'), h('div.muted.small', 'Deletes every title and all activity from this browser.')),
+      h('button.btn-ghost.danger', { type: 'button', onclick: () => {
+        if (confirm('Delete every title and all activity? This can’t be undone.')) { clearAll(); toast('Library cleared'); }
+      } }, 'Clear')) : null);
 }
 
 const PROVIDER_LABEL = {
@@ -133,7 +148,7 @@ function catalogPanel(s) {
         [['auto', 'Automatic'], ['kinora', 'Kinora server'], ['tmdb', 'TMDB'], ['demo', 'Demo set']]
           .map(([v, l]) => h('option', { value: v, selected: v === s.catalog }, l)))),
     h('form.key-row', { onsubmit: (e) => { e.preventDefault(); updateSettings({ serverUrl: urlInput.value.trim() }); toast('Catalog server saved'); } },
-      urlInput, h('button.btn', { type: 'submit' }, 'Save')),
+      urlInput, h('button.btn-ghost', { type: 'submit' }, 'Save')),
     meta?.sources && h('ul.source-list.small', meta.sources.map((src) =>
       h('li', h('a', { href: src.url, target: '_blank', rel: 'noopener' }, src.name), h('span.muted', ` ⋅ ${src.license}`)))),
     meta?.builtAt && h('p.small.muted', `Catalog built ${new Date(meta.builtAt).toLocaleDateString()}.`));

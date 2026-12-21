@@ -112,6 +112,14 @@ test('api: person page has filmography, known for and collaborators', async () =
   assert.equal((await get('/person/person:nobody')).status, 404);
 });
 
+test('api: search forgives typos, spacing and a year', async () => {
+  const { body } = await get('/search?q=intersteler');
+  assert.deepEqual([body.items.map((i) => i.title), body.close], [['Interstellar'], true]);
+  assert.deepEqual((await get('/search?q=intersteler&typos=0')).body, { items: [], people: [], close: false });
+  assert.equal((await get('/search?q=inter+stellar')).body.items[0].title, 'Interstellar');
+  assert.deepEqual((await get('/search?q=nolan+2010')).body.items.map((i) => i.title), ['Inception']);
+});
+
 test('api: people ranking, search, and person ids on title pages', async () => {
   const { body } = await get('/people');
   assert.equal(body.items[0].name, 'Christopher Nolan'); // two popular films outrank one
