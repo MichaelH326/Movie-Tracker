@@ -186,12 +186,15 @@ body.searching .search-cancel { display: block; }
 .card { position: relative; display: flex; flex-direction: column; gap: var(--s2); min-width: 0; color: var(--text); }
 .card-art { position: relative; }
 .card-art .poster { transition: transform 0.15s ease, box-shadow 0.15s ease; }
-.card:active .card-art .poster { transform: scale(0.97); }
+.card:active:not(:has(.card-quick:active)) .card-art .poster { transform: scale(0.97); }
 .card-title { color: var(--heading); font-size: var(--t-s); font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .card-meta { margin-top: -4px; color: var(--muted); font-size: var(--t-xs); }
-.card-quick { position: absolute; top: 6px; right: 6px; z-index: 5; display: none; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--bg) 50%, transparent); color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); cursor: pointer; }
-.card-quick .icon { width: 16px; height: 16px; }
-.card-quick:hover { background: var(--accent); }
+/* The button is the poster's 44px corner, so it's easy to hit and never reaches a neighbour; only the small disc inside it shows. */
+.card-quick { position: absolute; top: 0; right: 0; z-index: 5; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-2); background: none; color: #fff; cursor: pointer; }
+.card-quick::before { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: rgb(11 11 15 / 0.66); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); }
+.card-quick .icon { position: relative; width: 16px; height: 16px; }
+.card-quick:active::before { background: var(--accent); }
+.rated .card-quick { display: none; } /* a results list, not a place to add from */
 .card-status { --c: var(--muted); position: absolute; left: 6px; bottom: 6px; z-index: 4; display: inline-flex; align-items: center; gap: 5px; max-width: calc(100% - 12px); padding: 2px 8px; border-radius: var(--r-1); background: rgb(11 11 15 / 0.78); color: #fff; font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; }
 .card-status.scored .icon { width: 11px; height: 11px; fill: var(--star); stroke: none; }
 .card-status.scored::before { display: none; }
@@ -726,6 +729,14 @@ button.more { padding: 0; border: 0; background: none; cursor: pointer; }
   .credit-row > :last-child:not(.credit-main) { display: inline-flex; }
 }
 
+/* With a mouse the button waits for the pointer; on touch screens of any size it's always there. */
+@media (min-width: 900px) and (hover: hover) {
+  .card-quick { opacity: 0; transition: opacity 0.15s; }
+  .card-quick:hover::before { background: var(--accent); }
+  .card:hover .card-quick, .card-quick:focus-visible { opacity: 1; }
+  .rated .card-quick { display: grid; }
+}
+
 /* ============================== desktop: 900px and up ============================== */
 @media (min-width: 900px) {
   :root { --gutter: 40px; --topbar: 64px; --card-w: clamp(132px, 12vw, 180px); --rail-gap: 14px; --t-xl: 22px; --t-2xl: 34px; --t-3xl: 40px; --t-hero: 56px; --section: 48px; }
@@ -751,8 +762,6 @@ button.more { padding: 0; border: 0; background: none; cursor: pointer; }
   .stats .feed-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s6); }
   .page-head .filters { width: auto; }
   .page-head .lib-stats { margin-left: 0; }
-  .card-quick { display: grid; opacity: 0; transition: opacity 0.15s; }
-  .card:hover .card-quick, .card-quick:focus-visible { opacity: 1; }
   .card:hover .card-art .poster { box-shadow: 0 0 0 2px color-mix(in srgb, var(--heading) 60%, transparent); }
   .card-title { font-size: var(--t-m); }
   .rail-btn { position: absolute; top: 4px; z-index: 6; display: grid; place-items: center; width: var(--gutter); min-width: 44px; height: calc(var(--card-w) * 1.5); padding: 0; border: 0; color: #fff; opacity: 0; cursor: pointer; transition: opacity 0.2s; }

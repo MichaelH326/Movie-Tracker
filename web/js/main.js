@@ -110,6 +110,27 @@ if (!history.state?.k) history.replaceState({ ...(history.state || {}), k: entry
 function capturePlace() {
   return { y: window.scrollY, rails: [...document.querySelectorAll('.rail-track')].map((t) => t.scrollLeft) };
 }
+/**
+ * A library change redraws the page under the person's finger. Remember where each row was scrolled sideways, and put
+ * that back afterwards. The row they last touched (or else the one at the top of the screen) also stays at the same
+ * height, even when a row such as "Up next" appears above it.
+ */
+const ROWS = '.billboard, .m-hero, .shelf, .pick';
+const rowKey = (el) => (el.matches('.shelf') ? el.querySelector('h2')?.textContent : el.classList[0]);
+let touchedRow = '';
+document.addEventListener('pointerdown', (e) => { const row = e.target.closest?.(ROWS); if (row) touchedRow = rowKey(row); }, true);
+function holdPlace() {
+  const rows = () => new Map([...main.querySelectorAll(ROWS)].map((el) => [rowKey(el), el]));
+  const track = (el) => el.querySelector('.rail-track, .m-hero-track');
+  const before = [...rows()].map(([key, el]) => ({ key, x: track(el)?.scrollLeft || 0, box: el.getBoundingClientRect() }));
+  return () => {
+    const now = rows();
+    for (const { key, x } of before) if (x && now.has(key)) track(now.get(key)).scrollLeft = x;
+    const onScreen = before.filter(({ key, box }) => box.height && box.bottom > 80 && box.top < window.innerHeight && now.has(key)); // 80: clear of the top bar
+    const hold = onScreen.find(({ key }) => key === touchedRow) || onScreen[0];
+    if (hold) window.scrollBy({ top: now.get(hold.key).getBoundingClientRect().top - hold.box.top, behavior: 'instant' });
+  };
+}
 function goBack() {
   // Back within the app when there's somewhere to go back to; otherwise Home.
   if (places.size) history.back();
@@ -165,6 +186,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
   if (!keepScroll && !restore && node instanceof Element) node.classList.add('view-enter');
   // An update in place keeps keyboard focus on the control that caused it.
   const focusKey = keepScroll && main.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
+  const settle = keepScroll ? holdPlace() : null;
   main.replaceChildren(node);
   if (focusKey) main.querySelector(`[data-focus-key="${focusKey}"]`)?.focus({ preventScroll: true });
   document.body.classList.toggle('deep', !TOP_LEVEL.has(path) && path !== '/search');
@@ -172,6 +194,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
     window.scrollTo({ top: restore.y, behavior: 'instant' });
     document.querySelectorAll('.rail-track').forEach((t, i) => { if (restore.rails[i]) t.scrollLeft = restore.rails[i]; });
   } else window.scrollTo({ top: keepScroll ? scrollY : 0, behavior: 'instant' });
+  settle?.();
   syncBar();
 }
 
