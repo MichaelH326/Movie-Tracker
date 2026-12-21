@@ -227,11 +227,9 @@ export function cardGrid(items, empty = 'Nothing here yet.') {
   return h('div.grid', items.map(card));
 }
 
-export function shelf(title, items, moreHref, { ranked = false } = {}) {
+export function shelf(title, items, moreHref) {
   if (!items.length) return document.createDocumentFragment(); // empty shelves are just noise
-  const track = h(`div.rail-track${ranked ? '.ranked' : ''}`, items.slice(0, ranked ? 10 : 20).map((m, i) => ranked
-    ? h('div.rail-rank', h('span.rail-num', { 'aria-hidden': 'true' }, String(i + 1)), card(m))
-    : card(m)));
+  const track = h('div.rail-track', items.slice(0, 20).map(card));
   const page = (dir) => track.scrollBy({ left: dir * track.clientWidth * 0.85, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   const prev = h('button.rail-btn.prev', { type: 'button', 'aria-label': `Scroll ${title} back`, onclick: () => page(-1) }, icon('chevron'));
   const next = h('button.rail-btn.next', { type: 'button', 'aria-label': `Scroll ${title} forward`, onclick: () => page(1) }, icon('chevron'));
@@ -445,6 +443,22 @@ export function statusPicker(media, anchor, { onDone } = {}) {
   setTimeout(() => { document.addEventListener('click', outside, true); document.addEventListener('keydown', esc); if (!sheet) window.addEventListener('scroll', close, true); });
   menu.querySelector('.picker-item')?.focus({ preventScroll: true });
   openPicker = menu;
+}
+
+/**
+ * The one way to add a title outside its own page: "Plan to watch" in one tap. Once it's in the library the same
+ * button shows its status and opens the menu. `short` is for rows, where the full label doesn't fit.
+ */
+export function planButton(media, { short = false, onAdd } = {}) {
+  const entry = getEntry(media.id);
+  const plan = statusLabel('planning', media.type);
+  if (entry) {
+    const label = statusLabel(entry.status, media.type);
+    return h('button.btn-ghost.small.plan-btn', { type: 'button', 'aria-haspopup': 'menu', 'aria-label': `${label}: change status of ${media.title}`, onclick: (e) => statusPicker(media, e.currentTarget) },
+      h('span.status-dot', { style: { '--c': STATUSES[entry.status].color } }, label));
+  }
+  return h('button.btn-ghost.small.plan-btn', { type: 'button', 'aria-label': `Add ${media.title} to ${plan}`,
+    onclick: () => { onAdd?.(); saveEntry(media, { status: 'planning' }); toast(`${media.title}: ${plan}`); } }, icon('plus'), short ? 'Plan' : plan);
 }
 
 // ---------- one-tap watched & rating ----------

@@ -56,18 +56,8 @@ export default async function settings() {
   return h('div.page.settings',
     h('header.page-head', h('h1', 'Settings')),
 
-    h('section.panel', { id: 'import' },
-      h('h2', 'Import from Letterboxd or IMDb'),
-      h('p.muted', 'Bring in what you’ve watched, your ratings and your watchlist. Choose the Letterboxd export ',
-        h('strong', '.zip'), ' as downloaded (Letterboxd → Settings → Data → Export your data), or IMDb’s ',
-        h('strong', 'ratings'), ' and ', h('strong', 'watchlist'), ' CSV exports. Files are read here in your browser.'),
-      h('div.row', h('button.btn', { type: 'button', onclick: () => historyInput.click() }, 'Choose files'), historyInput),
-      importStatus),
-
-    backupPanel(fileInput),
-
     h('section.panel',
-      h('h2', 'Library'),
+      h('h2', 'Preferences'),
       toggle('Track TV shows', 'Off by default. When on, shows appear in browse, search, your library and stats, with episode progress.',
         s.showsEnabled, (v) => { updateSettings({ showsEnabled: v }); toast(v ? 'Shows turned on' : 'Shows turned off. Your show entries are kept.'); }),
       h('label.setting', h('div', h('div.setting-label', 'Score format'), h('div.muted.small', 'Scores are stored precisely, so you can switch any time.')),
@@ -76,6 +66,16 @@ export default async function settings() {
       h('label.setting', h('div', h('div.setting-label', 'Theme')),
         h('select', { onchange: (e) => updateSettings({ theme: e.target.value }) },
           [['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => h('option', { value: v, selected: v === s.theme }, l))))),
+
+    h('section.panel', { id: 'import' },
+      h('h2', 'Import from Letterboxd or IMDb'),
+      h('p.muted', 'Bring in what you’ve watched, your ratings and your watchlist. Choose the Letterboxd export ',
+        h('strong', '.zip'), ' as downloaded (Letterboxd → Settings → Data → Export your data), or IMDb’s ',
+        h('strong', 'ratings'), ' and ', h('strong', 'watchlist'), ' CSV exports. Files are read here in your browser.'),
+      h('div.row', h('button.btn-ghost', { type: 'button', onclick: () => historyInput.click() }, 'Choose files'), historyInput),
+      importStatus),
+
+    backupPanel(fileInput),
 
     catalogPanel(s),
 
@@ -111,7 +111,7 @@ function backupPanel(fileInput) {
     h('p.muted', 'Your library is saved in this browser, on this device. There’s no account and nothing is uploaded, so your phone and computer each keep their own. Clearing this browser’s site data deletes it.'),
     h('p.backup-status', h('strong', n ? `${n} ${n === 1 ? 'title' : 'titles'} saved here.` : 'Nothing saved here yet.'), n ? ` ${last}` : ''),
     h('div.row',
-      h(`button.${n ? 'btn' : 'btn-ghost'}`, { type: 'button', disabled: !n, onclick: downloadBackup }, 'Download backup'),
+      h('button.btn-ghost', { type: 'button', disabled: !n, onclick: downloadBackup }, 'Download backup'),
       h('button.btn-ghost', { type: 'button', onclick: () => fileInput.click() }, 'Restore from backup'),
       fileInput),
     h('h3.backup-move', 'Move to another device'),

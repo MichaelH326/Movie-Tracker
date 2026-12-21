@@ -1,4 +1,4 @@
-import { getEntries, getSettings, updateSettings, STATUS_ORDER, STATUSES, statusLabel } from '../store.js';
+import { getEntries, getSettings, updateSettings, librarySize, updateDevice, backupDue, STATUS_ORDER, STATUSES, statusLabel } from '../store.js';
 import { h, icon, poster, titleHref, metaLine, formatScore, openEditor, progressBar, plusOne, card, markWatched, ratePrompt } from '../ui.js';
 
 const SORTS = [
@@ -16,6 +16,8 @@ const sorters = {
   score: (a, b) => b.score - a.score || a.media.title.localeCompare(b.media.title),
   year: (a, b) => (b.media.year || 0) - (a.media.year || 0),
 };
+
+import { downloadBackup } from '../backup.js';
 
 export default async function library({ query }) {
   const settings = getSettings();
@@ -73,7 +75,7 @@ export default async function library({ query }) {
   const root = h('div.page',
     h('header.page-head',
       h('h1', 'Library'),
-      h('a.btn-ghost.small.lib-stats', { href: '#/stats' }, icon('trophy'), 'Your stats'),
+      h('a.btn-ghost.small.lib-stats', { href: '#/stats' }, 'Your stats'),
       settings.showsEnabled && h('div.segmented', { role: 'tablist', 'aria-label': 'Media type' },
         [['', 'All'], ['movie', 'Movies'], ['tv', 'Shows']].map(([t, label]) =>
           h(`a${type === t ? '.on' : ''}`, { href: href({ type: t }), role: 'tab', 'aria-selected': String(type === t) }, label))),
@@ -91,6 +93,7 @@ export default async function library({ query }) {
       h(`a.fav-tab${favOnly ? '.on' : ''}`, { href: href({ fav: favOnly ? '' : '1' }) }, icon('heart'), 'Favorites')),
     listHost);
 
+  if (backupDue()) root.insertBefore(backupNote(), listHost);
   draw();
   return root;
 }
@@ -129,4 +132,14 @@ function dateCell(e) {
   const day = (d, opts) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', ...opts });
   if (e.status === 'completed' && e.finishedAt) return day(new Date(`${e.finishedAt}T00:00:00Z`), { timeZone: 'UTC' });
   return `Added ${day(new Date(e.createdAt))}`;
+}
+
+/** Shown now and then under a library worth keeping (see backupDue). */
+function backupNote() {
+  return h('section.backup-note', { 'aria-label': 'Back up your library' },
+    h('p', h('strong', `Your ${librarySize()} titles are saved only in this browser. `),
+      'A backup file keeps them safe and moves them to another device. ', h('a', { href: '#/settings?at=backup' }, 'How it works')),
+    h('div.row',
+      h('button.btn-ghost.small', { type: 'button', onclick: downloadBackup }, 'Download backup'),
+      h('button.backup-later', { type: 'button', onclick: () => updateDevice({ backupNoteAt: Date.now() }) }, 'Not now')));
 }

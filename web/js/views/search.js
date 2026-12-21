@@ -1,7 +1,7 @@
 // Search: films as rows (poster, year, director, and a button to add or change status), so the right one is easy
 // to tell apart and adding it doesn't need its page. Before you type: recent searches and popular titles.
-import { getEntry, getSettings, saveEntry, statusLabel } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, personCard, cardGrid, statusPicker, toast } from '../ui.js';
+import { getSettings } from '../store.js';
+import { h, icon, poster, titleHref, metaLine, personCard, cardGrid, planButton } from '../ui.js';
 import { search as searchApi, section, provider } from '../api.js';
 import { fitsTitle, isNameSearch } from '../match.js';
 
@@ -33,17 +33,11 @@ export default async function search({ query }) {
 }
 
 function resultRow(m, q) {
-  const entry = getEntry(m.id);
-  const button = entry
-    ? h('button.btn-ghost.small.result-act', { type: 'button', 'aria-haspopup': 'menu', 'aria-label': `${statusLabel(entry.status, m.type)}: change status of ${m.title}`, onclick: (e) => statusPicker(m, e.currentTarget) },
-      h('span.status-dot.small', { style: { '--c': `var(--st-${entry.status})` } }, statusLabel(entry.status, m.type)))
-    : h('button.btn-ghost.small.result-act', { type: 'button', 'aria-label': `Add ${m.title} to ${statusLabel('planning', m.type)}`,
-      onclick: () => { remember(q); saveEntry(m, { status: 'planning' }); toast(`Added to ${statusLabel('planning', m.type)}`); } }, icon('plus'), 'Plan');
   return h('div.result',
     h('a.result-link', { href: titleHref(m), onclick: () => remember(q) }, poster(m, 'sm'),
       h('span.result-copy', h('span.result-title', m.title), h('span.muted.small', metaLine(m)),
         m.director && h('span.muted.small.result-by', m.director.split(', ').slice(0, 2).join(', ')))),
-    button);
+    planButton(m, { short: true, onAdd: () => remember(q) }));
 }
 
 /** Nothing found, even allowing for typos: say what to try, then offer somewhere to go. */

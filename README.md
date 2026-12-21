@@ -17,7 +17,7 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Library** in the AniList style: Watching, Plan to watch, Completed (shown as "Watched" for movies), On hold and Dropped. Each status has a count, and you can filter, sort, switch between rows and a grid, and view favourites.
 - **Entries**: status, score, episode progress, start and finish dates (filled in automatically), rewatch count, private notes and favourite.
 - **Score formats**: 10 point, 10 point decimal, 100 point or 5 stars. Scores are stored precisely, so switching formats loses nothing.
-- **Home**: summary numbers, a Continue watching list, Up next, trending titles and an activity feed.
+- **Home**: what you left unfinished (still watching, or watched but not rated), Up next, a few suggestions, then popular titles and new releases.
 - **Stats**: time watched, mean score, score distribution, top genres with average score, release decades, titles finished per month, highest rated and favourites.
 - **Browse and search**: popular, recent, coming soon, award winners and classics (airing now and top rated for shows), with genre and sort filters, all from Kinora's own catalog.
 - **Your data**: everything is stored in your browser, so each device has its own library. There is no account and no server. Settings has a backup you can download and restore, here or on another device; Home mentions it once there's a library worth keeping.
@@ -67,7 +67,7 @@ Every actor, director, creator and credited crew member has a page. It shows the
 
 `npm run ingest -- --extras` adds both from Wikidata (CC0), with no keys and no scraping. Movies are matched by Wikidata ID, shows by IMDb ID. The step resumes if interrupted.
 
-- **Trailers:** Wikidata's "YouTube video ID", usually the official trailer. Title pages have a Trailer button and a click-to-play player using YouTube's privacy-enhanced mode, which loads nothing from YouTube until you press play.
+- **Trailers:** Wikidata's "YouTube video ID", usually the official trailer. Title pages have a Trailer button that opens a player using YouTube's privacy-enhanced mode; nothing loads from YouTube until you press it.
 - **Where to watch:** each title's page on Netflix, Prime Video, Disney+, Max, Hulu and Apple TV, built from the service IDs Wikidata stores and each service's own link format, plus Plex's "where to stream" page. These are the title's pages on each service, not a guarantee it's streaming in your region, so the app says "Find on…" and notes that availability varies.
 - **Free to watch:** public-domain films that have a video on Wikimedia Commons get a "Free to watch" link.
 

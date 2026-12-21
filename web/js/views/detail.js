@@ -1,8 +1,7 @@
-// Title page, laid out to present data: a full-bleed header (cover, title, key numbers, genres, credits, summary,
-// then your library actions and the trailer in one row), then a details spec sheet, cast, crew, relations and similar titles. Where-to-watch
-// links and rankings sit in the side column; the trailer has its own Media tab.
+// Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
+// about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
 import { getEntry, getSettings, saveEntry, statusLabel, STATUSES } from '../store.js';
-import { h, icon, poster, runtime, card, shelf, onImageFail, progressBar, plusOne, toast, statusPicker, quickRating, markWatched } from '../ui.js';
+import { h, icon, poster, runtime, shelf, onImageFail, progressBar, plusOne, toast, statusPicker, quickRating, markWatched } from '../ui.js';
 import { details, coverSource, personSlug, peopleAvailable } from '../api.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
@@ -38,7 +37,6 @@ export default async function detail({ params: [id], query }) {
     ['overview', 'Overview'],
     (media.cast?.length || staff.length) && ['cast', 'Cast & crew'],
     isTv && (media.episodeList?.length || media.seasonList?.length) && ['episodes', 'Episodes'],
-    (x.trailer || x.freeVideo) && ['media', 'Media'],
   ].filter(Boolean);
   const tab = tabs.some(([k]) => k === query.tab) ? query.tab : 'overview';
   const directors = staff.filter((s) => s.role === 'Director' || s.role === 'Creator').map((s) => s.name);
@@ -47,14 +45,12 @@ export default async function detail({ params: [id], query }) {
     h('div.container.t-head-grid',
       h('figure.t-cover', poster(media, 'lg'), media.posterCredit && h('figcaption.small.muted', media.posterCredit.replace(/ · /g, ' ⋅ '))),
       h('div.t-info',
-        h('div.t-eyebrow', [media.format || (isTv ? 'TV' : 'Movie'), isTv ? yearSpan(media) : media.year].filter(Boolean).join(' ⋅ ')),
         h('h1.t-title', media.title),
         media.originalTitle && media.originalTitle !== media.title && h('div.t-native', media.originalTitle),
-        statStrip(media),
+        factLine(media),
         media.genres?.length ? h('div.t-genres', media.genres.map((g) => h('a.genre-chip', { href: genreLink(g, media.type) }, g)),
           (media.subgenres || []).filter((g) => !media.genres.includes(g)).map((g) => h('a.genre-chip.sub', { href: genreLink(g, media.type) }, g))) : null,
         directors.length ? h('div.t-credit', h('span.muted', isTv ? 'Created by ' : 'Directed by '), names(directors)) : null,
-        x.trailer && h('button.btn-ghost.small.t-trailer', { type: 'button', onclick: () => openTrailer(media) }, icon('play'), 'Trailer'),
         h('div.t-actions', entryBar(media)),
         description(media.overview || media.description || 'No description yet.'),
         watchLine(media))),
@@ -77,20 +73,18 @@ function names(list) {
     : list.join(', ');
 }
 
-/** The key numbers, each in its own tile: score, rankings, length, release. */
-function statStrip(m) {
+/** The facts people check first, as one line. */
+function factLine(m) {
   const isTv = m.type === 'tv';
-  const rated = m.rankings?.find((r) => r.kind === 'rated' && r.scope === 'all');
   const popular = m.rankings?.find((r) => r.kind === 'popular' && r.scope === 'all');
-  const tiles = [
-    m.rating ? ['Score', m.ratingSource === 'Metacritic' ? `${m.rating}/100` : `${m.rating}%`, m.ratingSource || ''] : null,
-    rated ? ['Ranked', `#${rated.rank}`, 'highest rated'] : popular ? ['Popularity', `#${popular.rank}`, 'all time'] : null,
-    isTv ? (m.episodes ? ['Episodes', String(m.episodes), m.seasons ? `${m.seasons} season${m.seasons > 1 ? 's' : ''}` : ''] : null)
-      : (m.runtime ? ['Runtime', runtime(m.runtime), ''] : null),
-    m.date ? [isTv ? 'First aired' : 'Released', fmtDate(m.date), ''] : null,
-  ].filter(Boolean).slice(0, 4); // four figures at most: awards and the rest live in Details
-  if (!tiles.length) return null;
-  return h('div.stat-strip', tiles.map(([label, value, sub]) => h('div.stat-tile', h('span.st-label', label), h('strong.st-value', value), sub && h('span.st-sub', sub))));
+  const rated = m.rankings?.find((r) => r.kind === 'rated' && r.scope === 'all');
+  const facts = [
+    isTv ? yearSpan(m) : m.year,
+    isTv ? (m.seasons ? `${m.seasons} season${m.seasons > 1 ? 's' : ''}` : m.episodes && `${m.episodes} episodes`) : m.runtime && runtime(m.runtime),
+    m.rating && (m.ratingSource === 'Metacritic' ? `Metacritic ${m.rating}` : `${m.rating}% ${isTv ? 'on TVmaze' : 'critics'}`),
+    rated ? `#${rated.rank} highest rated` : popular && `#${popular.rank} most popular`,
+  ].filter(Boolean);
+  return facts.length ? h('div.t-facts', facts.map((f) => h('span', f))) : null;
 }
 
 function description(text) {
@@ -127,7 +121,7 @@ function entryBar(media) {
   }, icon('heart'));
   return h('div.entry-bar',
     h(`div.entry-main${next ? '.two' : ''}`, statusBtn, next, fav),
-    (isTv ? entry : !unreleased(media)) && quickRating(media),
+    entry && entry.status !== 'planning' && quickRating(media),
     entry && media.type === 'tv' && h('div.entry-progress', h('span.quick-rate-label', 'Episodes'), h('div.entry-progress-row', progressBar(entry), plusOne(entry))));
 }
 
@@ -138,13 +132,13 @@ function specRows(media, staff) {
   const status = isTv ? media.status : media.date && media.date > new Date().toISOString().slice(0, 10) ? 'Upcoming' : 'Released';
   const season = isTv && media.date ? `${SEASONS[Number(media.date.slice(5, 7)) - 1]} ${media.date.slice(0, 4)}` : '';
   return [
-    ['Format', media.format || (isTv ? 'TV' : 'Movie')],
-    ['Status', status],
+    media.format && !['Movie', 'TV'].includes(media.format) && ['Format', media.format],
+    status !== 'Released' && ['Status', status],
     [isTv ? 'First aired' : 'Release date', fmtDate(media.date)],
     isTv && ['Last aired', fmtDate(x.ended)],
     isTv && ['Season', season],
     isTv && x.schedule && ['Broadcast', `${x.schedule.days.join(', ')}${x.schedule.time ? ` at ${x.schedule.time}` : ''}`],
-    [isTv ? 'Episode length' : 'Runtime', media.runtime ? (isTv ? `${media.runtime} min` : runtime(media.runtime)) : ''],
+    isTv && ['Episode length', media.runtime ? `${media.runtime} min` : ''],
     isTv && ['Episodes', media.episodes ? `${media.episodes}${media.seasons ? ` in ${media.seasons} season${media.seasons > 1 ? 's' : ''}` : ''}` : ''],
     [isTv ? 'Network' : 'Studios', (x.studios?.length ? x.studios : isTv ? [media.network] : []).filter(Boolean).join(', ')],
     ['Distributors', (x.distributors || []).join(', ')],
@@ -166,40 +160,26 @@ function specRows(media, staff) {
 function watchLine(media) {
   const x = media.extra || {};
   const watch = [...(x.watch || [])].sort((a, b) => WATCH_ORDER.indexOf(a.name) - WATCH_ORDER.indexOf(b.name)).slice(0, 5);
-  if (!watch.length && !x.freeVideo) return null;
-  return h('div.t-watch', h('span.muted', 'Watch on '),
+  if (!watch.length && !x.freeVideo && !x.trailer) return null;
+  return h('div.t-watch', x.trailer && h('button.btn-ghost.small.t-trailer', { type: 'button', onclick: () => openTrailer(media) }, icon('play'), 'Trailer'),
+    watch.length || x.freeVideo ? h('div.watch-links', h('span.muted', 'Watch on '),
     watch.map((w, i) => [i ? h('span.dot', ' · ') : null, h('a', { href: w.url, target: '_blank', rel: 'noopener' }, w.name)]),
-    x.freeVideo ? [watch.length ? h('span.dot', ' · ') : null, h('a', { href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(x.freeVideo)}`, target: '_blank', rel: 'noopener' }, 'Free on Wikimedia Commons')] : null);
+    x.freeVideo ? [watch.length ? h('span.dot', ' · ') : null, h('a', { href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(x.freeVideo)}`, target: '_blank', rel: 'noopener' }, 'Free on Wikimedia Commons')] : null) : null);
 }
 
-/** Links and tags, small, at the end of the page. */
+/** Links, tags and data sources, small, at the end of the page. */
 function linksFooter(media) {
   const x = media.extra || {};
   const links = Object.entries(media.links || {}).filter(([, url]) => url);
   const tags = (x.tags || []).filter((t) => !media.genres?.some((g) => g.toLowerCase() === t.toLowerCase())).slice(0, 12);
-  if (!links.length && !x.website && !tags.length) return null;
+  if (!links.length && !x.website && !tags.length && !media.sources?.length) return null;
   return h('footer.t-footer',
     links.length || x.website ? h('div.t-links', x.website && h('a', { href: x.website, target: '_blank', rel: 'noopener' }, 'Official site', icon('ext')),
       links.map(([k, url]) => h('a', { href: url, target: '_blank', rel: 'noopener' }, LINK_NAMES[k] || k, icon('ext')))) : null,
-    tags.length ? h('div.tag-list', tags.map((t) => h('span.tag-item', t))) : null);
-}
-
-function side(media) {
-  const x = media.extra || {};
-  const links = Object.entries(media.links || {}).filter(([, url]) => url);
-  const tags = (x.tags || []).filter((t) => !media.genres?.some((g) => g.toLowerCase() === t.toLowerCase()));
-  const watch = [...(x.watch || [])].sort((a, b) => WATCH_ORDER.indexOf(a.name) - WATCH_ORDER.indexOf(b.name));
-  return h('aside.t-side',
-    media.rankings?.length ? h('div.side-card', h('h3', 'Rankings'), h('div.rankings', media.rankings.map((r) => h(`div.rank.${r.kind}`, icon(r.kind === 'rated' ? 'star' : 'heart'),
-      h('span', h('strong', `#${r.rank}`), ` ${r.kind === 'rated' ? 'Highest rated' : 'Most popular'} ${r.scope === 'all' ? 'all time' : r.scope}`))))) : null,
-    watch.length || x.freeVideo ? h('div.side-card', h('h3', 'Available on'),
-      h('ul.avail-list', watch.map((w) => h('li', h('a', { href: w.url, target: '_blank', rel: 'noopener' }, w.name, icon('ext')))),
-        x.freeVideo && h('li', h('a', { href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(x.freeVideo)}`, target: '_blank', rel: 'noopener' }, 'Free on Wikimedia Commons', icon('ext')))),
-      watch.length ? h('p.small.muted.avail-note', 'Service pages for this title; availability varies by region.') : null) : null,
-    links.length || x.website ? h('div.side-card', h('h3', 'Links'), h('ul.avail-list',
-      x.website && h('li', h('a', { href: x.website, target: '_blank', rel: 'noopener' }, 'Official site', icon('ext'))),
-      links.map(([k, url]) => h('li', h('a', { href: url, target: '_blank', rel: 'noopener' }, LINK_NAMES[k] || k, icon('ext')))))) : null,
-    tags.length ? h('div.side-card', h('h3', 'Tags'), h('div.tag-list', tags.slice(0, 16).map((t) => h('span.tag-item', t)))) : null);
+    tags.length ? h('div.tag-list', tags.map((t) => h('span.tag-item', t))) : null,
+    media.sources?.length ? h('div.sources', coverSource() && h('div', 'Cover art from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.'),
+      h('div', 'Data: ', media.sources.map((s, i) => [i ? ' ⋅ ' : '',
+        h('a', { href: s.sourceUrl || s.url, target: '_blank', rel: 'noopener' }, s.name), ` (${s.license})`]))) : null);
 }
 
 /** Round photo + name + role; links to the person page. */
@@ -221,14 +201,6 @@ function mainFor(tab, media, staff) {
     ].filter(Boolean);
   }
   if (tab === 'episodes') return [episodes(media)];
-  if (tab === 'media') {
-    return [
-      x.trailer && section('Trailer', liteTrailer(x.trailer, media.title)),
-      x.freeVideo && section('Full video', h('p', 'This title is available free on Wikimedia Commons: ',
-        h('a', { href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(x.freeVideo)}`, target: '_blank', rel: 'noopener' }, x.freeVideo.replace(/_/g, ' ')))),
-    ].filter(Boolean);
-  }
-
   const rows = specRows(media, staff);
   const specList = (list) => h('dl.spec', list.map(([k, v]) => h('div.spec-row', h('dt', k), h('dd', v))));
   const out = [section('Details', h('div', specList(rows.slice(0, 6)),
@@ -242,18 +214,13 @@ function mainFor(tab, media, staff) {
   const relations = [x.prequel && { ...x.prequel, rel: 'Prequel' }, x.sequel && { ...x.sequel, rel: 'Sequel' }].filter(Boolean);
   if (relations.length || x.series) {
     out.push(section('Related', h('div.relations',
-      relations.map((r) => h('a.relation', { href: `#/title/${r.id}` }, poster({ title: r.title, type: media.type, genres: media.genres }, 'xs'),
+      relations.map((r) => h('a.relation', { href: `#/title/${r.id}` }, poster(media.recommendations?.find((m) => m.id === r.id) || { id: r.id, title: r.title, type: media.type, genres: media.genres }, 'xs'),
         h('div', h('div.rel-kind', r.rel), h('div.rel-title', r.title)))),
-      x.series && h('div.relation', h('span.rel-icon', icon('grid')), h('div', h('div.rel-kind', 'Franchise'), h('div.rel-title', x.series.title))))));
+      x.series && h('div.relation', h('div', h('div.rel-kind', 'Franchise'), h('div.rel-title', x.series.title))))));
   }
   if (isTv && media.seasonList?.length) out.push(section('Seasons', h('div.season-strip', media.seasonList.map((s) =>
     h('a.season-pill', { href: `#/title/${media.id}?tab=episodes` }, h('strong', `S${s.n}`), h('span', `${s.episodes} eps`))))));
   if (media.recommendations?.length) out.push(shelf(isTv ? 'More like this' : 'More like this', media.recommendations));
-  if (media.sources?.length) {
-    out.push(h('footer.sources', coverSource() && h('div.muted', 'Cover art from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.'),
-      h('div', h('span.muted', 'Data: '), media.sources.map((s, i) => [i ? ' ⋅ ' : '',
-        h('a', { href: s.sourceUrl || s.url, target: '_blank', rel: 'noopener' }, s.name), h('span.muted', ` (${s.license})`)]))));
-  }
   return out;
 }
 
@@ -310,16 +277,6 @@ function episodes(media) {
 // so the wording says "Find on"; Plex's page lists where it can be streamed, rented or bought.
 const WATCH_ORDER = ['Netflix', 'Prime Video', 'Disney+', 'Max', 'Hulu', 'Apple TV', 'Plex'];
 const ytEmbed = (id) => `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0`;
-
-/** Click-to-play: shows YouTube's thumbnail; the player (and any YouTube request) only loads on click. */
-function liteTrailer(id, title) {
-  const box = h('div.trailer');
-  const btn = h('button.trailer-play', { type: 'button', 'aria-label': `Play trailer for ${title}`, style: { backgroundImage: `url("https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg")` },
-    onclick: () => box.replaceChildren(h('iframe', { src: ytEmbed(id), title: `${title} trailer`, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowFullscreen: true, referrerPolicy: 'strict-origin-when-cross-origin' })),
-  }, h('span.trailer-icon', icon('play')));
-  box.append(btn, h('a.trailer-yt.small', { href: `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`, target: '_blank', rel: 'noopener' }, 'Watch on YouTube'));
-  return box;
-}
 
 function openTrailer(media) {
   const id = media.extra.trailer;

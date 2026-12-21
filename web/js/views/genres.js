@@ -61,7 +61,7 @@ export async function genreView({ params: [raw], query }) {
         h('h1.gh-title', name),
         h('p.gh-count', g.kind === 'subgenre' ? `Subgenre · ${plural(g.count, type)}` : plural(g.count, type)),
         related.length ? h('div.gh-related', h('span.muted', 'Often with '), related.map((r, i) => [i ? h('span.dot', ' · ') : null, h('a', { href: genreHref(r.name, type) }, r.name)])) : null,
-        h('div.gh-actions', h('a.btn.btn-light', { href: browseHref() }, 'Browse all'), typeSwitch(type, (t) => genreHref(name, t)))),
+        h('div.gh-actions', h('a.btn', { href: browseHref() }, 'Browse all'), typeSwitch(type, (t) => genreHref(name, t)))),
       h('div.gh-fan', { 'aria-hidden': 'true' }, (g.posters || []).slice(0, 3).reverse().map((src) => h('img', { src, alt: '', onerror: (e) => e.target.remove() })))));
 
   const page = h('div.page.genre-page');

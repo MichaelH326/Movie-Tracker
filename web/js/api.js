@@ -88,7 +88,7 @@ const kinora = {
   sections: {
     movie: [
       { key: 'popular', title: 'Popular' },
-      { key: 'recent', title: 'Recent releases' },
+      { key: 'recent', title: 'New releases' },
       { key: 'upcoming', title: 'Coming soon' },
       { key: 'acclaimed', title: 'Award winners' },
       { key: 'classics', title: 'Classics' },
@@ -296,7 +296,7 @@ const snapshot = {
   sections: {
     movie: [
       { key: 'popular', title: 'Popular' },
-      { key: 'recent', title: 'Recent releases' },
+      { key: 'recent', title: 'New releases' },
       { key: 'upcoming', title: 'Coming soon' },
       { key: 'acclaimed', title: 'Award winners' },
       { key: 'classics', title: 'Classics' },

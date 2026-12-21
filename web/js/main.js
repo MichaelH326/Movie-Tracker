@@ -22,7 +22,7 @@ const routes = [
   [/^\/people$/, peopleView, 'people'],
   [/^\/person\/(person:[a-z0-9-]+)$/, personView, 'people'],
   [/^\/search$/, search, 'search'],
-  [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, 'browse'],
+  [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, ''],
   [/^\/list$/, library, 'list'],
   [/^\/stats$/, stats, 'list'],
   [/^\/settings$/, settings, 'settings'],

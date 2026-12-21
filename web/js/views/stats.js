@@ -54,22 +54,6 @@ function genreList(rows) {
       h('td.num.gl-mean', r.n ? formatMean(r.sum / r.n) : '–')))));
 }
 
-/** Highest rated: each poster carries its score on a tear-off ticket stub. */
-function ratedShelf(entries) {
-  const { scoreFormat } = getSettings();
-  const row = shelf('Highest rated', entries.map((e) => e.media));
-  row.classList.add('rated');
-  row.querySelectorAll('.card-art').forEach((art, i) => {
-    const e = entries[i];
-    const [y, m] = (e.finishedAt || '').split('-').map(Number);
-    art.append(h('div.stub',
-      h('strong', formatScore(e.score)),
-      scoreFormat !== 'star5' && h('span', `/ ${SCORE_FORMATS[scoreFormat].max}`),
-      y && m ? h('span.stub-date', new Date(y, m - 1, 1).toLocaleString(undefined, { month: 'short', year: 'numeric' })) : null));
-  });
-  return row;
-}
-
 export default async function stats() {
   const { showsEnabled, scoreFormat } = getSettings();
   const entries = getEntries();
@@ -157,7 +141,7 @@ export default async function stats() {
     h('div.stats-grid', genrePanel, scores, decadePanel));
 
   const top = entries.filter((e) => e.score).sort((a, b) => b.score - a.score).slice(0, 12);
-  if (top.length) page.append(ratedShelf(top));
+  if (top.length) page.append(shelf('Highest rated', top.map((e) => e.media)));
   page.append(shelf('Favorites', entries.filter((e) => e.favorite).map((e) => e.media)));
   // Recent activity (moved here from Home, which now focuses on what to watch).
   const activity = getActivity(20);
