@@ -171,7 +171,7 @@ body.searching .search-cancel { display: block; }
 .pa-shape, .pa-year { display: none; }
 .pa-title { font-weight: 600; font-stretch: 105%; line-height: 1.08; letter-spacing: -0.01em; font-size: calc(var(--k) * 0.62cqw); overflow-wrap: anywhere; }
 .pa-meta { margin-top: 4cqw; font-size: 6.2cqw; opacity: 0.55; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card .pa-title { font-size: max(14px, calc(var(--k) * 0.62cqw)); }
+.card .pa-title { font-size: min(max(14px, calc(var(--k) * 0.62cqw)), var(--fit)); } /* --fit: the longest word on one line */
 .card .pa-meta { display: none; } /* printed under the poster */
 .poster-xs { width: 44px; flex: none; border-radius: var(--r-1); }
 .poster-xs .pa-title, .poster-xs .pa-meta { display: none; }
@@ -469,6 +469,7 @@ body.searching .search-cancel { display: block; }
 .pager { display: flex; align-items: center; justify-content: center; gap: var(--s4); margin-top: var(--s6); }
 
 /* ============================== top 100 ============================== */
+.top-page .segmented + .segmented { flex-basis: 100%; } /* two tab groups on one line read as one */
 .rank-list { margin: 0; padding: 0; list-style: none; }
 .rank-row { display: grid; grid-template-columns: 30px 52px minmax(0, 1fr) auto; align-items: center; gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); transition: transform 0.12s; }
 .rank-row:active { transform: scale(0.98); }
@@ -584,7 +585,7 @@ body.searching .search-cancel { display: block; }
 .col-prefix { display: none; }
 .col.current .col-label { color: var(--heading); }
 /* ticket stub under each highest-rated poster: perforated edge, a notch at each end */
-.rated .card-status { display: none; }
+.rated :is(.card-status, .card-progress) { display: none; } /* the ticket stub takes their place */
 .rated .card-art .poster { border-radius: var(--r-2) var(--r-2) 0 0; box-shadow: none; }
 .stub {
   display: flex; align-items: baseline; gap: 4px; padding: var(--s2) var(--s3); border-top: 2px dashed var(--stub-edge, var(--bg)); border-radius: 0 0 var(--r-2) var(--r-2);
@@ -634,7 +635,7 @@ body.searching .search-cancel { display: block; }
   .stat-strip { max-width: 560px; }
   .p-facts { max-width: 560px; }
   .spec { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .summary { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+  .summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stats .panel { padding: var(--s5); }
   .cols { gap: var(--s2); }
   .cols-main { --plot: 240px; }
@@ -644,6 +645,7 @@ body.searching .search-cancel { display: block; }
   .editor-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
   .rank-row { grid-template-columns: 40px 56px minmax(0, 1fr) 104px 128px; }
   .rank-col.rank-score { display: grid; }
+  .top-page .segmented + .segmented { flex-basis: auto; }
   .tr > .hide-sm { display: block; }
   .tr { grid-template-columns: 48px minmax(0, 1fr) 70px 120px 40px; }
   .credit-row { grid-template-columns: 52px 44px minmax(0, 1fr) auto; }
@@ -654,6 +656,7 @@ body.searching .search-cancel { display: block; }
 @media (min-width: 900px) {
   :root { --gutter: 40px; --topbar: 64px; --card-w: clamp(132px, 12vw, 180px); --rail-gap: 14px; --t-xl: 22px; --t-2xl: 34px; --t-3xl: 40px; --t-hero: 56px; --section: 48px; }
   .main { padding-bottom: var(--s7); }
+  .summary { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
   .toasts { bottom: 24px; }
   .tabbar, .search-open, .search-cancel, .nav-back, body.deep .nav-back { display: none !important; }
   body.deep .brand { font-size: 22px; gap: 10px; }
