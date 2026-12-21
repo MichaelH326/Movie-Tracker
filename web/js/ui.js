@@ -126,6 +126,7 @@ function posterArt(media, wrap) {
   wrap.style.setProperty('--ac', accent);
   wrap.style.setProperty('--ink', ink);
   wrap.style.setProperty('--k', k);
+  wrap.style.setProperty('--fit', `${80 / (longest * 0.64)}cqw`); // the text column is 80cqw wide
   wrap.style.setProperty('--r', `${(n >> 4) % 60 - 30}deg`);
   wrap.style.setProperty('--x', `${38 + ((n >> 8) % 34)}%`);
   // Layout lives on an inner element: the poster is the size container, and a container's own
