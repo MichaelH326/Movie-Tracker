@@ -1,9 +1,9 @@
 // Search: films as rows (poster, year, director, and a button to add or change status), so the right one is easy
 // to tell apart and adding it doesn't need its page. Before you type: recent searches and popular titles.
-import { getSettings } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, personCard, cardGrid, planButton, emptyState } from '../ui.js';
+import { getSettings, updateSettings } from '../store.js';
+import { h, icon, poster, titleHref, metaLine, personCard, cardGrid, planButton, seenButton, emptyState } from '../ui.js';
 import { search as searchApi, section, provider } from '../api.js';
-import { fitsTitle, isNameSearch } from '../match.js';
+import { fitsTitle, isNameSearch, norm } from '../match.js';
 
 const RECENT = 'kinora:recent-searches';
 const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT)) || []; } catch { return []; } };
@@ -15,10 +15,13 @@ export default async function search({ query }) {
   const q = (query.q || '').trim();
   if (!q) return start();
   const types = getSettings().showsEnabled ? ['movie', 'tv'] : ['movie'];
+  const showing = hiddenShow(q);
   const { items, people, close } = await searchApi(q, { types });
+  // Asked at the same time, so it's rarely late; when it is, films you can see now matter more.
+  const show = await (items.length || people.length ? Promise.race([showing, new Promise((done) => setTimeout(done, 400))]) : showing);
   const root = h('div.page', h('header.page-head', h('h1.search-title', items.length || people.length ? `Results for “${q}”` : `No results for “${q}”`)));
   if (!items.length && !people.length) {
-    root.append(...await noResults(q));
+    root.append(...await noResults(q, show));
     return root;
   }
   if (close) root.append(h('p.search-note', 'Nothing matches that exactly. These are the closest names.'));
@@ -27,6 +30,10 @@ export default async function search({ query }) {
     h('div.result-list', items.map((m) => resultRow(m, q)))) : null;
   const faces = people.length ? h('section.shelf', h('h2.section-title', 'People'),
     h('div.people-grid.row-scroll', { onclick: (e) => { if (e.target.closest('a')) remember(q); } }, people.map((p) => personCard(p)))) : null;
+  // Someone typing a show's name should learn that shows are off, not that Kinora doesn't have it.
+  // Only when it's the likelier meaning: "heat" is the film, "severance" the show.
+  const rival = items.find((m) => fitsTitle(q, m));
+  if (show && (!rival || show.popularity > rival.popularity)) root.append(h('div.show-hint', h('p', `“${show.title}”${show.year ? ` (${show.year})` : ''} is a TV show, and shows are turned off.`), showsButton()));
   // Titles first, unless the words are someone's name and no title has them.
   root.append(...(isNameSearch(q, items, people) ? [faces, titles] : [titles, faces]).filter(Boolean));
   return root;
@@ -37,19 +44,26 @@ function resultRow(m, q) {
     h('a.result-link', { href: titleHref(m), onclick: () => remember(q) }, poster(m, 'sm'),
       h('span.result-copy', h('span.result-title', m.title), h('span.muted.small', metaLine(m)),
         m.director && h('span.muted.small.result-by', m.director.split(', ').slice(0, 2).join(', ')))),
+    seenButton(m, { onAdd: () => remember(q) }),
     planButton(m, { short: true, onAdd: () => remember(q) }));
 }
 
+/** The TV show these words name, while shows are turned off. */
+async function hiddenShow(q) {
+  if (getSettings().showsEnabled || provider() === 'demo') return null;
+  const found = (await searchApi(q, { types: ['tv'] }).catch(() => null))?.items || [];
+  return found.slice(0, 5).find((m) => norm(m.title) === norm(q)) || (found[0] && fitsTitle(q, found[0]) ? found[0] : null);
+}
+/** Saving the setting redraws the search, now with shows in it. */
+const showsButton = () => h('button.btn-ghost.small', { type: 'button', onclick: () => updateSettings({ showsEnabled: true }) }, 'Turn on TV shows');
+
 /** Nothing found, even allowing for typos: say what to try, then offer somewhere to go. */
-async function noResults(q) {
+async function noResults(q, show) {
   if (provider() === 'demo') return [h('p.empty', 'This is the demo catalog. Connect a catalog in ', h('a', { href: '#/settings' }, 'Settings'), ' to search everything.')];
-  // Shows are hidden until they're turned on, so a show's name finds nothing: say so instead of blaming the spelling.
-  const hidden = getSettings().showsEnabled ? null : (await searchApi(q, { types: ['tv'] }).catch(() => null))?.items[0];
-  const show = hidden && fitsTitle(q, hidden) ? hidden : null;
   return [
     emptyState(show ? `“${show.title}” is a TV show, and shows are turned off.`
       : 'Check the spelling, or try fewer words. You can also search for a director or an actor.',
-    show && h('a.btn', { href: '#/settings' }, 'Turn on shows in Settings'), h('a.btn-ghost', { href: '#/browse' }, 'Browse by genre')),
+    show && showsButton(), h('a.btn-ghost', { href: '#/browse' }, 'Browse by genre')),
     await popularShelf(),
   ].filter(Boolean);
 }

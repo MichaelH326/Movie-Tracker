@@ -57,7 +57,11 @@ let main, navEls = {}, searchInput, renderToken = 0;
 function shell() {
   searchInput = h('input', {
     type: 'search', placeholder: 'Search movies…', 'aria-label': 'Search',
-    onkeydown: (e) => { if (e.key === 'Enter') go(); },
+    onkeydown: (e) => {
+      if (e.key !== 'Enter') return;
+      go();
+      if (matchMedia('(hover: none)').matches) searchInput.blur(); // puts the phone's keyboard away, off the results
+    },
     oninput: debounce(go, 350),
   });
   // Typing refines one search page, so Cancel or Back leaves it in one step.

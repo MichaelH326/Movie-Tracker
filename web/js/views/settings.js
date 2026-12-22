@@ -70,9 +70,10 @@ export default async function settings() {
 
     h('section.panel', { id: 'import' },
       h('h2', 'Import from Letterboxd or IMDb'),
-      h('p.muted', 'Bring in what you’ve watched, your ratings and your watchlist. Choose the Letterboxd export ',
-        h('strong', '.zip'), ' as downloaded (Letterboxd → Settings → Data → Export your data), or IMDb’s ',
-        h('strong', 'ratings'), ' and ', h('strong', 'watchlist'), ' CSV exports. Files are read here in your browser.'),
+      h('p.muted', 'Bring in what you’ve watched, your ratings and your watchlist. Your files are read here in your browser.'),
+      h('dl.import-steps',
+        h('div', h('dt', 'From Letterboxd'), h('dd', 'On letterboxd.com, open Settings, then Data, and export your data. Choose the .zip file here as it is.')),
+        h('div', h('dt', 'From IMDb'), h('dd', 'On imdb.com, open your ratings and press Export, then do the same for your watchlist. The files appear at imdb.com/exports. Choose both here.'))),
       h('div.row', h('button.btn-ghost', { type: 'button', onclick: () => historyInput.click() }, 'Choose files'), historyInput),
       importStatus),
 

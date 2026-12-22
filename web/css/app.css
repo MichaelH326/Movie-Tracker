@@ -842,3 +842,16 @@ a.col:hover .col-bar { filter: brightness(1.3); }
   html { scroll-behavior: auto; }
   body.bar-hidden .topbar { transform: none; }
 }
+
+/* ============================== everyday use: logging and search ============================== */
+.seen-btn { flex: none; margin-right: calc(-1 * var(--s1)); }
+.seen-label { display: none; }
+@media (min-width: 900px) { .seen-label { display: inline; } }
+.show-hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); margin-bottom: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--r-3); background: var(--surface-2); }
+.show-hint p { flex: 1 1 200px; margin: 0; }
+.rp-date { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin: var(--s2) 0; color: var(--muted); font-size: var(--t-s); }
+.rp-date input { width: auto; min-width: 150px; background: color-mix(in srgb, var(--heading) 9%, var(--overlay)); }
+.field[hidden] { display: none; }
+.import-steps { display: grid; gap: var(--s3); margin: 0 0 var(--s4); }
+.import-steps dt { color: var(--heading); font-weight: 600; }
+.import-steps dd { margin: 2px 0 0; color: var(--muted); }
