@@ -1,7 +1,9 @@
 import { getEntries, getSettings, updateSettings, librarySize, updateDevice, backupDue, STATUS_ORDER, STATUSES, statusLabel } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, formatScore, openEditor, progressBar, plusOne, card, markWatched, ratePrompt } from '../ui.js';
+import { h, icon, poster, titleHref, metaLine, formatScore, openEditor, progressBar, plusOne, card, markWatched, ratePrompt, scoreBucket } from '../ui.js';
+import { downloadBackup } from '../backup.js';
 
 const SORTS = [
+  ['watched', 'Date watched'],
   ['updated', 'Last updated'],
   ['title', 'Title'],
   ['score', 'Score'],
@@ -10,67 +12,102 @@ const SORTS = [
 ];
 
 const sorters = {
+  watched: (a, b) => (b.finishedAt || '').localeCompare(a.finishedAt || '') || b.updatedAt - a.updatedAt,
   updated: (a, b) => b.updatedAt - a.updatedAt,
   added: (a, b) => b.createdAt - a.createdAt,
   title: (a, b) => a.media.title.localeCompare(b.media.title),
   score: (a, b) => b.score - a.score || a.media.title.localeCompare(b.media.title),
   year: (a, b) => (b.media.year || 0) - (a.media.year || 0),
 };
+// Watched titles read as a diary, newest first; everything else starts with what changed last.
+const defaultSort = (status) => (status === 'completed' ? 'watched' : 'updated');
 
-import { downloadBackup } from '../backup.js';
+// "All" is an overview: a long group shows its first few and links to the rest.
+const LONG_GROUP = 12;
+const PREVIEW = 6;
+
+const monthName = (key) => new Date(`${key}-01T00:00:00Z`).toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 export default async function library({ query }) {
   const settings = getSettings();
   const type = settings.showsEnabled ? (query.type === 'tv' ? 'tv' : query.type === 'movie' ? 'movie' : '') : 'movie';
   const status = STATUSES[query.status] ? query.status : 'all';
-  const sort = sorters[query.sort] ? query.sort : 'updated';
+  const sorts = SORTS.filter(([v]) => v !== 'watched' || status === 'completed');
+  const sort = sorts.some(([v]) => v === query.sort) ? query.sort : defaultSort(status);
   const favOnly = query.fav === '1';
+  const { genre = '', decade = '', score = '', month = '' } = query;
   const view = settings.defaultListView;
   const href = (patch) => {
     const p = new URLSearchParams({ ...query, ...patch });
     for (const [k, v] of [...p]) if (!v || v === 'all') p.delete(k);
+    if (p.get('sort') === defaultSort(p.get('status'))) p.delete('sort');
     return '#/list' + (p.toString() ? '?' + p : '');
   };
 
   const all = getEntries({ type: type || undefined });
-  const counts = Object.fromEntries(STATUS_ORDER.map((s) => [s, all.filter((e) => e.status === s).length]));
+  const pool = all.filter((e) => (!favOnly || e.favorite)
+    && (!genre || e.media.genres?.includes(genre))
+    && (!decade || Math.floor(e.media.year / 10) * 10 === Number(decade))
+    && (!score || (e.score && scoreBucket(e.score) === Number(score)))
+    && (!month || (e.status === 'completed' && e.finishedAt?.startsWith(month))));
+  const counts = Object.fromEntries(STATUS_ORDER.map((s) => [s, pool.filter((e) => e.status === s).length]));
   const labelType = type || 'tv'; // generic labels when mixing movies and shows
+  const genres = [...new Set([...all.flatMap((e) => e.media.genres || []), ...(genre ? [genre] : [])])].sort();
 
   const filterInput = h('input', { type: 'search', placeholder: 'Find in library', 'aria-label': 'Filter library', value: query.q || '' });
   const listHost = h('div');
 
+  /** The list in parts: by status for everything, by month for the diary of watched titles, otherwise as one. */
+  function groupsOf(items, searching) {
+    if (status === 'all') {
+      return STATUS_ORDER.map((s) => {
+        const group = items.filter((e) => e.status === s);
+        const cut = !searching && group.length > LONG_GROUP;
+        return { title: statusLabel(s, labelType), color: STATUSES[s].color, count: group.length, items: cut ? group.slice(0, PREVIEW) : group, more: cut && href({ status: s }) };
+      }).filter((g) => g.count);
+    }
+    if (sort !== 'watched') return [{ items }];
+    const months = new Map();
+    for (const e of items) {
+      const key = (e.finishedAt || '').slice(0, 7);
+      if (!months.has(key)) months.set(key, []);
+      months.get(key).push(e);
+    }
+    return [...months].map(([key, group]) => ({ title: key ? monthName(key) : 'No date', count: group.length, items: group }));
+  }
+
   function draw() {
     const q = filterInput.value.trim().toLowerCase();
-    let items = all
+    const items = pool
       .filter((e) => status === 'all' || e.status === status)
-      .filter((e) => !favOnly || e.favorite)
       .filter((e) => !q || e.media.title.toLowerCase().includes(q) || e.notes?.toLowerCase().includes(q))
       .sort(sorters[sort]);
 
     if (!items.length) {
+      const narrowed = genre || decade || score || month || favOnly;
       listHost.replaceChildren(h('div.empty-state',
         h('p', all.length ? 'Nothing matches.' : 'Your library is empty.'),
+        all.length && narrowed ? h('div.row.empty-actions', h('a.btn-ghost', { href: href({ genre: '', decade: '', score: '', month: '', fav: '' }) }, 'Clear filters')) : null,
         !all.length && h('div.row.empty-actions', h('a.btn', { href: '#/browse' }, 'Find something to watch'),
-          h('a.btn-ghost', { href: '#/settings' }, 'Import from Letterboxd or IMDb'))));
+          h('a.btn-ghost', { href: '#/settings?at=import' }, 'Import from Letterboxd or IMDb'))));
       return;
     }
 
-    if (view === 'grid') {
-      listHost.replaceChildren(h('div.grid', items.map((e) => card(e.media))));
-      return;
-    }
-
-    // Group rows by status when showing everything, like MAL/AniList list pages.
-    const groups = status === 'all' ? STATUS_ORDER.map((s) => [s, items.filter((e) => e.status === s)]).filter(([, g]) => g.length) : [[status, items]];
-    // One column header, on the first group: the others line up under it.
-    listHost.replaceChildren(...groups.map(([s, group], gi) => h('section.list-group',
-      h('h2.list-group-title', { style: { '--c': STATUSES[s].color } }, statusLabel(s, labelType), h('span.count', group.length)),
-      h('div.table', { role: 'table' },
-        gi === 0 && h('div.tr.th', { role: 'row' }, h('span', ''), h('span', 'Title'), h('span.c', 'Score'), h('span.c.hide-sm', type === 'movie' ? 'Date' : type === 'tv' ? 'Progress' : 'Progress / date'), h('span', '')),
-        group.map(row)))));
+    listHost.replaceChildren(...groupsOf(items, Boolean(q)).map((g) => h('section.list-group',
+      g.title && h('header.list-group-head',
+        h(`h2.list-group-title${g.color ? '.dotted' : ''}`, { style: { '--c': g.color || '' } }, g.title, h('span.count', g.count)),
+        g.more && h('a.more', { href: g.more, 'aria-label': `View all: ${g.title}` }, 'View all', icon('chevron'))),
+      view === 'grid' ? h('div.grid', g.items.map((e) => card(e.media))) : h('div.table', g.items.map(row)))));
   }
 
   filterInput.addEventListener('input', draw);
+
+  // Filters that arrive from a chart on Stats; the genre has its own menu.
+  const chips = [
+    decade && ['decade', `${decade}s`],
+    score && ['score', settings.scoreFormat === 'point100' ? `Rated ${score * 10 - 9} to ${score * 10}` : `Rated ${score}`],
+    month && ['month', `Watched in ${monthName(month)}`],
+  ].filter(Boolean);
 
   const root = h('div.page',
     h('header.page-head',
@@ -81,19 +118,22 @@ export default async function library({ query }) {
           h(`a${type === t ? '.on' : ''}`, { href: href({ type: t }), role: 'tab', 'aria-selected': String(type === t) }, label))),
       h('div.filters',
         filterInput,
-        h('select', { 'aria-label': 'Sort', onchange: (e) => (location.hash = href({ sort: e.target.value === 'updated' ? '' : e.target.value })) },
-          SORTS.map(([v, l]) => h('option', { value: v, selected: v === sort }, l))),
+        h('select', { 'aria-label': 'Genre', onchange: (e) => (location.hash = href({ genre: e.target.value })) },
+          h('option', { value: '' }, 'Any genre'), genres.map((g) => h('option', { value: g, selected: g === genre }, g))),
+        h('select', { 'aria-label': 'Sort', onchange: (e) => (location.hash = href({ sort: e.target.value })) },
+          sorts.map(([v, l]) => h('option', { value: v, selected: v === sort }, l))),
         h('div.segmented.icons', { role: 'group', 'aria-label': 'View' },
           h(`button${view === 'rows' ? '.on' : ''}`, { type: 'button', 'aria-label': 'Rows', 'aria-pressed': String(view === 'rows'), onclick: () => updateSettings({ defaultListView: 'rows' }) }, icon('rows')),
           h(`button${view === 'grid' ? '.on' : ''}`, { type: 'button', 'aria-label': 'Grid', 'aria-pressed': String(view === 'grid'), onclick: () => updateSettings({ defaultListView: 'grid' }) }, icon('grid'))))),
     h('nav.status-tabs', { 'aria-label': 'Status' },
-      h(`a${status === 'all' ? '.on' : ''}`, { href: href({ status: '' }) }, 'All', h('span.count', all.length)),
+      h(`a${status === 'all' ? '.on' : ''}`, { href: href({ status: '' }) }, 'All', h('span.count', pool.length)),
       STATUS_ORDER.filter((s) => counts[s] || s !== 'paused').map((s) =>
         h(`a${status === s ? '.on' : ''}`, { href: href({ status: s }), style: { '--c': STATUSES[s].color } }, statusLabel(s, labelType), h('span.count', counts[s]))),
       h(`a.fav-tab${favOnly ? '.on' : ''}`, { href: href({ fav: favOnly ? '' : '1' }) }, icon('heart'), 'Favorites')),
+    chips.length ? h('div.active-filters', chips.map(([k, label]) => h('a.filter-chip', { href: href({ [k]: '' }), title: 'Remove filter' }, label, icon('x')))) : null,
     listHost);
 
-  if (backupDue()) root.insertBefore(backupNote(), listHost);
+  if (backupDue() && status === 'all' && pool.length === all.length) root.insertBefore(backupNote(), listHost);
   draw();
   return root;
 }
