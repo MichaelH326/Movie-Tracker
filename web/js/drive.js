@@ -28,7 +28,7 @@ async function findBackup(token) {
 }
 
 export async function saveToDrive(uid) {
-  const token = await driveToken(uid);
+  const token = await driveToken(uid, 'drive-save');
   const data = JSON.parse(exportData());
   delete data.settings.tmdbKey; // a secret has no place in a file that can be shared
   const file = await findBackup(token);
@@ -41,7 +41,7 @@ export async function saveToDrive(uid) {
 
 /** The saved backup as text, or null when there isn't one. */
 export async function readFromDrive(uid) {
-  const token = await driveToken(uid);
+  const token = await driveToken(uid, 'drive-restore');
   const file = await findBackup(token);
   return file && (await ask(token, `${API}/${file.id}?alt=media`)).text();
 }
