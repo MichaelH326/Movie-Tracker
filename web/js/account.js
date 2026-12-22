@@ -52,7 +52,7 @@ const inTime = (promise) => {
 let loading = null, fb = null, auth = null, db = null, tries = 0;
 /** Safari only opens a sign-in window right after a tap, so call this before one is needed. */
 export function loadFirebase() {
-  loading ||= start().catch((err) => { loading = null; throw problem('offline', err); });
+  loading ||= start().catch((err) => { loading = null; throw problem('load', err); });
   return loading;
 }
 async function start() {
@@ -85,7 +85,7 @@ export async function withGoogle() {
     const google = new fb.GoogleAuthProvider();
     google.setCustomParameters({ prompt: 'select_account' });
     return userOf((await fb.signInWithPopup(auth, google)).user);
-  });
+  }).catch((err) => { throw err.kind === 'offline' ? problem('google', err.cause) : err; });
 }
 export async function withEmail(email, password, { create = false } = {}) {
   await loadFirebase();

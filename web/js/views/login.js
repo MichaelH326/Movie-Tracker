@@ -113,7 +113,10 @@ async function arrive(user, draw, leave, say) {
     say('Looking for your library…');
     const here = librarySize(), { lastAccount } = getDevice();
     let there = 0;
-    try { if (here) there = await lookUpAccount(user.uid); } catch (err) { signOutHere().catch(() => {}); throw err; }
+    try { if (here) there = await lookUpAccount(user.uid); } catch (err) {
+      signOutHere().catch(() => {});
+      throw err.kind === 'offline' || err.kind === 'setup' ? Object.assign(new Error('library', { cause: err }), { kind: 'library' }) : err;
+    }
     if (here && lastAccount !== user.uid && (there || lastAccount)) { found = { user, there }; step = 'confirm'; draw(); return; }
   }
   await begin(user, leave, say);

@@ -104,6 +104,15 @@ function follows(rev, mine) {
 
 // ---------- one sync ----------
 
+/**
+ * Whether the synced copy already says all this. An older Kinora leaves out preferences it doesn't know; putting them back
+ * would only make it leave them out again, without end. So one that's missing there counts only if it was changed here.
+ */
+function nothingToAdd(merged, remote, base) {
+  const prefs = Object.fromEntries(Object.entries(merged.prefs).filter(([k, v]) => k in remote.prefs || (base && k in base.prefs && base.prefs[k] !== v)));
+  return sameLibrary({ ...merged, prefs }, remote);
+}
+
 async function once() {
   for (let attempt = 0; attempt < 6; attempt++) {
     reload();
@@ -131,7 +140,7 @@ async function once() {
       const remote = unpack(res.data);
       merged = merge(local, remote, follows(res.rev, s.rev) ? s.base : null);
       rev = res.rev;
-      if (sameLibrary(merged, remote)) { commit(s, local, merged, rev); return; }
+      if (nothingToAdd(merged, remote, s.base)) { commit(s, local, merged, rev); return; }
     }
     const put = await talk(s, { action: 'push', rev, data: pack(merged) });
     if (put.error === 'conflict') continue; // another device was first

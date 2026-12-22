@@ -7,6 +7,10 @@ import { why, stateLine, syncSection } from './sync.js';
 
 const MESSAGES = {
   offline: 'Can’t connect right now. Check your connection and try again.',
+  // Each of these is a different thing that can't be reached, so say which.
+  load: 'The sign-in couldn’t load. Check your connection, then open this page again.',
+  google: 'Google’s sign-in couldn’t load. A content blocker can cause that. Try again, or use your email.',
+  library: 'You were signed in, but the place your library is saved isn’t answering. Nothing on this device has changed. Please try again later.',
   popup: 'Your browser blocked Google’s window. Tap the button once more, or use your email.',
   wrong: 'That email and password don’t match an account. If you’ve only used Google here, continue with Google.',
   taken: 'There’s already an account with that email. Sign in instead, or continue with Google.',

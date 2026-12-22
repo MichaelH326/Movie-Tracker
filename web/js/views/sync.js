@@ -20,7 +20,7 @@ const PROBLEMS = {
   limit: 'Kinora has reached its free limit for today. Your changes are saved here and will sync tomorrow.',
   setup: 'Accounts aren’t answering right now. Your changes are saved here.',
 };
-const ACCOUNT_PROBLEMS = { offline: 'Can’t reach your account. Your changes are saved here and will sync when you’re back online.' };
+const ACCOUNT_PROBLEMS = { offline: 'Can’t reach your account. Your changes are saved here and will sync when you’re back online.', load: 'Can’t reach your account. Your changes are saved here and will sync when you’re back online.' };
 export const why = (err) => PROBLEMS[err.kind] || 'Something went wrong. Please try again.';
 export const titles = (n) => `${n.toLocaleString()} ${n === 1 ? 'title' : 'titles'}`;
 
