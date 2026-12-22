@@ -147,7 +147,7 @@ export default async function stats() {
     page.append(h('section.panel.activity',
       h('h2', 'Recent activity'),
       h('ol.feed-list', activity.map((a) => h('li',
-        h('a', { href: `#/title/${a.id}`, tabIndex: -1 }, poster({ title: a.title, poster: a.poster, genres: a.genres, year: a.year }, 'xs')),
+        h('a', { href: `#/title/${a.id}`, tabIndex: -1, 'aria-hidden': 'true' }, poster({ title: a.title, poster: a.poster, genres: a.genres, year: a.year }, 'xs')),
         h('div', h('a.feed-title', { href: `#/title/${a.id}` }, a.title), h('div.muted.small', a.text, ' · ', timeAgo(a.ts))))))));
   }
   return page;

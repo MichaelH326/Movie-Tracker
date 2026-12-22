@@ -8,9 +8,19 @@
 import { getSettings } from './store.js';
 import { SEED } from './seed.js';
 import { titleDoc, personDoc, searchDocs } from './match.js';
+import { readSaved, writeSaved, clearSaved } from './saved.js';
 
 let active = 'demo';
 let meta = null;
+
+// What the catalog server said about itself last time, so a return visit starts at once instead of waiting to ask again.
+const META_KEY = 'kinora:catalog-meta';
+const savedMeta = () => { try { return JSON.parse(localStorage.getItem(META_KEY)); } catch { return null; } };
+function saveMeta(value) {
+  // Saved answers belong to one build of the catalog: a new one replaces them all.
+  if (savedMeta()?.meta?.builtAt !== value.builtAt) { responses.clear(); clearSaved(); }
+  try { localStorage.setItem(META_KEY, JSON.stringify({ base: serverBase(), meta: value })); } catch { /* full or blocked: only costs a request next time */ }
+}
 
 /** Detect the provider. Call once at startup and again when catalog settings change. */
 export async function init() {
@@ -21,8 +31,17 @@ export async function init() {
   const staticSite = typeof document !== 'undefined' && document.querySelector('meta[name="kinora-static"]');
   const probe = !staticSite || s.serverUrl || s.catalog === 'kinora';
   if (s.catalog !== 'tmdb' && s.catalog !== 'demo' && probe) {
+    const url = `${serverBase()}/api/meta`;
+    const last = savedMeta();
+    if (last?.meta && last.base === serverBase()) {
+      meta = last.meta;
+      active = 'kinora';
+      fetchJSON(url).then((fresh) => { meta = fresh; saveMeta(fresh); }).catch(() => {}); // each page copes with a missing server by itself
+      return active;
+    }
     try {
-      meta = await fetchJSON(`${serverBase()}/api/meta`, staticSite ? 2500 : 6000); // shared PHP hosts can be slow to wake
+      meta = await fetchJSON(url, staticSite ? 2500 : 6000); // shared PHP hosts can be slow to wake
+      saveMeta(meta);
       active = 'kinora';
       return active;
     } catch {
@@ -52,9 +71,23 @@ export function serverBase() {
 }
 
 const cache = new Map();
-async function fetchJSON(url, timeout = 15000, headers = {}) {
+/** One request per address at a time; `keep` holds on to the answer for as long as the page is open. */
+async function fetchJSON(url, timeout = 15000, headers = {}, { keep = false } = {}) {
   if (cache.has(url)) return cache.get(url);
-  const p = fetch(url, { headers: { accept: 'application/json', ...headers }, signal: AbortSignal.timeout(timeout) }).then(async (res) => {
+  const p = request(url, timeout, headers);
+  cache.set(url, p);
+  const forget = () => cache.delete(url);
+  p.then(keep ? () => {} : forget, forget);
+  return p;
+}
+
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+async function request(url, timeout, headers) {
+  const attempt = async () => {
+    // The page's first requests start in boot.js, before this module has even arrived.
+    const early = globalThis.kinoraEarly?.[url];
+    if (early) delete globalThis.kinoraEarly[url];
+    const res = await (early || fetch(url, { headers: { accept: 'application/json', ...headers }, signal: AbortSignal.timeout(timeout) }));
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       const err = new Error(body.status_message || body.error || `Request failed (${res.status})`);
@@ -62,30 +95,66 @@ async function fetchJSON(url, timeout = 15000, headers = {}) {
       throw err;
     }
     return res.json();
-  });
-  cache.set(url, p);
-  p.catch(() => cache.delete(url));
-  return p;
+  };
+  try {
+    return await attempt();
+  } catch (err) {
+    // Phones lose requests while changing networks, and the host sometimes sends an empty answer: ask once more.
+    // Not after a timeout (the wait was long enough) or a clear "no" from the server.
+    if (err.name === 'TimeoutError' || (err.status && err.status < 500) || navigator.onLine === false) throw explain(err);
+    await pause(500);
+    return attempt().catch((again) => { throw explain(again); });
+  }
+}
+
+/** Browsers describe a failed request in their own jargon ("Load failed"); say what happened instead. */
+function explain(err) {
+  if (err.status && err.status < 500) return err;
+  const out = new Error(navigator.onLine === false ? 'You’re offline. Your library still works, and this page will load once you’re connected.'
+    : err.name === 'TimeoutError' ? 'The catalog is taking too long to answer. Your connection may be slow.'
+      : 'The catalog didn’t answer. This usually passes in a moment.');
+  out.status = err.status;
+  out.unreachable = true;
+  out.slow = err.name === 'TimeoutError' || navigator.onLine === false;
+  return out;
 }
 
 // ============================ Kinora catalog ============================
 
-// Catalog responses are kept for five minutes, so going back or revisiting a page doesn't wait on the server
-// (shared hosts take a moment per request). Each caller gets its own copy, so changing one never touches the cache.
+// Catalog answers are kept in memory for five minutes, and on this device for longer (saved.js). A page seen in the last
+// day opens from the saved copy without waiting, and is refreshed behind the scenes for next time; with no connection,
+// an older copy is still better than an error. Each caller gets its own copy, so changing one never touches the cache.
 const responses = new Map();
 const KEEP_MS = 5 * 60 * 1000;
+const FRESH_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * FRESH_MS;
+const remember = (url, data) => { writeSaved(url, data); return data; };
+async function answer(url) {
+  const saved = await readSaved(url);
+  const age = saved ? Date.now() - saved.at : Infinity;
+  if (age < DAY_MS) {
+    if (age > FRESH_MS) fetchJSON(url).then((d) => remember(url, d)).catch(() => {});
+    return saved.data;
+  }
+  return fetchJSON(url).then((d) => remember(url, d)).catch((err) => { if (saved && err.unreachable) return saved.data; throw err; });
+}
 const rt = (path, params = {}) => {
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== ''));
   const url = `${serverBase()}/api${path}${qs.toString() ? '?' + qs : ''}`;
   let hit = responses.get(url);
   if (!hit || Date.now() - hit.at > KEEP_MS) {
-    hit = { at: Date.now(), data: fetchJSON(url) };
+    hit = { at: Date.now(), data: answer(url) };
     hit.data.catch(() => responses.delete(url));
     responses.set(url, hit);
     if (responses.size > 300) responses.delete(responses.keys().next().value);
   }
   return hit.data.then((d) => structuredClone(d));
 };
+/** When the server is down (not just slow, or the phone offline), the bundled catalog answers instead if it can. */
+const orBundled = (ask, bundled) => (...args) => ask(...args).catch(async (err) => {
+  if (!err.unreachable || err.slow || !(await loadSnapshot())) throw err;
+  return bundled(...args).catch(() => { throw err; });
+});
 
 const kinora = {
   sections: {
@@ -105,12 +174,12 @@ const kinora = {
     ],
   },
   sorts: () => [['popularity', 'Popularity'], ['newest', 'Newest'], ['oldest', 'Oldest'], ['title', 'Title'], ['rating', 'Rating']],
-  section: (type, key, page) => rt(`/section/${type}/${key}`, { page }),
-  search: (q, types, typos) => rt('/search', { q, types: types.join(','), typos: typos ? undefined : 0 }),
-  genres: (type) => rt('/genres', { type }),
-  discover: (type, { genre, sort, page, year, decade, status }) => rt(`/discover/${type}`, { genre, sort, page, year, decade, status }),
-  top: (type, by, page) => rt(`/top/${type}`, { by, page }),
-  details: (id) => rt(`/title/${id}`).catch((err) => { throw err.status === 404 ? new Error('This title isn’t in the catalog.') : err; }),
+  section: orBundled((type, key, page) => rt(`/section/${type}/${key}`, { page }), (...a) => snapshot.section(...a)),
+  search: orBundled((q, types, typos) => rt('/search', { q, types: types.join(','), typos: typos ? undefined : 0 }), (...a) => snapshot.search(...a)),
+  genres: orBundled((type) => rt('/genres', { type }), (...a) => snapshot.genres(...a)),
+  discover: orBundled((type, { genre, sort, page, year, decade, status }) => rt(`/discover/${type}`, { genre, sort, page, year, decade, status }), (...a) => snapshot.discover(...a)),
+  top: orBundled((type, by, page) => rt(`/top/${type}`, { by, page }), (...a) => snapshot.top(...a)),
+  details: orBundled((id) => rt(`/title/${id}`), (...a) => snapshot.details(...a)),
   findByImdb: (imdb) => rt(`/find/imdb/${imdb}`).catch((err) => { throw err.status === 404 ? new Error(`${imdb} isn’t in the catalog yet.`) : err; }),
 };
 
@@ -126,7 +195,7 @@ function tmdbFetch(path, params = {}, key = getSettings().tmdbKey) {
   if (key.length > 40) headers.authorization = `Bearer ${key}`;
   else url.searchParams.set('api_key', key);
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') url.searchParams.set(k, v);
-  return fetchJSON(url.toString(), 15000, headers);
+  return fetchJSON(url.toString(), 15000, headers, { keep: true });
 }
 
 export async function testKey(key) {
@@ -261,7 +330,7 @@ let snap = null;
 async function loadSnapshot() {
   if (snap) return true;
   try {
-    const data = await fetchJSON(new URL('../data/snapshot.json' + new URL(import.meta.url).search, import.meta.url).href, 20000);
+    const data = await fetchJSON(new URL('../data/snapshot.json' + new URL(import.meta.url).search, import.meta.url).href, 20000, {}, { keep: true });
     const byId = new Map(data.titles.map((t) => [t.id, t]));
     const counts = { movie: 0, tv: 0 };
     for (const t of data.titles) counts[t.type]++;
@@ -481,7 +550,7 @@ export async function details(id) {
   }
   const isKinoraId = /^Q\d+$|^tvm\d+$/.test(rawId);
   if (isKinoraId) {
-    if (active === 'kinora') return kinora.details(id);
+    if (active === 'kinora') return kinora.details(id).catch((err) => { throw err.status === 404 ? new Error('This title isn’t in the catalog.') : err; });
     if (snap?.byId.has(id) || await loadSnapshot().then(() => snap?.byId.has(id))) return snapshot.details(id);
     throw new Error('This title comes from the Kinora catalog. Start the server or set its URL in Settings.');
   }
@@ -562,50 +631,55 @@ export function peopleAvailable() {
 
 export async function person(id) {
   if (active === 'kinora') {
-    return rt(`/person/${id}`).catch((err) => { throw err.status === 404 ? new Error('No one by that name in the catalog.') : err; });
+    return orBundled(() => rt(`/person/${id}`), snapshotPerson)(id).catch((err) => { throw err.status === 404 ? new Error('No one by that name in the catalog.') : err; });
   }
-  if (active === 'snapshot') {
-    const p = snapshotPeople().get(id);
-    if (!p) throw new Error('This person isn’t in the bundled catalog. Connect a Kinora server to see everyone.');
-    const credits = p.credits.map((c) => ({ ...c, media: snapMedia(c.t) })).sort((a, b) => (b.media.date || '').localeCompare(a.media.date || ''));
-    const knownFor = [...new Map([...p.credits].sort((a, b) => b.t.popularity - a.t.popularity).map((c) => [c.t.id, snapMedia(c.t)])).values()].slice(0, 8);
-    const shared = new Map();
-    for (const c of p.credits) {
-      for (const o of [...(c.t.cast || []).map((x) => x.name), ...(c.t.director || '').split(', ')]) {
-        if (!o || personSlug(o) === id) continue;
-        shared.set(o, (shared.get(o) || 0) + 1);
-      }
-    }
-    const genres = {};
-    for (const c of credits) for (const g of c.media.genres || []) genres[g] = (genres[g] || 0) + 1;
-    const years = credits.map((c) => c.media.year).filter(Boolean);
-    const x = snapExtra(id);
-    return {
-      ...snapCard(p), description: x.description || '', bio: x.bio || '', occupations: x.occupations || [], born: x.born || '', died: x.died || '',
-      birthplace: x.birthplace || '', photoCredit: x.photoCredit || '',
-      links: { wikipedia: x.enwiki ? `https://en.wikipedia.org/wiki/${encodeURIComponent(x.enwiki.replace(/ /g, '_'))}` : '', wikidata: x.qid ? `https://www.wikidata.org/wiki/${x.qid}` : '' },
-      stats: {
-        titles: new Set(credits.map((c) => c.media.id)).size,
-        movies: new Set(credits.filter((c) => c.media.type === 'movie').map((c) => c.media.id)).size,
-        shows: new Set(credits.filter((c) => c.media.type === 'tv').map((c) => c.media.id)).size,
-        firstYear: years.length ? Math.min(...years) : null, lastYear: years.length ? Math.max(...years) : null,
-        genres: Object.entries(genres).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, count]) => ({ name, count })),
-      },
-      knownFor, credits,
-      collaborators: [...shared].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 12)
-        .map(([name, n]) => ({ id: personSlug(name), name, department: '', photo: snapExtra(personSlug(name)).photo || '', shared: n })),
-    };
-  }
+  if (active === 'snapshot') return snapshotPerson(id);
   throw new Error('Person pages need the Kinora catalog.');
 }
 
-export async function popularPeople({ department = '', page = 1 } = {}) {
-  if (active === 'kinora') return rt('/people', { department, page });
-  if (active === 'snapshot') {
-    let all = [...snapshotPeople().values()].map((p) => ({ ...snapCard(p), score: p.score })).sort((a, b) => b.score - a.score);
-    if (department) all = all.filter((p) => p.department === department);
-    const size = 30, pg = Math.max(1, Number(page) || 1);
-    return { items: all.slice((pg - 1) * size, pg * size), totalPages: Math.max(1, Math.ceil(all.length / size)) };
+async function snapshotPerson(id) {
+  const p = snapshotPeople().get(id);
+  if (!p) throw new Error('This person isn’t in the bundled catalog. Connect a Kinora server to see everyone.');
+  const credits = p.credits.map((c) => ({ ...c, media: snapMedia(c.t) })).sort((a, b) => (b.media.date || '').localeCompare(a.media.date || ''));
+  const knownFor = [...new Map([...p.credits].sort((a, b) => b.t.popularity - a.t.popularity).map((c) => [c.t.id, snapMedia(c.t)])).values()].slice(0, 8);
+  const shared = new Map();
+  for (const c of p.credits) {
+    for (const o of [...(c.t.cast || []).map((x) => x.name), ...(c.t.director || '').split(', ')]) {
+      if (!o || personSlug(o) === id) continue;
+      shared.set(o, (shared.get(o) || 0) + 1);
+    }
   }
+  const genres = {};
+  for (const c of credits) for (const g of c.media.genres || []) genres[g] = (genres[g] || 0) + 1;
+  const years = credits.map((c) => c.media.year).filter(Boolean);
+  const x = snapExtra(id);
+  return {
+    ...snapCard(p), description: x.description || '', bio: x.bio || '', occupations: x.occupations || [], born: x.born || '', died: x.died || '',
+    birthplace: x.birthplace || '', photoCredit: x.photoCredit || '',
+    links: { wikipedia: x.enwiki ? `https://en.wikipedia.org/wiki/${encodeURIComponent(x.enwiki.replace(/ /g, '_'))}` : '', wikidata: x.qid ? `https://www.wikidata.org/wiki/${x.qid}` : '' },
+    stats: {
+      titles: new Set(credits.map((c) => c.media.id)).size,
+      movies: new Set(credits.filter((c) => c.media.type === 'movie').map((c) => c.media.id)).size,
+      shows: new Set(credits.filter((c) => c.media.type === 'tv').map((c) => c.media.id)).size,
+      firstYear: years.length ? Math.min(...years) : null, lastYear: years.length ? Math.max(...years) : null,
+      genres: Object.entries(genres).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, count]) => ({ name, count })),
+    },
+    knownFor, credits,
+    collaborators: [...shared].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 12)
+      .map(([name, n]) => ({ id: personSlug(name), name, department: '', photo: snapExtra(personSlug(name)).photo || '', shared: n })),
+  };
+}
+
+export async function popularPeople(opts = {}) {
+  const { department = '', page = 1 } = opts;
+  if (active === 'kinora') return orBundled(() => rt('/people', { department, page }), snapshotTopPeople)(opts);
+  if (active === 'snapshot') return snapshotTopPeople(opts);
   return { items: [], totalPages: 1 };
+}
+
+async function snapshotTopPeople({ department = '', page = 1 }) {
+  let all = [...snapshotPeople().values()].map((p) => ({ ...snapCard(p), score: p.score })).sort((a, b) => b.score - a.score);
+  if (department) all = all.filter((p) => p.department === department);
+  const size = 30, pg = Math.max(1, Number(page) || 1);
+  return { items: all.slice((pg - 1) * size, pg * size), totalPages: Math.max(1, Math.ceil(all.length / size)) };
 }

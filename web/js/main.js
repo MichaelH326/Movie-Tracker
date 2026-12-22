@@ -1,6 +1,6 @@
 import { subscribe, getSettings } from './store.js';
 import { h, icon, loading, errorBox } from './ui.js';
-import { findByImdb, init as initCatalog } from './api.js';
+import { findByImdb, provider, init as initCatalog } from './api.js';
 import { startSync, readCode, setInvitation } from './sync.js';
 import home from './views/home.js';
 import browse from './views/browse.js';
@@ -100,6 +100,8 @@ function closeSearch() {
   if (location.hash.startsWith('#/search')) history.length > 1 ? history.back() : (location.hash = '#/');
 }
 
+history.scrollRestoration = 'manual'; // pages are drawn after the browser would restore, so it's done below
+
 // ---------- getting around ----------
 // Each history entry gets a key. Leaving a page remembers its scroll (and each sideways row's), and Back/Forward
 // to it puts you exactly where you were; a new navigation starts at the top. Five tabs are always one tap away,
@@ -156,21 +158,27 @@ function scrollTopOnActiveTab(e) {
 function applySettings() {
   const s = getSettings();
   document.documentElement.dataset.theme = s.theme;
+  document.querySelector('meta[name="theme-color"]').content = s.theme === 'light' ? '#f5f5f7' : '#0b0b0f'; // the bars around the page
+  try { localStorage.setItem('kinora:theme', s.theme); } catch { /* boot.js then starts dark */ }
   document.documentElement.dataset.shows = s.showsEnabled ? 'on' : 'off';
   searchInput.placeholder = matchMedia('(max-width: 520px)').matches ? 'Search' : s.showsEnabled ? 'Search titles and people' : 'Search movies and people';
 }
 
+let shownPath = '';
 async function render({ keepScroll = false, restore = null } = {}) {
   const token = ++renderToken;
   const { path, query } = parseHash();
+  // Overview, Cast and Episodes are parts of one page: switching leaves you where you are, with the tabs in view.
+  const samePage = path === shownPath && path.startsWith('/title/');
   let view = null, params = [], navKey = '';
   for (const [re, fn, key] of routes) {
     const m = path.match(re);
     if (m) { view = fn; params = m.slice(1); navKey = key; break; }
   }
 
-  for (const [k, el] of Object.entries(navEls)) el.classList.toggle('active', k === navKey);
-  document.querySelectorAll('.tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.key === navKey));
+  const mark = (a, on) => { a.classList.toggle('active', on); a.toggleAttribute('aria-current', on); if (on) a.setAttribute('aria-current', 'page'); };
+  for (const [k, el] of Object.entries(navEls)) mark(el, k === navKey);
+  document.querySelectorAll('.tabbar a').forEach((a) => mark(a, a.dataset.key === navKey));
   // Never rewrite the box while someone is typing in it: live search renders with the trimmed query, and
   // writing that back would eat a space the moment it's typed.
   if (document.activeElement !== searchInput) searchInput.value = path === '/search' ? query.q || '' : '';
@@ -190,18 +198,23 @@ async function render({ keepScroll = false, restore = null } = {}) {
   }
   clearTimeout(spin);
   if (token !== renderToken) return;
-  if (!keepScroll && !restore && node instanceof Element) node.classList.add('view-enter');
+  if (!keepScroll && !restore && !samePage && node instanceof Element) node.classList.add('view-enter');
   // An update in place keeps keyboard focus on the control that caused it.
   const focusKey = keepScroll && main.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
   const settle = keepScroll ? holdPlace() : null;
   main.replaceChildren(node);
+  const name = path === '/' ? '' : main.querySelector('h1')?.textContent;
+  document.title = name ? `${name} · Kinora` : 'Kinora';
+  // The link that brought you here is gone, so screen readers and the keyboard continue from the new page's start.
+  if (shownPath && shownPath !== path && document.activeElement === document.body) main.focus({ preventScroll: true });
+  shownPath = path;
   if (focusKey) main.querySelector(`[data-focus-key="${focusKey}"]`)?.focus({ preventScroll: true });
   document.body.classList.toggle('deep', !TOP_LEVEL.has(path) && path !== '/search');
   if (restore) {
     window.scrollTo({ top: restore.y, behavior: 'instant' });
     document.querySelectorAll('.rail-track').forEach((t, i) => { if (restore.rails[i]) t.scrollLeft = restore.rails[i]; });
   } else {
-    window.scrollTo({ top: keepScroll ? scrollY : 0, behavior: 'instant' });
+    window.scrollTo({ top: keepScroll || samePage ? scrollY : 0, behavior: 'instant' });
     if (!keepScroll && query.at) document.getElementById(query.at)?.scrollIntoView({ behavior: 'instant' }); // a link to one part of a page
   }
   settle?.();
@@ -232,7 +245,9 @@ function debounce(fn, ms) {
 
 shell();
 applySettings();
+const slowStart = setTimeout(() => main.replaceChildren(loading()), 150);
 await initCatalog();
+clearTimeout(slowStart);
 let catalogKey = catalogSettingsKey();
 function catalogSettingsKey() {
   const s = getSettings();
@@ -261,6 +276,17 @@ subscribe(debounce(async () => {
 }, 30));
 render();
 startSync();
+
+// After an error: from its button, or by itself once the phone is back online.
+async function retry() {
+  if (provider() !== 'kinora') await initCatalog();
+  render();
+}
+window.addEventListener('kinora:retry', retry);
+window.addEventListener('online', () => { if (main.querySelector('.error-box')) retry(); });
+
+// iPhones only show the pressed look of buttons and cards on pages that listen for touches.
+document.addEventListener('touchstart', () => {}, { passive: true });
 
 window.addEventListener('kinora:search', openSearch); // “Add a movie” on Home
 

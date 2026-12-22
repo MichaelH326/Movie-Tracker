@@ -106,7 +106,7 @@ function creditRow(c) {
   const m = c.media;
   return h('li.credit-row',
     h('span.credit-year', m.year || '—'),
-    h('a.credit-cover', { href: titleHref(m), tabIndex: -1 }, poster(m, 'xs')),
+    h('a.credit-cover', { href: titleHref(m), tabIndex: -1, 'aria-hidden': 'true' }, poster(m, 'xs')),
     h('div.credit-main',
       h('a.credit-title', { href: titleHref(m) }, m.title),
       h('div.credit-role', c.group === 'Acting' ? (c.character ? `as ${c.character}` : 'Cast') : c.group === 'Voice' ? (!c.character ? 'Voice' : /voice/i.test(c.character) ? c.character : `voice of ${c.character}`) : c.role, m.type === 'tv' ? h('span.credit-type', 'TV') : null)),
