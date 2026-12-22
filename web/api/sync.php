@@ -4,6 +4,7 @@
 //   pull   {code, rev}        → {rev} when rev is current, else {rev, data}
 //   push   {code, rev, data}  → {rev}                     409 "conflict" if someone else wrote after rev
 //   delete {code}             → {ok}                      other devices are then told "deleted" (410)
+// Someone who signed in sends a "token" from Firebase instead of a code (account.php), and gets the library of their account.
 // An unknown code gets 404 "unknown". server/sync.mjs does the same for the Node server; tests/sync.test.mjs checks both.
 //
 // Merging happens on the devices; the server only stores the latest copy and refuses writes based on an older one.
@@ -20,8 +21,14 @@ function sync_api(): void {
   $raw = (string)file_get_contents('php://input');
   $in = json_decode($raw, true);
   $code = is_array($in) ? ($in['code'] ?? null) : null;
-  if (!is_string($code) || !preg_match('/^[0-9A-HJKMNP-TV-Z]{20}$/D', $code)) send(400, ['error' => 'bad']);
-  $id = hash('sha256', "kinora-sync:$code");
+  $account = is_array($in) && is_string($in['token'] ?? null);
+  if ($account) {
+    require_once __DIR__ . '/account.php';
+    $id = hash('sha256', 'kinora-account:' . account_id($in['token']));
+  } else {
+    if (!is_string($code) || !preg_match('/^[0-9A-HJKMNP-TV-Z]{20}$/D', $code)) send(400, ['error' => 'bad']);
+    $id = hash('sha256', "kinora-sync:$code");
+  }
   $action = $in['action'] ?? '';
 
   $blob = null;
@@ -45,12 +52,16 @@ function sync_api(): void {
     $line = bin2hex(random_bytes(4));
     $made = sync_write('INSERT IGNORE INTO sync_libraries (id, line, n, data, size, created, updated) VALUES (?, ?, 1, ?, ?, ?, ?)',
       [$id, $line, $blob, strlen($blob), $now, $now]);
+    // An account can start again after its library was deleted. A code can't: it may still be in use on other devices.
+    if (!$made && $account) $made = sync_write('UPDATE sync_libraries SET line = ?, n = 1, data = ?, size = ?, created = ?, updated = ? WHERE id = ? AND data IS NULL',
+      [$line, $blob, strlen($blob), $now, $now, $id]);
     if (!$made) send(409, ['error' => 'conflict']);
     send(200, ['rev' => "$line.1"]);
   }
 
   $row = q1('SELECT line, n, data FROM sync_libraries WHERE id = ?', [$id]);
   if (!$row) send(404, ['error' => 'unknown']);
+  if ($row['data'] === null && $account && ($in['rev'] ?? '') === '') send(404, ['error' => 'unknown']); // signing in anew
   if ($row['data'] === null) send(410, ['error' => 'deleted']);
   $rev = "{$row['line']}.{$row['n']}";
 

@@ -17,8 +17,7 @@ const PROBLEMS = {
   storage: 'This browser is out of storage space, so changes from your other devices can’t be saved here.',
   version: 'Another device uses a newer Kinora. Reload this page to update, and sync will carry on.',
   signin: 'You’ve been signed out.',
-  limit: 'Kinora has reached its free limit for today. Your changes are saved here and will sync tomorrow.',
-  setup: 'Accounts aren’t answering right now. Your changes are saved here.',
+  keys: 'Accounts aren’t answering right now. Your changes are saved here.',
 };
 const ACCOUNT_PROBLEMS = { offline: 'Can’t reach your account. Your changes are saved here and will sync when you’re back online.', load: 'Can’t reach your account. Your changes are saved here and will sync when you’re back online.' };
 export const why = (err) => PROBLEMS[err.kind] || 'Something went wrong. Please try again.';
@@ -34,7 +33,7 @@ export function syncSection(redraw, { heading = true } = {}) {
     const s = getSync();
     if (s?.account) return accountOn(redraw);
     if (s) return [...on(redraw), accountsHere() && moveToAccount()];
-    if (accountsHere() && !withCode && !entering) return [ended(draw), h('p.muted', 'Sign in and your library, ratings, notes and preferences follow you to every device. They’re stored in your account, with Google Firebase, as well as here.'), h('div.row', h('a.btn', { href: '#/signin?from=settings' }, 'Sign in'),
+    if (accountsHere() && !withCode && !entering) return [ended(draw), h('p.muted', 'Sign in and your library, ratings, notes and preferences follow you to every device. They’re stored on Kinora’s server as well as here.'), h('div.row', h('a.btn', { href: '#/signin?from=settings' }, 'Sign in'),
       hasServer() && h('button.btn-ghost', { type: 'button', onclick: () => { withCode = true; draw(); } }, 'Use a sync code'))];
     return off(redraw, entering, show, accountsHere() && (() => { withCode = false; setInvitation(''); show(false); }));
   };

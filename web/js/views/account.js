@@ -1,7 +1,7 @@
 // The Account panel in Settings: who's signed in, and what they can do. Signing in has its own page (login.js).
 import { getSync } from '../store.js';
 import { h, toast } from '../ui.js';
-import { turnOff, leaveNothing, syncNow } from '../sync.js';
+import { turnOff, leaveNothing, syncNow, deleteAccountCopy } from '../sync.js';
 import { waysIn, addPassword, deleteAccount } from '../account.js';
 import { why, stateLine, syncSection } from './sync.js';
 
@@ -123,7 +123,7 @@ function deletePart(s, ways, redraw, say, choose) {
     h('div.row',
       action('btn-ghost.danger', 'Delete account', say, async () => {
         if (password && !password.value) { say('Enter your password first.', true); return; }
-        try { await deleteAccount(s.account, password ? password.value : ''); } catch (err) {
+        try { await deleteAccount(s.account, password ? password.value : '', () => deleteAccountCopy(s.account)); } catch (err) {
           if (err.kind !== 'wrong') throw err;
           say('That password isn’t right.', true);
           return;

@@ -300,7 +300,7 @@ createServer(async (req, res) => {
     let size = 0;
     for await (const part of req) { if ((size += part.length) <= MAX_BODY) parts.push(part); }
     let out;
-    try { out = size > MAX_BODY ? [413, { error: 'big' }] : sync(Buffer.concat(parts).toString()); }
+    try { out = size > MAX_BODY ? [413, { error: 'big' }] : await sync(Buffer.concat(parts).toString()); }
     catch (err) { console.error(err); out = [500, { error: 'Server error' }]; }
     return send(res, out[0], JSON.stringify(out[1]), { 'content-type': 'application/json', 'cache-control': 'no-store' });
   }

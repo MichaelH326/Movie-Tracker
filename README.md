@@ -37,15 +37,14 @@ On PHP hosting the copies live in the table `sync_libraries`, created on first u
 
 ## Accounts
 
-Optional, with Firebase Authentication (Google, or email and password) and Firestore. Signing in saves the library to the account and keeps it the same on every signed-in device, live. The library also stays in the browser, so Kinora works offline and changes go up later.
+Optional. Firebase Authentication does the signing in (Google, or email and password), and the library is saved in Kinora's own database, in the same table and with the same merging as sync codes. It also stays in the browser, so Kinora works offline and changes go up later.
 
-- **Code:** `web/js/account.js` talks to Firebase, `web/js/sync.js` and `web/js/merge.js` do the syncing, `web/js/views/account.js` is the Settings part. Firebase is a separate file that is only downloaded in Settings or once signed in. Running from `web/`, build it first: `npm ci && npm run build:firebase`.
 - **Sign-in page:** `#/signin` (`web/js/views/login.js`). A new visitor sees it once; anyone with a library or a link goes straight on, and Continue without an account is always there. After that it's behind Settings → Account.
-- **Project:** `web/js/firebase-config.js` holds the public web config. With `accountsOpen = false`, only browsers that opened Kinora with `?accounts=on` see accounts. Never put a service account key in this repository.
-- **Data:** one document per account, `libraries/<account id>`, with the compressed library (up to 1 MB) and a revision.
-- **Rules:** `firebase/firestore.rules` lets people open only their own library. Publish changes by pasting the file into the Firebase console, Firestore Database → Rules. `npm run test:rules` tries them in Firebase's emulator (needs Java 25).
-- **Firebase console:** Google and Email/Password have to be on under Authentication → Sign-in method, and the site's domain listed under Settings → Authorized domains.
-- Deleting an account (Settings → Account → Manage account) deletes its library from Firestore. Every device keeps its own copy.
+- **Code:** `web/js/account.js` talks to Firebase, `web/js/sync.js` and `web/js/merge.js` do the syncing, `web/js/views/account.js` is the Settings part. Firebase is a separate file that is only downloaded on the sign-in page or once signed in. Running from `web/`, build it first: `npm ci && npm run build:firebase`.
+- **Whose library:** the browser sends Firebase's sign-in token, and the server checks its signature against Google's public keys, the project and the time (`web/api/account.php`, `server/account.mjs`) before it opens that account's library. PHP needs its curl and openssl extensions, and access to googleapis.com.
+- **Project:** `web/js/firebase-config.js` holds the public web config; the project's id is also in the two server files. With `accountsOpen = false`, only browsers that opened Kinora with `?accounts=on` see accounts. Never put a service account key in this repository.
+- **Firebase console:** Google and Email/Password have to be on under Authentication → Sign-in method, and the site's domain listed under Settings → Authorized domains. Firestore isn't used.
+- Deleting an account (Settings → Account → Manage account) deletes its library from the server. Every device keeps its own copy.
 
 ## The catalog: Kinora's own open-data database
 
