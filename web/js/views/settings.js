@@ -4,6 +4,7 @@ import { testKey, provider, catalogMeta, snapshotInfo, hasServer } from '../api.
 import { importHistory } from '../importer.js';
 import { downloadBackup } from '../backup.js';
 import { syncSection } from './sync.js';
+import { accountPanel } from './account.js';
 import { turnOff } from '../sync.js';
 import { accountsHere } from '../account.js';
 
@@ -59,8 +60,20 @@ export default async function settings() {
     }
   }
 
+  // Signing in or out changes what both of these say.
+  const about = () => [accountsHere() ? accountPanel(redraw) : h('span', { hidden: true }), backupPanel(fileInput, redraw)];
+  let panels = about();
+  function redraw() {
+    // The page was drawn again meanwhile (a sign-in can take a minute): have it drawn once more, with what's true now.
+    if (!panels[1].isConnected) { window.dispatchEvent(new Event('kinora:redraw')); return; }
+    const next = about();
+    panels.forEach((el, i) => el.replaceWith(next[i]));
+    panels = next;
+  }
+
   return h('div.page.settings',
     h('header.page-head', h('h1', 'Settings')),
+    panels[0],
 
     h('section.panel',
       h('h2', 'Preferences'),
@@ -82,7 +95,7 @@ export default async function settings() {
       h('div.row', h('button.btn-ghost', { type: 'button', onclick: () => historyInput.click() }, 'Choose files'), historyInput),
       importStatus),
 
-    backupPanel(fileInput),
+    panels[1],
 
     catalogPanel(s, h('div.advanced-group', h('h3', 'Cover art from TMDB'),
       h('p.muted', 'Real posters and backdrops come from the catalog: the Kinora server stores each title’s cover link (looked up once through TMDB’s API), so browsing needs no third-party API. Without a server, you can add a free TMDB key here (themoviedb.org → Settings → API) and this browser will look covers up as you browse. The key is stored only in this browser.'),
@@ -106,17 +119,17 @@ export default async function settings() {
 }
 
 /** Where the library lives, and how to share it between devices, keep a copy or clear it. */
-function backupPanel(fileInput) {
+function backupPanel(fileInput, redraw) {
   const n = librarySize();
   const { backupAt } = getDevice();
   const last = backupAt ? `Last backup: ${new Date(backupAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}.` : 'Not backed up yet.';
   const canSync = hasServer() || Boolean(getSync()) || accountsHere();
-  const panel = h('section.panel', { id: 'backup' },
+  return h('section.panel', { id: 'backup' },
     h('h2', 'Your library'),
     n > 0 && h('p.saved-count', h('strong.figure', n.toLocaleString()), `${n === 1 ? 'title' : 'titles'} saved in this browser`),
     h('p.muted', !n && h('strong', 'Nothing saved in this browser yet.'),
-      getSync() ? ' They’re kept the same on every device you connect.' : ` Clearing its site data deletes your library, so ${accountsHere() ? 'sign in or ' : canSync ? 'turn on sync or ' : ''}keep a backup.`),
-    canSync && syncSection(() => panel.replaceWith(backupPanel(fileInput))),
+      getSync()?.account ? ' They’re also in your account, and the same wherever you sign in.' : getSync() ? ' They’re kept the same on every device you connect.' : ` Clearing its site data deletes your library, so ${accountsHere() ? 'sign in or ' : canSync ? 'turn on sync or ' : ''}keep a backup.`),
+    canSync && !accountsHere() && syncSection(redraw),
     h('div.library-part',
       h('h3', 'Backup file'),
       h('p.muted', 'Your whole library in one file, to keep or to open on another device. Restoring adds to what’s already there. If a title is in both, the one you changed last is kept.', n ? ` ${last}` : ''),
@@ -131,7 +144,6 @@ function backupPanel(fileInput) {
       h('button.btn-ghost.danger', { type: 'button', onclick: () => {
         if (confirm(getSync()?.account ? 'Sign out here and delete every title and all activity from this browser? Your account keeps its library.' : getSync() ? 'Turn off sync here and delete every title and all activity from this browser? Your other devices keep theirs.' : 'Delete every title and all activity? This can’t be undone.')) { turnOff(); clearAll(); toast('Library cleared'); }
       } }, 'Clear')) : null);
-  return panel;
 }
 
 const PROVIDER_LABEL = {

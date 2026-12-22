@@ -77,7 +77,7 @@ async function start() {
 
 // ---------- signing in and out ----------
 
-const userOf = (user) => ({ uid: user.uid, email: user.email || '' });
+const userOf = (user) => ({ uid: user.uid, email: user.email || '', name: user.displayName || '' });
 
 export async function withGoogle() {
   if (!auth) await loadFirebase(); // no waiting when it's there: the window has to open within the tap

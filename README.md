@@ -26,7 +26,7 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 
 Off until someone turns it on in **Settings → Your library**, by signing in (see [Accounts](#accounts)) or with a sync code. A device uses one or the other, and both merge libraries the same way.
 
-A sync code stores a copy of the library on the Kinora server under a random 20-character code; entering the code (or opening its link, or scanning the QR code) on another device combines the two libraries and keeps them the same from then on. Titles, scores, notes, activity, the score format and the TV shows setting are synced. Theme, catalog settings and the TMDB key stay on each device.
+A sync code stores a copy of the library on the Kinora server under a random 20-character code; entering the code (or opening its link, or scanning the QR code) on another device combines the two libraries and keeps them the same from then on. Titles, scores, notes, activity, the score format and the TV shows setting are synced. The theme and list view follow an account, but not a sync code. Catalog settings and the TMDB key always stay on the device.
 
 - **Nothing is overwritten.** Each device remembers a fingerprint of what it last synced, so a merge knows who added, changed or removed a title (`web/js/merge.js`). If both devices changed the same title, the later change wins, and notes from the other are kept. The first sync never removes anything.
 - **The server only stores the latest copy** and refuses a write based on an older one; the device then merges again (`web/js/sync.js`, `web/api/sync.php`, `server/sync.mjs`).

@@ -29,11 +29,16 @@ export const joinLink = (code) => (location.protocol.startsWith('http') ? `${loc
 
 // ---------- status, for Settings ----------
 
-let status = { busy: false, at: 0, problem: '' }; // problem: '' | 'offline' | 'full' | 'big' | 'storage' | 'version', or a kind from account.js
+let status = { busy: false, at: 0, problem: '' }; // at: the last sync that worked; problem: '' | 'offline' | 'full' | 'big' | 'storage' | 'version', or a kind from account.js
 const watchers = new Set();
-export const syncStatus = () => status;
+const LAST = 'kinora:synced'; // apart from the library, so a sync that changed nothing doesn't wake other tabs' pages
+export const syncStatus = () => (status.at ? status : { ...status, at: getSync() ? lastSync() : 0 });
+function lastSync() { try { return Number(localStorage.getItem(LAST)) || 0; } catch { return 0; } }
 export function onSyncStatus(fn) { watchers.add(fn); return () => watchers.delete(fn); }
-function report(patch) { status = { ...status, ...patch }; watchers.forEach((fn) => fn(status)); }
+function report(patch) {
+  if (patch.at !== undefined) try { patch.at ? localStorage.setItem(LAST, patch.at) : localStorage.removeItem(LAST); } catch { /* only shown */ }
+  status = { ...status, ...patch }; watchers.forEach((fn) => fn(status));
+}
 
 // ---------- talking to the server ----------
 
@@ -214,11 +219,11 @@ export async function lookUpAccount(uid) {
 }
 
 /** Sync with an account from now on. As with a code, the two libraries are combined. */
-export async function joinAccount({ uid, email }) {
+export async function joinAccount({ uid, email, name = '' }) {
   const s = getSync();
   if (s?.account !== uid) {
     if (s?.code) await syncNow(); // first, whatever the devices that share the code have changed
-    setSync({ account: uid, email, rev: '', base: null });
+    setSync({ account: uid, email, name, rev: '', base: null });
   }
   await syncNow();
 }

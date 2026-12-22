@@ -3,7 +3,7 @@ import { getSync, getDevice, librarySize } from '../store.js';
 import { h, toast } from '../ui.js';
 import { joinAccount, lookUpAccount, turnOff, leaveNothing, syncNow } from '../sync.js';
 import { loadFirebase, withGoogle, withEmail, resetPassword, signOutHere, waysIn, addPassword, deleteAccount, homeScreenApp } from '../account.js';
-import { why, titles, stateLine } from './sync.js';
+import { why, titles, stateLine, syncSection } from './sync.js';
 
 const MESSAGES = {
   offline: 'Can’t connect right now. Check your connection and try again.',
@@ -25,7 +25,7 @@ let step = '';        // '' | 'email' | 'new' | 'confirm'
 let email = '';
 let found = null;     // { user, there }: signed in, waiting for a yes to combine two libraries
 let open = false;     // the "Account" details
-let ending = '';      // '' | 'out' | 'delete': a choice being confirmed
+let ending = '';      // '' | 'out' | 'switch' | 'delete': a choice being confirmed
 
 /** A button that says what went wrong in `say`, and can't be pressed twice. */
 function action(cls, label, say, run, attrs = {}) {
@@ -75,7 +75,7 @@ export function signInChoices(redraw, useCode) {
     // Google's window may not find its way back to a home screen app, so there email comes first.
     homeScreenApp()
       ? h('div', h('div.row', byEmail('btn'), google('btn-ghost')),
-        h('p.muted.small.sync-note', 'If Google’s window doesn’t come back to Kinora, use your email. Signed up with Google? Open Kinora in Safari first and add a password under Account.'))
+        h('p.muted.small.sync-note', 'If Google’s window doesn’t come back to Kinora, use your email. Signed up with Google? Open Kinora in Safari first and add a password under Manage account.'))
       : h('div.row', google('btn'), byEmail('btn-ghost')),
     message,
     useCode && h('p.small.sync-note', 'Rather not have an account? ', h('button.text-btn', { type: 'button', onclick: useCode }, 'Use a sync code'), '.'),
@@ -118,6 +118,15 @@ function confirmStep(redraw, say) {
   ].filter(Boolean);
 }
 
+/** The first panel in Settings: who's signed in, or the ways to. */
+export function accountPanel(redraw) {
+  const s = getSync();
+  return h('section.panel', { id: 'account' }, h('h2', s?.code ? 'Sync between devices' : 'Account'), syncSection(redraw, { heading: false }));
+}
+
+/** A person's initial, for the header and Settings. */
+export const initial = (s) => h('span.avatar', { 'aria-hidden': 'true' }, [...(s.name || s.email || '?')][0].toUpperCase());
+
 /** What Settings shows while this device syncs with an account. */
 export function accountOn(redraw) {
   const s = getSync();
@@ -129,25 +138,34 @@ export function accountOn(redraw) {
   }
   const choose = (next) => () => { ending = next; redraw(); };
   const extra = h('div');
-  const details = h('details.more-details', { open, ontoggle: (e) => { open = e.target.open; if (open && !filling) fill(); } }, h('summary', 'Account'), extra);
+  const details = h('details.more-details', { open, ontoggle: (e) => { open = e.target.open; if (open && !filling) fill(); } }, h('summary', 'Manage account'), extra);
   let filling = false; // a page drawn with this open asks twice
   const fill = async () => {
     filling = true;
     let ways;
     try { ways = await waysIn(s.account); } catch (err) { extra.replaceChildren(h('p.muted.small', explain(err))); return; }
-    extra.replaceChildren(...[!ways.password && passwordPart(s, say, fill), deletePart(s, ways, redraw, say, choose)].filter(Boolean));
+    extra.replaceChildren(...[h('div.setting', h('div', h('div.setting-label', 'Switch account'), h('div.muted.small', 'Sign in as someone else on this device, without mixing the libraries.')), h('button.btn-ghost', { type: 'button', onclick: choose('switch') }, 'Switch')), !ways.password && passwordPart(s, say, fill), deletePart(s, ways, redraw, say, choose)].filter(Boolean));
   };
   if (open) fill();
+  const forget = (done) => async () => {
+    if (!await leaveNothing()) { say('Not everything here is saved to your account yet, so nothing was removed. Try again once it’s in sync.', true); return; }
+    ending = '';
+    toast(done);
+    redraw();
+  };
   return [
+    h('div.who', initial(s), h('div', h('div.setting-label', s.name || s.email), h('div.muted.small', s.name ? s.email : 'Signed in'))),
     line,
-    h('p.muted', `Signed in as ${s.email}. Sign in on another device to see the same library there.`),
-    ending === 'out' ? h('div',
+    ending === 'switch' ? h('div',
+      h('p', `Your library stays safe in ${s.email}. It’s taken off this device, so the two accounts don’t mix, and then you can sign in with the other one.`),
+      h('div.row',
+        action('btn-ghost', 'Continue', say, forget('Signed out. Now sign in with the other account.')),
+        h('button.btn-ghost', { type: 'button', onclick: choose('') }, 'Cancel')))
+      : ending === 'out' ? h('div',
       h('p', 'Keep your library on this device? It’s safe in your account either way.'),
       h('div.row',
         h('button.btn-ghost', { type: 'button', onclick: () => { ending = ''; turnOff(); toast('Signed out. Your library is still here.'); redraw(); } }, 'Keep it here'),
-        action('btn-ghost', 'Remove it from here', say, async () => {
-          if (await leaveNothing()) { ending = ''; toast('Signed out, and removed from this device'); redraw(); } else say('Not everything here is saved to your account yet, so nothing was removed. Try again once it’s in sync.', true);
-        }),
+        action('btn-ghost', 'Remove it from here', say, forget('Signed out, and removed from this device')),
         h('button.btn-ghost', { type: 'button', onclick: choose('') }, 'Cancel')))
       : h('div.row',
         h('button.btn-ghost', { type: 'button', onclick: async () => { await syncNow(); redraw(); } }, 'Sync now'),

@@ -1,8 +1,9 @@
-import { subscribe, getSettings, updateDevice } from './store.js';
+import { subscribe, getSettings, getSync, updateDevice } from './store.js';
 import { h, icon, loading, errorBox, emptyState } from './ui.js';
 import { findByImdb, provider, init as initCatalog } from './api.js';
 import { arriveOnHttps, leaveHttp } from './move.js';
-import { startSync, readCode, setInvitation } from './sync.js';
+import { startSync, readCode, setInvitation, syncStatus, onSyncStatus } from './sync.js';
+import { initial } from './views/account.js';
 import home from './views/home.js';
 import browse from './views/browse.js';
 import search from './views/search.js';
@@ -177,6 +178,21 @@ function applySettings() {
   searchInput.placeholder = matchMedia('(max-width: 520px)').matches ? 'Search' : s.showsEnabled ? 'Search titles and people' : 'Search movies and people';
 }
 
+/** Signed in, the way to Settings shows whose library this is, with a dot when syncing needs a look. */
+let shownWho = '';
+function showWho() {
+  const s = getSync()?.account ? getSync() : null;
+  const trouble = Boolean(s && syncStatus().problem);
+  const who = s ? `${s.name}|${s.email}|${trouble}` : '';
+  if (who === shownWho) return;
+  shownWho = who;
+  const label = s ? `Settings, signed in as ${s.name || s.email}${trouble ? ', not syncing right now' : ''}` : 'Settings';
+  navEls.settings.replaceChildren(s ? initial(s) : icon('gear'));
+  navEls.settings.classList.toggle('trouble', trouble);
+  navEls.settings.setAttribute('aria-label', label);
+  navEls.settings.title = label;
+}
+
 let shownPath = '';
 async function render({ keepScroll = false, restore = null } = {}) {
   const token = ++renderToken;
@@ -262,6 +278,8 @@ function debounce(fn, ms) {
 
 shell();
 applySettings();
+showWho();
+onSyncStatus(showWho);
 const slowStart = setTimeout(() => main.replaceChildren(loading()), 150);
 await initCatalog();
 clearTimeout(slowStart);
@@ -282,6 +300,7 @@ window.addEventListener('hashchange', () => {
 // Skip re-rendering while a dialog is open or the user is typing in a form field.
 subscribe(debounce(async () => {
   applySettings();
+  showWho();
   if (catalogSettingsKey() !== catalogKey) {
     catalogKey = catalogSettingsKey();
     await initCatalog();
@@ -300,6 +319,7 @@ async function retry() {
   render();
 }
 window.addEventListener('kinora:retry', retry);
+window.addEventListener('kinora:redraw', () => render({ keepScroll: true }));
 window.addEventListener('online', () => { if (main.querySelector('.error-box')) retry(); });
 
 // iPhones only show the pressed look of buttons and cards on pages that listen for touches.
