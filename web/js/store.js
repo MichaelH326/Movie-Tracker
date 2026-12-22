@@ -120,7 +120,10 @@ function log(entry, text) {
   state.activity.length = Math.min(state.activity.length, 300);
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+/** Today where the person is. toISOString() alone gives the UTC date, which is already tomorrow on a US evening. */
+export function today(now = new Date()) {
+  return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
 
 /**
  * Create or update an entry. Handles the bookkeeping a tracker should do for you:
@@ -163,6 +166,7 @@ export function saveEntry(media, patch, { quiet = false } = {}) {
   const t = entry.media.type;
   if (quiet) { /* no activity line */ } else if (!prev) log(entry, `Added to ${statusLabel(entry.status, t)}`);
   else if (prev.status !== entry.status) log(entry, statusLabel(entry.status, t));
+  else if ((entry.rewatches || 0) > (prev.rewatches || 0)) log(entry, 'Watched again');
   else if (t === 'tv' && prev.progress !== entry.progress && entry.status === 'watching') log(entry, `Watched episode ${entry.progress}`);
   else if (prev.score !== entry.score && entry.score) log(entry, `Rated ${formatScore(entry.score)}`);
 

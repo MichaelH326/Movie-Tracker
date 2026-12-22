@@ -22,6 +22,7 @@ beforeEach(() => { asked = []; online = true; server = () => reply(META); });
 test('an empty answer from the host is asked for again', async () => {
   await api.init();
   assert.equal(api.provider(), 'kinora');
+  asked = [];
   let n = 0;
   server = () => (n++ ? reply({ items: [{ id: 'movie:Q2' }], totalPages: 1 }) : reply(''));
   const res = await api.section('movie', 'popular');

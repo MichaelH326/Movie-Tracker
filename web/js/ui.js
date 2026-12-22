@@ -2,7 +2,7 @@
 
 import {
   STATUSES, STATUS_ORDER, statusLabel, getEntry, saveEntry, removeEntry, getSettings,
-  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, restoreEntry,
+  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, restoreEntry, today,
 } from './store.js';
 import { attachCover } from './covers.js';
 
@@ -481,6 +481,7 @@ export function statusPicker(media, anchor, { onDone } = {}) {
       onclick: (e) => { e.preventDefault(); e.stopPropagation(); choose(s); },
     }, statusLabel(s, media.type), entry?.status === s ? icon('check') : null)),
     h('hr'),
+    entry?.status === 'completed' && media.type === 'movie' && h('button.picker-item.plain', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); watchedAgain(media); } }, icon('check'), 'Watched it again'),
     h('button.picker-item.plain', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); openEditor(media); } }, icon('edit'), 'Rating, dates & notes…'),
     entry && h('button.picker-item.plain.danger', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); remove(media); } }, 'Remove from library'));
   // Phones get a bottom sheet with a backdrop; larger screens a small menu under the button.
@@ -552,6 +553,14 @@ export function markWatched(media) {
   else ratePrompt(media, { undo });
 }
 
+/** Another viewing: count it and move the date to today. */
+function watchedAgain(media) {
+  const prev = getEntry(media.id);
+  const rewatches = (prev.rewatches || 0) + 1;
+  saveEntry(media, { rewatches, finishedAt: today() });
+  toast(`Seen ${rewatches + 1} times`, { action: 'Undo', onAction: () => restoreEntry(media.id, prev) });
+}
+
 let closePrompt = null;
 /** A small card at the bottom of the screen: rate this film, or carry on. It never blocks the page. */
 export function ratePrompt(media, { undo } = {}) {
@@ -562,7 +571,9 @@ export function ratePrompt(media, { undo } = {}) {
       h('div.rp-copy', undo && h('div.rp-done', icon('check'), 'Marked as ', statusLabel('completed', media.type).toLowerCase()), h('div.rp-title', media.title)),
       h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: () => close() }, icon('x'))),
     ratingScale(getEntry(media.id)?.score || 0, (v) => { close(); rate(media, v); }, { label: 'How was it?' }),
-    undo && h('button.rp-undo', { type: 'button', onclick: () => { close(); undo(); } }, 'Undo'));
+    undo && h('div.rp-actions',
+      h('button.rp-undo', { type: 'button', onclick: () => { close(); openEditor(media); } }, 'Change the date'),
+      h('button.rp-undo', { type: 'button', onclick: () => { close(); undo(); } }, 'Undo')));
   const esc = (e) => { if (e.key === 'Escape') close(); };
   function close() { el.remove(); closePrompt = null; document.removeEventListener('keydown', esc); window.removeEventListener('hashchange', close); }
   document.addEventListener('keydown', esc);

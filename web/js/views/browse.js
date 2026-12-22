@@ -67,8 +67,7 @@ export default async function browse({ query }) {
     status && ['status', STATUS[type].find(([v]) => v === status)?.[1] || status],
     sort && ['sort', sortsFor(type).find(([v]) => v === sort)?.[1] || sort],
   ].filter(Boolean);
-  const chips = active.length ? h('div.active-filters', icon('grid'),
-    active.map(([k, label]) => h('a.filter-chip', { href: href({ [k]: '', page: '' }), title: 'Remove filter' }, label, icon('x'))),
+  const chips = active.length ? h('div.active-filters', active.map(([k, label]) => h('a.filter-chip', { href: href({ [k]: '', page: '' }), title: 'Remove filter' }, label, icon('x'))),
     h('a.clear-all', { href: href({ genre: '', year: '', decade: '', status: '', sort: '', page: '' }) }, 'Clear all')) : null;
 
   const root = h('div.page.browse', h('header.page-head', h('h1', 'Browse'), typeSwitch(type, (t) => href({ type: t, genre: '', page: '' }))),
