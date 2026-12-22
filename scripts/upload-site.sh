@@ -8,10 +8,11 @@
 #      stay on the previous version meanwhile.
 #   2. Every file is checked by its size in the server's own listing. That is the only way to see the PHP files: over
 #      the web an empty one is a normal-looking empty page. Scripts and stylesheets are also fetched from the live
-#      site, as visitors get them. Whatever doesn't match is sent again. Images wait: a broken app icon mustn't
-#      keep a working version from going out.
+#      site, as visitors get them. Whatever doesn't match is sent again. Images and fonts wait: the app works
+#      without them, so they mustn't keep a working version from going out.
 #   3. Only then do index.html and sw.js, which switch visitors to the new version, go up and get the same check.
-#   4. Images are checked last. One that still isn't right gives a warning, not a failure.
+#   4. Images and fonts are checked last. One that still isn't right gives a warning, not a failure. The host
+#      recompresses PNGs, so a PNG only has to be there and not be empty.
 # If step 2 never succeeds the run fails and the previous version stays up.
 set -uo pipefail
 : "${FTP_USERNAME:?}" "${FTP_PASSWORD:?}" "${REMOTE_DIR:?}" "${SITE:?}"
@@ -21,8 +22,8 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 (cd "$BUILT" && find . -type f | sed 's|^\./||' | sort) > "$WORK/all"
-grep -vxE 'index\.html|sw\.js|.*\.(png|svg)' "$WORK/all" > "$WORK/first"
-grep -E '\.(png|svg)$' "$WORK/all" > "$WORK/images"
+grep -vxE 'index\.html|sw\.js|.*\.(png|svg|woff2?)' "$WORK/all" > "$WORK/first"
+grep -E '\.(png|svg|woff2?)$' "$WORK/all" > "$WORK/extras"
 grep -xE 'index\.html|sw\.js' "$WORK/all" > "$WORK/last"
 [ -s "$WORK/first" ] && [ -s "$WORK/last" ] || { echo "::error::$BUILT is incomplete; build the site first."; exit 1; }
 
@@ -54,6 +55,7 @@ verify() {
     got=$(awk -v f="$f" '$1 == f { print $2 }' "$WORK/server")
     # Some FTP servers never list dotfiles; the API check after the deploy covers .htaccess.
     if [ -z "$got" ] && [[ $(basename "$f") == .* ]]; then echo "  not listed by the server, so not checked: $f"; got=$want; fi
+    if [[ $f == *.png && ${got:-0} -gt 0 ]]; then got=$want; fi
     if [ "$want" != "$got" ]; then
       echo "  mismatch: $f (built $want bytes, on the server: ${got:-missing})"; echo "$f" >> "$WORK/mismatch"; continue
     fi
@@ -102,6 +104,6 @@ echo "== switch visitors to the new version"
 send "$WORK/last"
 if ! settle "$WORK/last" 5; then echo "::error::index.html or sw.js didn't arrive correctly after five rounds of re-sending."; exit 1; fi
 echo "The new version is live."
-if settle "$WORK/images" 2; then echo "All $(wc -l < "$WORK/all") files on the server match the build."
-else echo "::warning::These images on the server are still damaged: $(paste -sd ' ' "$WORK/mismatch")"; fi
+if settle "$WORK/extras" 2; then echo "All $(wc -l < "$WORK/all") files arrived."
+else echo "::warning::These images or fonts didn't arrive correctly: $(paste -sd ' ' "$WORK/mismatch")"; fi
 exit 0
