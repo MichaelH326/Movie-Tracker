@@ -4,7 +4,7 @@ import { testKey, provider, catalogMeta, snapshotInfo, hasServer } from '../api.
 import { importHistory } from '../importer.js';
 import { downloadBackup } from '../backup.js';
 import { syncSection } from './sync.js';
-import { accountPanel } from './account.js';
+import { accountPanel, driveBackup } from './account.js';
 import { turnOff } from '../sync.js';
 import { accountsHere } from '../account.js';
 
@@ -136,7 +136,8 @@ function backupPanel(fileInput, redraw) {
       h('div.row',
         h('button.btn-ghost', { type: 'button', disabled: !n, onclick: downloadBackup }, 'Download backup'),
         h('button.btn-ghost', { type: 'button', onclick: () => fileInput.click() }, 'Restore from backup'),
-        fileInput)),
+        fileInput),
+      driveBackup()),
     n ? h('div.setting.clear-row',
       h('div', h('div.setting-label', 'Clear library'), h('div.muted.small', getSync()
         ? getSync().account ? 'Signs out here, then deletes every title and all activity from this browser. Your account keeps its library.' : 'Turns off sync here, then deletes every title and all activity from this browser. Your other devices keep theirs.'

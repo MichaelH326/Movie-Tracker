@@ -86,6 +86,7 @@ export async function resetPassword(email) {
   }));
 }
 export async function signOutHere() {
+  driveToken.forget();
   await loadFirebase();
   return ask(() => fb.signOut(auth));
 }
@@ -106,6 +107,23 @@ export async function waysIn(uid) {
   const ids = (await owner(uid)).providerData.map((p) => p.providerId);
   return { google: ids.includes('google.com'), password: ids.includes('password') };
 }
+let drive = null; // { uid, token, until }
+/** Google's permission to keep files in this person's Drive. Opens Google's window, so call it straight from a tap. */
+export async function driveToken(uid) {
+  if (drive?.uid === uid && drive.until > Date.now()) return drive.token;
+  const user = auth?.currentUser?.uid === uid ? auth.currentUser : await owner(uid);
+  return ask(async () => {
+    const google = new fb.GoogleAuthProvider();
+    google.addScope('https://www.googleapis.com/auth/drive.file');
+    google.setCustomParameters({ login_hint: user.email });
+    const token = fb.GoogleAuthProvider.credentialFromResult(await fb.reauthenticateWithPopup(user, google))?.accessToken;
+    if (!token) throw problem('drive-access');
+    drive = { uid, token, until: Date.now() + 50 * 60 * 1000 };
+    return token;
+  });
+}
+driveToken.forget = () => { drive = null; };
+
 /** Lets someone who uses Google also sign in with their email and a password. */
 export async function addPassword(uid, password) {
   const user = await owner(uid);

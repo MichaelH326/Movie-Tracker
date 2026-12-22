@@ -1,8 +1,9 @@
 // The Account panel in Settings: who's signed in, and what they can do. Signing in has its own page (login.js).
-import { getSync } from '../store.js';
+import { getSync, importData, updateDevice } from '../store.js';
 import { h, toast } from '../ui.js';
 import { turnOff, leaveNothing, syncNow, deleteAccountCopy } from '../sync.js';
-import { waysIn, addPassword, deleteAccount } from '../account.js';
+import { waysIn, addPassword, deleteAccount, homeScreenApp } from '../account.js';
+import { saveToDrive, readFromDrive } from '../drive.js';
 import { why, stateLine, syncSection } from './sync.js';
 
 const MESSAGES = {
@@ -11,6 +12,10 @@ const MESSAGES = {
   load: 'The sign-in couldn’t load. Check your connection, then open this page again.',
   google: 'Google’s sign-in couldn’t load. A content blocker can cause that. Try again, or use your email.',
   library: 'You were signed in, but the place your library is saved isn’t answering. Nothing on this device has changed. Please try again later.',
+  'drive-access': 'Kinora needs your permission to keep its backup in Google Drive. Try again, and leave the Drive box ticked.',
+  'drive-off': 'Google Drive isn’t set up for Kinora yet. Please try again later.',
+  'drive-full': 'Your Google Drive is full.',
+  'drive-offline': 'Can’t reach Google Drive right now. Try again in a moment.',
   popup: 'Your browser blocked Google’s window. Tap the button once more, or use your email.',
   wrong: 'That email and password don’t match an account. If you’ve only used Google here, continue with Google.',
   taken: 'There’s already an account with that email. Sign in instead, or continue with Google.',
@@ -46,6 +51,28 @@ export function messageLine() {
 export function accountPanel(redraw) {
   const s = getSync();
   return h('section.panel', { id: 'account' }, h('h2', s?.code ? 'Sync between devices' : 'Account'), syncSection(redraw, { heading: false }));
+}
+
+/** Under "Backup file": the same backup, kept in Google Drive. Only for people who sign in with Google. */
+export function driveBackup() {
+  const root = h('div.drive'), s = getSync();
+  if (!s?.account || homeScreenApp()) return root; // Google's window can't be relied on in a home screen app
+  const [message, say] = messageLine();
+  waysIn(s.account).then(({ google }) => google && root.append(
+    h('div.row',
+      action('btn-ghost', 'Save to Google Drive', say, async () => {
+        await saveToDrive(s.account);
+        updateDevice({ backupAt: Date.now() });
+        toast('Backup saved to your Google Drive');
+      }),
+      action('btn-ghost', 'Restore from Google Drive', say, async () => {
+        const text = await readFromDrive(s.account);
+        if (!text) { say('There’s no Kinora backup in your Google Drive yet.'); return; }
+        const n = importData(text);
+        toast(`Restored ${n} ${n === 1 ? 'title' : 'titles'} from Google Drive`);
+      })),
+    h('p.muted.small.sync-note', 'Kinora can only see the backup file it made, nothing else in your Drive.'), message)).catch(() => {}); // not signed in just now: nothing to offer
+  return root;
 }
 
 /** A person's initial, for the header and Settings. */
