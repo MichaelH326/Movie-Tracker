@@ -119,3 +119,41 @@ test('sync state stays out of backups, survives a restore, and ends when the lib
   store.clearAll();
   assert.equal(store.getSync(), null);
 });
+
+test('undo puts a title back exactly, and only drops its own activity line', () => {
+  store.saveEntry(movie, { status: 'planning', notes: 'From Sam' });
+  const before = structuredClone(store.getEntry(movie.id));
+  store.undoable(movie.id, () => store.saveEntry(movie, { status: 'completed' }))();
+  assert.deepEqual(store.getEntry(movie.id), before);
+  store.undoable(movie.id, () => store.removeEntry(movie.id))();
+  assert.deepEqual(store.getEntry(movie.id), before);
+  store.undoable(movie.id, () => store.saveEntry(movie, { notes: '' }))(); // logs nothing
+  assert.deepEqual(store.getActivity().map((a) => a.text), ['Added to Plan to watch']);
+});
+
+test('undo keeps a rating given after the change it takes back', async () => {
+  store.saveEntry(movie, { status: 'planning' });
+  const undo = store.undoable(movie.id, () => store.saveEntry(movie, { status: 'completed' }));
+  await new Promise((r) => setTimeout(r, 5));
+  store.saveEntry(movie, { score: 80 });
+  undo();
+  const e = store.getEntry(movie.id);
+  assert.deepEqual([e.status, e.score, e.finishedAt], ['planning', 80, '']);
+  assert.equal(store.getActivity()[0].text, 'Rated 8');
+});
+
+test('a damaged title in a backup is skipped instead of breaking the library', () => {
+  const good = structuredClone(store.saveEntry(movie, { status: 'completed' }));
+  store.clearAll();
+  assert.equal(store.importData(JSON.stringify({ entries: { [movie.id]: good, 'movie:9': { id: 'movie:9', status: 'completed' }, 'movie:8': null } })), 1);
+  assert.equal(store.librarySize(), 1);
+});
+
+test('saved data that can’t be read is set aside before anything replaces it', async () => {
+  const kept = mem.get('kinora:v1');
+  mem.set('kinora:v1', '{"entries":{"movie:1":');
+  const fresh = await import('../web/js/store.js?damaged');
+  fresh.saveEntry(movie, { status: 'planning' });
+  assert.equal(mem.get('kinora:v1:damaged'), '{"entries":{"movie:1":');
+  mem.set('kinora:v1', kept);
+});
