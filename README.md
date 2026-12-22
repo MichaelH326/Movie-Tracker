@@ -44,6 +44,8 @@ Optional. Firebase Authentication does the signing in (Google, or email and pass
 - **Whose library:** the browser sends Firebase's sign-in token, and the server checks its signature against Google's public keys, the project and the time (`web/api/account.php`, `server/account.mjs`) before it opens that account's library. PHP needs its curl and openssl extensions, and access to googleapis.com.
 - **Project:** `web/js/firebase-config.js` holds the public web config; the project's id is also in the two server files. With `accountsOpen = false`, only browsers that opened Kinora with `?accounts=on` see accounts. Never put a service account key in this repository.
 - **Firebase console:** Google and Email/Password have to be on under Authentication → Sign-in method, and the site's domain listed under Settings → Authorized domains. Firestore isn't used.
+- **Google sign-in** goes to Google's page in the same tab and comes straight back (`goToGoogle` and `arriveFromGoogle` in `web/js/account.js`), because Safari breaks Firebase's own window. The site's address, such as `https://kinora.xo.je/`, has to be listed under Authorized redirect URIs of the project's web client in the Google Cloud console, with the slash at the end; `http://localhost:8787/` too, to try it locally.
+- **Google Drive:** people who sign in with Google can keep their backup in their own Drive (`web/js/drive.js`), with the `drive.file` permission, which only covers files Kinora made. The Google Drive API has to be enabled in the project's Google Cloud console.
 - Deleting an account (Settings → Account → Manage account) deletes its library from the server. Every device keeps its own copy.
 
 ## The catalog: Kinora's own open-data database

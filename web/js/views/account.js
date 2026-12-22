@@ -1,17 +1,21 @@
 // The Account panel in Settings: who's signed in, and what they can do. Signing in has its own page (login.js).
-import { getSync } from '../store.js';
+import { getSync, importData, updateDevice } from '../store.js';
 import { h, toast } from '../ui.js';
 import { turnOff, leaveNothing, syncNow, deleteAccountCopy } from '../sync.js';
-import { waysIn, addPassword, deleteAccount } from '../account.js';
+import { waysIn, addPassword, deleteAccount, backFromGoogle, homeScreenApp } from '../account.js';
+import { saveToDrive, readFromDrive } from '../drive.js';
 import { why, stateLine, syncSection } from './sync.js';
 
 const MESSAGES = {
   offline: 'Can’t connect right now. Check your connection and try again.',
   // Each of these is a different thing that can't be reached, so say which.
   load: 'The sign-in couldn’t load. Check your connection, then open this page again.',
-  google: 'Google’s sign-in couldn’t load. A content blocker can cause that. Try again, or use your email.',
+  again: 'Google’s answer didn’t match what this browser asked for. Please try again.',
   library: 'You were signed in, but the place your library is saved isn’t answering. Nothing on this device has changed. Please try again later.',
-  popup: 'Your browser blocked Google’s window. Tap the button once more, or use your email.',
+  'drive-access': 'Kinora needs your permission to keep its backup in Google Drive. Try again, and leave the Drive box ticked.',
+  'drive-off': 'Google Drive isn’t set up for Kinora yet. Please try again later.',
+  'drive-full': 'Your Google Drive is full.',
+  'drive-offline': 'Can’t reach Google Drive right now. Try again in a moment.',
   wrong: 'That email and password don’t match an account. If you’ve only used Google here, continue with Google.',
   taken: 'There’s already an account with that email. Sign in instead, or continue with Google.',
   email: 'That doesn’t look like an email address.',
@@ -48,6 +52,35 @@ export function accountPanel(redraw) {
   return h('section.panel', { id: 'account' }, h('h2', s?.code ? 'Sync between devices' : 'Account'), syncSection(redraw, { heading: false }));
 }
 
+/** Under "Backup file": the same backup, kept in Google Drive. Only for people who sign in with Google. */
+export function driveBackup() {
+  const root = h('div.drive'), s = getSync();
+  if (!s?.account || homeScreenApp()) return root; // Google's page can't be relied on in a home screen app
+  const [message, say] = messageLine();
+  const save = action('btn-ghost', 'Save to Google Drive', say, async () => {
+    say('Saving to Google Drive…');
+    await saveToDrive(s.account);
+    updateDevice({ backupAt: Date.now() });
+    say('');
+    toast('Backup saved to your Google Drive');
+  });
+  const restore = action('btn-ghost', 'Restore from Google Drive', say, async () => {
+    say('Looking in Google Drive…');
+    const text = await readFromDrive(s.account);
+    if (!text) { say('There’s no Kinora backup in your Google Drive yet.'); return; }
+    const n = importData(text);
+    say('');
+    toast(`Restored ${n} ${n === 1 ? 'title' : 'titles'} from Google Drive`);
+  });
+  waysIn(s.account).then(({ google }) => {
+    if (!google) return;
+    root.append(h('div.row', save, restore), h('p.muted.small.sync-note', 'Kinora can only see the backup file it made, nothing else in your Drive.'), message);
+    if (backFromGoogle('drive-save')) save.click(); // back with permission: carry on
+    if (backFromGoogle('drive-restore')) restore.click();
+  }).catch(() => {}); // not signed in just now: nothing to offer
+  return root;
+}
+
 /** A person's initial, for the header and Settings. */
 export const initial = (s) => h('span.avatar', { 'aria-hidden': 'true' }, [...(s.name || s.email || '?')][0].toUpperCase());
 
@@ -60,6 +93,7 @@ export function accountOn(redraw) {
     return [line, h('p.muted', `Sign in as ${s.email} to carry on. Signing out keeps the library on this device.`), h('div.row', h('a.btn', { href: '#/signin?from=settings' }, 'Sign in'),
       h('button.btn-ghost', { type: 'button', onclick: () => { turnOff(); redraw(); } }, 'Sign out'))];
   }
+  if (backFromGoogle('delete')) { open = true; ending = 'delete'; }
   const choose = (next) => () => { ending = next; redraw(); };
   const extra = h('div');
   const details = h('details.more-details', { open, ontoggle: (e) => { open = e.target.open; if (open && !filling) fill(); } }, h('summary', 'Manage account'), extra);
@@ -108,7 +142,7 @@ function passwordPart(s, say, fill) {
     try { await addPassword(s.account, input.value); input.blur(); say(''); toast('Password added'); fill(); } catch (err) { say(explain(err), true); } finally { save.disabled = false; }
   } },
   h('div.setting-label', 'Add a password'),
-  h('p.muted.small', 'Lets you sign in with your email too. Handy if you open Kinora from your iPhone’s home screen, where Google’s window may not work.'),
+  h('p.muted.small', 'Lets you sign in with your email too. Handy if you open Kinora from your iPhone’s home screen, where Google may not work.'),
   h('input', { type: 'email', value: s.email, autocomplete: 'username', hidden: true, readOnly: true }),
   h('div.key-row', input, save));
 }
@@ -117,22 +151,24 @@ function deletePart(s, ways, redraw, say, choose) {
   const about = h('div', h('div.setting-label', 'Delete account'), h('div.muted.small', 'Deletes your account and the library saved in it. Each device keeps its own library.'));
   if (ending !== 'delete') return h('div.setting', about, h('button.btn-ghost.danger', { type: 'button', onclick: choose('delete') }, 'Delete'));
   const password = ways.password && h('input', { type: 'password', placeholder: 'Password', 'aria-label': 'Password', autocomplete: 'current-password' });
+  const confirm = action('btn-ghost.danger', 'Delete account', say, async () => {
+    if (password && !password.value) { say('Enter your password first.', true); return; }
+    try { await deleteAccount(s.account, password ? password.value : '', () => deleteAccountCopy(s.account)); } catch (err) {
+      if (err.kind !== 'wrong') throw err;
+      say('That password isn’t right.', true);
+      return;
+    }
+    ending = ''; open = false;
+    document.activeElement?.blur();
+    turnOff();
+    toast('Account deleted. Your library is still here.');
+    redraw();
+  });
+  if (!password && backFromGoogle('delete')) confirm.click(); // back from Google, which was the last thing to confirm
   return h('div', about,
     h('p.small', password ? 'Enter your password to confirm. This can’t be undone.' : 'Sign in with Google once more to confirm. This can’t be undone.'),
     password && h('div.key-row', password),
     h('div.row',
-      action('btn-ghost.danger', 'Delete account', say, async () => {
-        if (password && !password.value) { say('Enter your password first.', true); return; }
-        try { await deleteAccount(s.account, password ? password.value : '', () => deleteAccountCopy(s.account)); } catch (err) {
-          if (err.kind !== 'wrong') throw err;
-          say('That password isn’t right.', true);
-          return;
-        }
-        ending = ''; open = false;
-        document.activeElement?.blur();
-        turnOff();
-        toast('Account deleted. Your library is still here.');
-        redraw();
-      }),
+      confirm,
       h('button.btn-ghost', { type: 'button', onclick: choose('') }, 'Cancel')));
 }

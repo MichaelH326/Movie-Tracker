@@ -1,7 +1,7 @@
 // Accounts: signing in, with Firebase. Optional, like sync codes. Firebase only says who someone is; their library is kept
 // on Kinora's own server, which checks the token from here (web/api/account.php), and sync.js does the syncing.
 // Firebase is a separate file, loaded the first time it's needed.
-import { firebaseConfig, accountsOpen, emulator } from './firebase-config.js';
+import { firebaseConfig, googleClient, accountsOpen, emulator } from './firebase-config.js';
 import { getDevice, getSync } from './store.js';
 import { hostFetch } from './host.js';
 
@@ -9,13 +9,11 @@ import { hostFetch } from './host.js';
 export const accountsHere = () => Boolean(getSync()?.account) || (Boolean(firebaseConfig) && (accountsOpen || getDevice().tryAccounts)
   && window.isSecureContext && location.protocol.startsWith('http') && !globalThis.document?.querySelector('meta[name="kinora-static"]'));
 
-/** An iPhone or iPad app opened from the home screen, where Google's sign-in window can fail to come back. */
+/** An iPhone or iPad app opened from the home screen, where Google's page may open in a browser of its own and not come back. */
 export const homeScreenApp = () => navigator.standalone === true;
 
 const KINDS = {
   'auth/network-request-failed': 'offline', 'auth/timeout': 'offline',
-  'auth/popup-closed-by-user': 'cancelled', 'auth/cancelled-popup-request': 'cancelled', 'auth/user-cancelled': 'cancelled',
-  'auth/popup-blocked': 'popup',
   'auth/invalid-credential': 'wrong', 'auth/wrong-password': 'wrong', 'auth/user-not-found': 'wrong', 'auth/user-mismatch': 'other-account',
   'auth/email-already-in-use': 'taken', 'auth/credential-already-in-use': 'taken',
   'auth/invalid-email': 'email', 'auth/missing-email': 'email',
@@ -38,7 +36,7 @@ async function ask(fn) {
 // ---------- loading ----------
 
 let loading = null, fb = null, auth = null, tries = 0;
-/** Safari only opens a sign-in window right after a tap, so call this before one is needed. */
+/** Call this as soon as signing in is likely, so that nobody waits for the file. */
 export function loadFirebase() {
   loading ||= start().catch((err) => { loading = null; throw problem('load', err); });
   return loading;
@@ -52,7 +50,7 @@ async function start() {
   }
   fb = await import(file.href);
   const app = fb.initializeApp(firebaseConfig);
-  auth = fb.initializeAuth(app, { persistence: [fb.indexedDBLocalPersistence, fb.browserLocalPersistence], popupRedirectResolver: fb.browserPopupRedirectResolver });
+  auth = fb.initializeAuth(app, { persistence: [fb.indexedDBLocalPersistence, fb.browserLocalPersistence] });
   auth.useDeviceLanguage();
   if (emulator) fb.connectAuthEmulator(auth, emulator, { disableWarnings: true });
   await auth.authStateReady();
@@ -62,13 +60,70 @@ async function start() {
 
 const userOf = (user) => ({ uid: user.uid, email: user.email || '', name: user.displayName || '' });
 
-export async function withGoogle() {
-  if (!auth) await loadFirebase(); // no waiting when it's there: the window has to open within the tap
-  return ask(async () => {
-    const google = new fb.GoogleAuthProvider();
-    google.setCustomParameters({ prompt: 'select_account' });
-    return userOf((await fb.signInWithPopup(auth, google)).user);
-  }).catch((err) => { throw err.kind === 'offline' ? problem('google', err.cause) : err; });
+// Google. Firebase's own way opens a window that passes through firebaseapp.com, and Safari keeps that address from
+// finding what it saved ("missing initial state"). So Kinora goes to Google's page itself, in this same tab, and Google
+// sends the person straight back here with the proof after the # in the address. The page is loaded anew on the way
+// back, so what they were doing (the task) is written down first and picked up again by the page that asked.
+const LEFT = 'kinora:google';
+const TASK_TIME = 15 * 60 * 1000;
+const DRIVE = 'https://www.googleapis.com/auth/drive.file';
+const random = () => [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join('');
+let returned = null; // { task, at, nonce, idToken, accessToken, scope, error }
+
+/** Leaves for Google's page. `page` is where to come back to. Doesn't return, unless it fails. */
+export async function goToGoogle(task, page, { email = '', drive: withDrive = false } = {}) {
+  // Also renews the host's visitor check, which would otherwise drop everything after the # on the way back.
+  await hostFetch('/api/meta').catch((err) => { throw problem('offline', err); });
+  const left = { task, page, state: random(), nonce: random(), at: Date.now() };
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(left.nonce));
+  try { localStorage.setItem(LEFT, JSON.stringify(left)); } catch (err) { throw problem('failed', err); }
+  location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
+    client_id: googleClient,
+    redirect_uri: `${location.origin}/`,
+    response_type: withDrive ? 'id_token token' : 'id_token',
+    scope: `openid email profile${withDrive ? ` ${DRIVE}` : ''}`,
+    state: left.state,
+    nonce: [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join(''),
+    ...(email ? { login_hint: email } : { prompt: 'select_account' }),
+  })}`);
+  return new Promise(() => {}); // the button stays pressed while the page changes
+}
+/** Back from Google: takes the proof out of the address and goes to the page that asked. main.js calls this first thing. */
+export function arriveFromGoogle() {
+  const answer = new URLSearchParams(location.hash.slice(1));
+  if (!answer.has('state') || !(answer.has('id_token') || answer.has('error'))) return;
+  let left = null;
+  try { left = JSON.parse(localStorage.getItem(LEFT)); localStorage.removeItem(LEFT); } catch { /* nothing was written down */ }
+  // Only an answer to a question asked from this browser counts, or a link could sign someone in to a stranger's account.
+  const ours = left?.state === answer.get('state') && Date.now() - left.at < TASK_TIME;
+  returned = {
+    task: left?.task || 'signin', at: Date.now(), nonce: left?.nonce,
+    idToken: answer.get('id_token'), accessToken: answer.get('access_token'), scope: answer.get('scope') || '',
+    error: !ours ? 'again' : answer.get('error') === 'access_denied' ? 'cancelled' : answer.has('error') ? 'failed' : '',
+  };
+  if (returned.error === 'failed') console.error('Google:', answer.get('error'));
+  history.replaceState(null, '', location.pathname + (left?.page || '#/signin'));
+}
+/** Whether the person has just come back from Google for this. */
+export const backFromGoogle = (task) => returned?.task === task && Date.now() - returned.at < 60000;
+/** What they came back with, once. */
+async function proof(task) {
+  const r = returned;
+  returned = null; // before any waiting: it's good for one use
+  if (r?.task !== task) throw problem('again');
+  if (r.error) throw problem(r.error);
+  await loadFirebase();
+  return { credential: new fb.OAuthProvider('google.com').credential({ idToken: r.idToken, rawNonce: r.nonce }), ...r };
+}
+
+/** ask(), for what Google sent: turned down, it's worth another trip, and has nothing to do with a password. */
+const askWithProof = (fn) => ask(fn).catch((err) => { throw err.kind === 'wrong' ? problem('again', err) : err; });
+
+/** The first time: off to Google. Once back: signed in. */
+export async function withGoogle(page) {
+  if (!backFromGoogle('signin')) return goToGoogle('signin', page);
+  const { credential } = await proof('signin');
+  return askWithProof(async () => userOf((await fb.signInWithCredential(auth, credential)).user));
 }
 export async function withEmail(email, password, { create = false } = {}) {
   await loadFirebase();
@@ -86,6 +141,7 @@ export async function resetPassword(email) {
   }));
 }
 export async function signOutHere() {
+  driveToken.forget();
   await loadFirebase();
   return ask(() => fb.signOut(auth));
 }
@@ -106,6 +162,20 @@ export async function waysIn(uid) {
   const ids = (await owner(uid)).providerData.map((p) => p.providerId);
   return { google: ids.includes('google.com'), password: ids.includes('password') };
 }
+let drive = null; // { uid, token, until }
+/** Google's permission to keep files in this person's Drive. Without it yet: off to Google, and back to the same task. */
+export async function driveToken(uid, task) {
+  if (drive?.uid === uid && drive.until > Date.now()) return drive.token;
+  const user = await owner(uid);
+  if (!backFromGoogle(task)) return goToGoogle(task, '#/settings?at=backup', { email: user.email, drive: true });
+  const { credential, accessToken, scope } = await proof(task);
+  if (!accessToken || !scope.split(' ').includes(DRIVE)) throw problem('drive-access');
+  await askWithProof(() => fb.reauthenticateWithCredential(user, credential)); // the same person, not another Google account
+  drive = { uid, token: accessToken, until: Date.now() + 50 * 60 * 1000 };
+  return drive.token;
+}
+driveToken.forget = () => { drive = null; };
+
 /** Lets someone who uses Google also sign in with their email and a password. */
 export async function addPassword(uid, password) {
   const user = await owner(uid);
@@ -118,12 +188,13 @@ export async function addPassword(uid, password) {
     await user.reload();
   });
 }
-/** Deletes the saved library (deleteLibrary) and then the account. Firebase wants a fresh sign-in first: a password, or Google's window. */
+/** Deletes the saved library (deleteLibrary) and then the account. Firebase wants a fresh sign-in first: a password, or a trip to Google. */
 export async function deleteAccount(uid, password, deleteLibrary) {
-  const user = auth?.currentUser?.uid === uid ? auth.currentUser : await owner(uid);
+  const user = await owner(uid);
+  if (!password && !backFromGoogle('delete')) return goToGoogle('delete', '#/settings?at=sync', { email: user.email });
+  const credential = password ? fb.EmailAuthProvider.credential(user.email, password) : (await proof('delete')).credential;
+  await (password ? ask : askWithProof)(() => fb.reauthenticateWithCredential(user, credential));
   return ask(async () => {
-    if (password) await fb.reauthenticateWithCredential(user, fb.EmailAuthProvider.credential(user.email, password));
-    else await fb.reauthenticateWithPopup(user, new fb.GoogleAuthProvider());
     await deleteLibrary();
     await fb.deleteUser(user);
   });

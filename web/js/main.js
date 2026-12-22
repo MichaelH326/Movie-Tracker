@@ -15,7 +15,7 @@ import topView from './views/top.js';
 import personView from './views/person.js';
 import peopleView from './views/people.js';
 import login from './views/login.js';
-import { accountsHere } from './account.js';
+import { accountsHere, arriveFromGoogle } from './account.js';
 import genresView, { genreView } from './views/genres.js';
 
 const routes = [
@@ -115,6 +115,7 @@ history.scrollRestoration = 'manual'; // pages are drawn after the browser would
 // Each history entry gets a key. Leaving a page remembers its scroll (and each sideways row's), and Back/Forward
 // to it puts you exactly where you were; a new navigation starts at the top. Five tabs are always one tap away,
 // genres are on Browse, and any title, person or genre is linked from the pages around it: three taps at most.
+arriveFromGoogle();
 const brought = await arriveOnHttps(); // before anything reads the address or the library
 leaveHttp();
 // A sync link from another device (?sync=CODE): keep the code out of the address and history, and open Settings to confirm.
@@ -330,6 +331,7 @@ async function retry() {
 }
 window.addEventListener('kinora:retry', retry);
 window.addEventListener('kinora:redraw', () => render({ keepScroll: true }));
+window.addEventListener('pageshow', (e) => { if (e.persisted) render({ keepScroll: true }); }); // Back from Google's page: its button works again
 window.addEventListener('online', () => { if (main.querySelector('.error-box')) retry(); });
 
 // iPhones only show the pressed look of buttons and cards on pages that listen for touches.

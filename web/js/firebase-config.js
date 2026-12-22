@@ -9,8 +9,12 @@ export const firebaseConfig = {
   appId: '1:938354475077:web:854b93a126c1d8bf4f632c',
 };
 
+// The same project's web client at Google, for "Continue with Google". Also public. Google only sends people back to
+// addresses listed under this client's authorized redirect URIs, such as https://kinora.xo.je/ (the slash counts).
+export const googleClient = '938354475077-l50jnmg3j9kpbp3m5ijsl7mq4j8m0ut2.apps.googleusercontent.com';
+
 // false: only browsers that have opened Kinora with ?accounts=on see accounts. true: everyone does.
-export const accountsOpen = false;
+export const accountsOpen = true;
 
 // For tests against Firebase's emulator: 'http://127.0.0.1:9099'
 export const emulator = null;

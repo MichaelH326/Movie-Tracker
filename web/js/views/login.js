@@ -5,7 +5,7 @@ import { h, icon, poster, toast } from '../ui.js';
 import { section } from '../api.js';
 import { tint } from '../tint.js';
 import { joinAccount, lookUpAccount, syncStatus } from '../sync.js';
-import { loadFirebase, withGoogle, withEmail, resetPassword, signOutHere, homeScreenApp } from '../account.js';
+import { loadFirebase, withGoogle, backFromGoogle, withEmail, resetPassword, signOutHere, homeScreenApp } from '../account.js';
 import { titles } from './sync.js';
 import { action, explain, messageLine } from './account.js';
 
@@ -21,13 +21,13 @@ export default async function login({ query }) {
     location.replace(query.from === 'settings' ? '#/settings?at=sync' : '#/');
   };
   if (getSync()?.account && syncStatus().problem !== 'signin') { leave(); return h('div'); }
-  loadFirebase().catch(() => {}); // Safari only opens Google's window straight from a tap, so be ready for it
+  loadFirebase().catch(() => {});
 
   const side = h('div.login-main');
   const root = h('div.login.film', h('div.login-art', { 'aria-hidden': 'true' }), side);
   const draw = () => {
     if (side.childElementCount && !root.isConnected) { window.dispatchEvent(new Event('kinora:redraw')); return; } // the page was drawn again meanwhile
-    side.replaceChildren(h('p.login-brand', h('span.brand-mark', { 'aria-hidden': 'true' }), 'Kinora'), ...(step === 'confirm' && found ? confirm(draw, leave) : step === 'reset' ? reset(draw) : signIn(draw, leave)).filter(Boolean));
+    side.replaceChildren(h('p.login-brand', h('span.brand-mark', { 'aria-hidden': 'true' }), 'Kinora'), ...(step === 'confirm' && found ? confirm(draw, leave) : step === 'reset' ? reset(draw) : signIn(draw, leave, query.from)).filter(Boolean));
   };
   draw();
   posters(root);
@@ -49,7 +49,7 @@ async function posters(root) {
   tint(root, shown[0].poster);
 }
 
-function signIn(draw, leave) {
+function signIn(draw, leave, from) {
   const create = step === 'new', here = librarySize();
   const [message, say] = messageLine();
   const go = (next) => () => { step = next; draw(); };
@@ -58,7 +58,11 @@ function signIn(draw, leave) {
     return h('label.login-field', h('span', attrs.label), input);
   };
 
-  const google = action(homeScreenApp() ? 'btn-ghost' : 'btn', [googleMark(), 'Continue with Google'], say, async () => arrive(await withGoogle(), draw, leave, say));
+  const google = action(homeScreenApp() ? 'btn-ghost' : 'btn', [googleMark(), 'Continue with Google'], say, async () => {
+    say(backFromGoogle('signin') ? 'Signing in…' : 'Opening Google…');
+    await arrive(await withGoogle(`#/signin${from === 'settings' ? '?from=settings' : ''}`), draw, leave, say);
+  });
+  if (backFromGoogle('signin')) google.click(); // carries on where they left
   const submit = h(homeScreenApp() ? 'button.btn' : 'button.btn-ghost', { type: 'submit' }, create ? 'Create account' : 'Sign in');
   const form = h('form.login-form', { onsubmit: async (e) => {
     e.preventDefault();
@@ -76,8 +80,8 @@ function signIn(draw, leave) {
   return [
     h('h1', create ? 'Create your account' : again ? 'Welcome back' : 'Your movies, on every device'),
     h('p.login-lead', again ? `Sign in as ${again} to carry on syncing.` : 'Your library, ratings and notes are kept in your account, and are the same everywhere you sign in.'),
-    // Google's window may not find its way back to a home screen app, so there email comes first.
-    ...(homeScreenApp() ? [form, or(), google, h('p.small.muted', 'If Google’s window doesn’t come back to Kinora, use your email. Signed up with Google? Open Kinora in Safari first and add a password in Settings, under Manage account.')]
+    // Google's page may not find its way back to a home screen app, so there email comes first.
+    ...(homeScreenApp() ? [form, or(), google, h('p.small.muted', 'If Google doesn’t come back to Kinora, use your email. Signed up with Google? Open Kinora in Safari first and add a password in Settings, under Manage account.')]
       : [google, or(), form]),
     message,
     h('p.login-links',

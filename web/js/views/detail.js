@@ -112,7 +112,8 @@ function entryBar(media) {
   // The likely next step: a film gets watched, a show gets started. Not offered before a film is out.
   const next = isTv
     ? (!entry || entry.status === 'planning') && h('button.next-btn', { type: 'button', onclick: () => { change(media, () => saveEntry(media, { status: 'watching' }), `${media.title}: ${statusLabel('watching', media.type)}`); } }, icon('play'), 'Start watching')
-    : (!entry || ['planning', 'watching', 'paused'].includes(entry.status)) && !unreleased(media) && h('button.next-btn', { type: 'button', onclick: () => markWatched(media) }, icon('check'), 'Watched');
+    : (!entry || ['planning', 'watching', 'paused'].includes(entry.status)) && !unreleased(media) && h('button.next-btn', { type: 'button', onclick: () => markWatched(media) }, icon('check'), 'Watched')
+      || (unreleased(media) && calendarLink(media));
   const fav = h(`button.fav-btn${entry?.favorite ? '.on' : ''}`, {
     type: 'button', 'aria-pressed': String(Boolean(entry?.favorite)), 'aria-label': entry?.favorite ? 'Remove from favorites' : 'Add to favorites', title: 'Favorite',
     onclick: () => { const on = !getEntry(media.id)?.favorite; change(media, () => saveEntry(media, { favorite: on }), on ? 'Added to favorites' : 'Removed from favorites'); },
@@ -122,6 +123,14 @@ function entryBar(media) {
     entry && entry.status !== 'planning' && quickRating(media),
     entry && media.type === 'tv' && h('div.entry-progress', h('span.quick-rate-label', episodesSeen(entry)), h('div.entry-progress-row', progressBar(entry), plusOne(entry))),
     entry && logLine(media, entry));
+}
+
+/** Google Calendar's own "new event" page, filled in. Nothing is connected: the person saves the event there. */
+function calendarLink(m) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(m.date)) return null; // only a month or year is known
+  const next = new Date(Date.parse(`${m.date}T00:00:00Z`) + 864e5).toISOString().slice(0, 10); // an all-day event ends the day after
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: `${m.title} is out`, dates: `${m.date}/${next}`.replaceAll('-', ''), details: `${location.origin}${location.pathname}#/title/${m.id}` });
+  return h('a.next-btn', { href: `https://calendar.google.com/calendar/render?${q}`, target: '_blank', rel: 'noopener', 'aria-label': `Add the release of ${m.title} to Google Calendar` }, icon('calendar'), 'Add to Calendar');
 }
 
 /** What you've logged beyond the score: when you watched it, how often, and your notes. Opens the editor. */
