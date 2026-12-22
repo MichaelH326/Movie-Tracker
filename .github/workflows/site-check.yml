@@ -1,12 +1,13 @@
 # Opens the live site in a real browser and reports what it sees: how each file is served, JavaScript errors,
-# failed requests, and a screenshot (attached to the run as an artifact). Runs after each deploy and on demand.
+# failed requests, and a screenshot (attached to the run as an artifact). Fails when the catalog API doesn't answer from
+# the full database. Runs after each deploy and on demand.
 name: Check live site
 
 on:
   workflow_dispatch:
   push:
     branches: [claude/funny-hopper-oom1wi]
-    paths: ['.github/workflows/site-check.yml', 'web/**']
+    paths: ['.github/workflows/site-check.yml', 'scripts/check-live.cjs'] # web changes are checked once their deploy ends
   workflow_run:
     workflows: [Deploy site]
     types: [completed]
@@ -17,6 +18,7 @@ jobs:
     timeout-minutes: 10
     env:
       SITE: http://kinora.xo.je
+      HAS_DB: ${{ secrets.MYSQL_PASSWORD != '' }}
     steps:
       - name: Give a deploy started by the same push time to finish
         if: github.event_name == 'push'
@@ -70,6 +72,9 @@ jobs:
           })();
           JS
           SITE=$SITE node check.cjs
+      - name: Check the live catalog API
+        if: env.HAS_DB == 'true'
+        run: node scripts/check-live.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true

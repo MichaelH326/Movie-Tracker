@@ -147,7 +147,7 @@ certificate so the site can be installed as an app, then enable the HTTPS redire
 **Automatic deploys.** `.github/workflows/deploy-site.yml` builds the site and uploads it to `htdocs` over FTP whenever
 the web app changes on `main` (or on demand from the Actions tab). Add two repository secrets first, under Settings →
 Secrets and variables → Actions: `FTP_USERNAME` (your `if0_...` account) and `FTP_PASSWORD` (the FTP password from the
-InfinityFree control panel).
+InfinityFree control panel). After uploading, it reads every file back and re-sends any that arrived empty or damaged.
 
 ### The full catalog on PHP + MySQL hosting
 
@@ -158,7 +158,8 @@ Hosts like InfinityFree can't run Node, but they do run PHP with MySQL. `web/api
 1. writes `api/config.php` from the secret (never committed; `.htaccess` keeps it and the data from being served),
 2. uploads the chunks to `api/data/<version>/` and checks every file's size on the server,
 3. drives `api/install.php` from a headless browser: one chunk per request into staging tables, a row-count check,
-   then a single `RENAME TABLE` that swaps the new catalog in. It only runs when the data version changed.
+   then a single `RENAME TABLE` that swaps the new catalog in. It only runs when the data version changed,
+4. asks the live API for its totals and fails the run if they don't match the catalog.
 
 The site then searches and browses all titles and people; the bundled catalog remains the fallback if the API is
 unreachable. The database takes about 200 MB. To test locally: copy `web/api/config.sample.php` to `config.php`, then
