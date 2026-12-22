@@ -420,7 +420,7 @@ export function statusPicker(media, anchor, { onDone } = {}) {
   const backdrop = sheet ? h('div.sheet-backdrop', { onclick: () => close() }) : null;
   function close() {
     menu.remove(); backdrop?.remove(); openPicker = null; document.body.classList.remove('picker-open');
-    document.removeEventListener('click', outside, true); document.removeEventListener('keydown', esc); window.removeEventListener('scroll', close, true);
+    document.removeEventListener('click', outside, true); document.removeEventListener('keydown', esc); window.removeEventListener('scroll', close, true); window.removeEventListener('hashchange', close);
     onDone?.();
   }
   const outside = (e) => { if (!menu.contains(e.target) && !anchor.contains(e.target)) close(); };
@@ -440,6 +440,7 @@ export function statusPicker(media, anchor, { onDone } = {}) {
     Object.assign(menu.style, { left: `${left}px`, top: `${top}px` });
   }
   document.body.classList.add('picker-open');
+  window.addEventListener('hashchange', close); // Back, or a link elsewhere, leaves the menu's page
   setTimeout(() => { document.addEventListener('click', outside, true); document.addEventListener('keydown', esc); if (!sheet) window.addEventListener('scroll', close, true); });
   menu.querySelector('.picker-item')?.focus({ preventScroll: true });
   openPicker = menu;
