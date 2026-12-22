@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Kinora server: serves the web app and a read-only JSON API over the open-data catalog.
+// Kinora server: serves the web app, a read-only JSON API over the open-data catalog, and library sync.
 //   npm run serve   →  http://localhost:8787  (PORT, KINORA_DB to override)
 //
 // API (all GET, JSON, CORS-enabled for the browser extension):
@@ -10,6 +10,7 @@
 //   /api/search?q=&types=movie,tv&typos=        typos=0: only what matches as typed
 //   /api/title/:id                              full record + recommendations + attribution
 //   /api/find/imdb/:tt
+//   /api/sync                                   POST: synced libraries (server/sync.mjs)
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -17,6 +18,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { openDb, getMeta, LICENSES, DB_PATH } from './db.mjs';
 import { coversEnabled, lookupCovers, storeCovers, pendingCoverRows } from './covers.mjs';
 import { PEOPLE_SCHEMA, personId, popularPeople, personCard, personDetail } from './people.mjs';
+import { openSync, MAX_BODY } from './sync.mjs';
 import { SUBGENRE_NAMES } from '../scripts/ingest/genres.mjs';
 import { titleDoc, personDoc, searchDocs } from '../web/js/match.js';
 
@@ -30,6 +32,7 @@ if (!existsSync(DB_PATH)) {
 }
 const db = openDb();
 db.exec(PEOPLE_SCHEMA);
+const sync = openSync();
 const hasPeople = () => Boolean(db.prepare('SELECT 1 FROM people LIMIT 1').get());
 const photoStmt = db.prepare('SELECT photo FROM people WHERE id = ?');
 const photoOf = (id) => photoStmt.get(id)?.photo || '';
@@ -291,7 +294,16 @@ function send(res, status, body, headers = {}) {
 
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
-  if (req.method === 'OPTIONS') return send(res, 204, '', { 'access-control-allow-methods': 'GET', 'access-control-allow-headers': 'content-type' });
+  if (req.method === 'OPTIONS') return send(res, 204, '', { 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type' });
+  if (url.pathname === '/api/sync' && req.method === 'POST') {
+    const parts = [];
+    let size = 0;
+    for await (const part of req) { if ((size += part.length) <= MAX_BODY) parts.push(part); }
+    let out;
+    try { out = size > MAX_BODY ? [413, { error: 'big' }] : sync(Buffer.concat(parts).toString()); }
+    catch (err) { console.error(err); out = [500, { error: 'Server error' }]; }
+    return send(res, out[0], JSON.stringify(out[1]), { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
 
   if (url.pathname.startsWith('/api/')) {

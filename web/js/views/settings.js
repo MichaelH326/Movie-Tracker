@@ -1,8 +1,9 @@
-import { getSettings, updateSettings, SCORE_FORMATS, importData, clearAll, librarySize, getDevice } from '../store.js';
+import { getSettings, updateSettings, SCORE_FORMATS, importData, clearAll, librarySize, getDevice, getSync } from '../store.js';
 import { h, toast } from '../ui.js';
-import { testKey, provider, catalogMeta, snapshotInfo } from '../api.js';
+import { testKey, provider, catalogMeta, snapshotInfo, hasServer } from '../api.js';
 import { importHistory } from '../importer.js';
 import { downloadBackup } from '../backup.js';
+import { syncSection } from './sync.js';
 
 function toggle(label, desc, checked, onChange) {
   const input = h('input', { type: 'checkbox', role: 'switch', checked, onchange: (e) => onChange(e.target.checked) });
@@ -98,29 +99,32 @@ export default async function settings() {
       h('p.attribution.small.muted', 'This product uses the TMDB API but is not endorsed or certified by TMDB.'))));
 }
 
-/** Where the library lives, and how to keep a copy or move it. */
+/** Where the library lives, and how to share it between devices, keep a copy or clear it. */
 function backupPanel(fileInput) {
   const n = librarySize();
   const { backupAt } = getDevice();
   const last = backupAt ? `Last backup: ${new Date(backupAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}.` : 'Not backed up yet.';
-  return h('section.panel', { id: 'backup' },
-    h('h2', 'Your library and backups'),
-    h('p.muted', 'Your library is saved in this browser, on this device. There’s no account and nothing is uploaded, so your phone and computer each keep their own. Clearing this browser’s site data deletes it.'),
-    h('p.backup-status', h('strong', n ? `${n} ${n === 1 ? 'title' : 'titles'} saved here.` : 'Nothing saved here yet.'), n ? ` ${last}` : ''),
-    h('div.row',
-      h('button.btn-ghost', { type: 'button', disabled: !n, onclick: downloadBackup }, 'Download backup'),
-      h('button.btn-ghost', { type: 'button', onclick: () => fileInput.click() }, 'Restore from backup'),
-      fileInput),
-    h('h3.backup-move', 'Move to another device'),
-    h('ol.backup-steps.muted',
-      h('li', 'Download a backup here and send the file to the other device.'),
-      h('li', 'Open Kinora there, go to Settings and choose Restore from backup.')),
-    h('p.muted.small', 'Restoring adds to what’s already there. If a title is in both, the one you changed last is kept. The two devices don’t stay in sync afterwards.'),
+  const canSync = hasServer() || Boolean(getSync());
+  const panel = h('section.panel', { id: 'backup' },
+    h('h2', 'Your library'),
+    h('p.muted', h('strong', n ? `${n.toLocaleString()} ${n === 1 ? 'title' : 'titles'} saved in this browser.` : 'Nothing saved in this browser yet.'),
+      getSync() ? ' They’re kept the same on every device you connect.' : ` Clearing its site data deletes your library, so ${canSync ? 'turn on sync or ' : ''}keep a backup.`),
+    canSync && syncSection(() => panel.replaceWith(backupPanel(fileInput))),
+    h('div.library-part',
+      h('h3', 'Backup file'),
+      h('p.muted', 'Your whole library in one file, to keep or to open on another device. Restoring adds to what’s already there. If a title is in both, the one you changed last is kept.', n ? ` ${last}` : ''),
+      h('div.row',
+        h('button.btn-ghost', { type: 'button', disabled: !n, onclick: downloadBackup }, 'Download backup'),
+        h('button.btn-ghost', { type: 'button', onclick: () => fileInput.click() }, 'Restore from backup'),
+        fileInput)),
     n ? h('div.setting.clear-row',
-      h('div', h('div.setting-label', 'Clear library'), h('div.muted.small', 'Deletes every title and all activity from this browser.')),
+      h('div', h('div.setting-label', 'Clear library'), h('div.muted.small', getSync()
+        ? 'Turns off sync here, then deletes every title and all activity from this browser. Your other devices keep theirs.'
+        : 'Deletes every title and all activity from this browser.')),
       h('button.btn-ghost.danger', { type: 'button', onclick: () => {
-        if (confirm('Delete every title and all activity? This can’t be undone.')) { clearAll(); toast('Library cleared'); }
+        if (confirm(getSync() ? 'Turn off sync here and delete every title and all activity from this browser? Your other devices keep theirs.' : 'Delete every title and all activity? This can’t be undone.')) { clearAll(); toast('Library cleared'); }
       } }, 'Clear')) : null);
+  return panel;
 }
 
 const PROVIDER_LABEL = {

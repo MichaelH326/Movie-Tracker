@@ -93,3 +93,18 @@ test('a backup leaves out what belongs to this browser, and restoring into an em
   assert.equal(store.getDevice().backupAt, Date.parse(JSON.parse(json).exportedAt));
   assert.equal(store.getDevice().welcomeClosed, true);
 });
+
+test('sync state stays out of backups, survives a restore, and ends when the library is cleared', () => {
+  const sync = { code: 'X', server: '', rev: 'a.1', base: null };
+  store.saveEntry(movie, { status: 'planning' });
+  store.setSync(sync);
+  const json = store.exportData();
+  assert.equal(JSON.parse(json).sync, undefined);
+  store.importData(json);
+  assert.deepEqual(store.getSync(), sync);
+  store.reload();
+  assert.deepEqual(store.getSync(), sync);
+  assert.ok(store.getEntry(movie.id));
+  store.clearAll();
+  assert.equal(store.getSync(), null);
+});

@@ -2,6 +2,7 @@
 // Kinora catalog API for PHP + MySQL hosting. Same routes and JSON as server/index.mjs:
 //   /api/meta  /api/genres?type=  /api/section/:type/:key  /api/discover/:type  /api/top/:type
 //   /api/search?q=&types=&typos=  /api/title/:id  /api/find/imdb/:tt  /api/people  /api/person/:id  /api/covers?ids=
+//   /api/sync (POST; sync.php)
 // .htaccess rewrites /api/<route> to index.php?route=<route>.
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
@@ -11,6 +12,9 @@ $route = trim((string)($_GET['route'] ?? ''), '/');
 $g = fn(string $k, string $def = '') => isset($_GET[$k]) ? (string)$_GET[$k] : $def;
 
 try {
+  // ---- synced libraries: the only route that writes ----
+  if ($route === 'sync') { require __DIR__ . '/sync.php'; sync_api(); }
+
   // ---- meta ----
   if ($route === 'meta') {
     $counts = [];

@@ -138,7 +138,7 @@ function dateCell(e) {
 function backupNote() {
   return h('section.backup-note', { 'aria-label': 'Back up your library' },
     h('p', h('strong', `Your ${librarySize()} titles are saved only in this browser. `),
-      'A backup file keeps them safe and moves them to another device. ', h('a', { href: '#/settings?at=backup' }, 'How it works')),
+      'Sync them with your other devices, or keep a backup file. ', h('a', { href: '#/settings?at=backup' }, 'How it works')),
     h('div.row',
       h('button.btn-ghost.small', { type: 'button', onclick: downloadBackup }, 'Download backup'),
       h('button.backup-later', { type: 'button', onclick: () => updateDevice({ backupNoteAt: Date.now() }) }, 'Not now')));
