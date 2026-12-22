@@ -231,7 +231,7 @@ function backupNote() {
     h('p', h('strong', `Your ${librarySize()} titles are saved only in this browser. `),
       accountsHere() ? 'Sign in to have them on every device, or keep a backup file.' : 'Sync them with your other devices, or keep a backup file. ', !accountsHere() && h('a', { href: '#/settings?at=backup' }, 'How it works')),
     h('div.row',
-      accountsHere() && h('a.btn-ghost.small', { href: '#/settings?at=sync' }, 'Sign in'),
+      accountsHere() && h('a.btn-ghost.small', { href: '#/signin?from=settings' }, 'Sign in'),
       h('button.btn-ghost.small', { type: 'button', onclick: downloadBackup }, 'Download backup'),
       h('button.backup-later', { type: 'button', onclick: () => updateDevice({ backupNoteAt: Date.now() }) }, 'Not now')));
 }

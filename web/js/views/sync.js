@@ -7,7 +7,7 @@ import {
 } from '../sync.js';
 import { accountsHere } from '../account.js';
 import { hasServer } from '../api.js';
-import { signInChoices, accountOn } from './account.js';
+import { accountOn } from './account.js';
 import { qrSvg } from '../qr.js';
 
 const PROBLEMS = {
@@ -33,8 +33,9 @@ export function syncSection(redraw, { heading = true } = {}) {
   const parts = () => {
     const s = getSync();
     if (s?.account) return accountOn(redraw);
-    if (s) return [...on(redraw), accountsHere() && moveToAccount(redraw)];
-    if (accountsHere() && !withCode && !entering) return [ended(draw), h('p.muted', 'Sign in and your library, ratings, notes and preferences follow you to every device. They’re stored in your account, with Google Firebase, as well as here.'), ...signInChoices(redraw, hasServer() && (() => { withCode = true; draw(); }))];
+    if (s) return [...on(redraw), accountsHere() && moveToAccount()];
+    if (accountsHere() && !withCode && !entering) return [ended(draw), h('p.muted', 'Sign in and your library, ratings, notes and preferences follow you to every device. They’re stored in your account, with Google Firebase, as well as here.'), h('div.row', h('a.btn', { href: '#/signin?from=settings' }, 'Sign in'),
+      hasServer() && h('button.btn-ghost', { type: 'button', onclick: () => { withCode = true; draw(); } }, 'Use a sync code'))];
     return off(redraw, entering, show, accountsHere() && (() => { withCode = false; setInvitation(''); show(false); }));
   };
   draw();
@@ -42,7 +43,6 @@ export function syncSection(redraw, { heading = true } = {}) {
 }
 
 let withCode = false; // someone chose a sync code over an account; remembered while Settings redraws
-let moving = false;   // choosing how to sign in while a sync code is still on
 
 function ended(draw) {
   const how = getDevice().syncEnded;
@@ -51,11 +51,9 @@ function ended(draw) {
 }
 
 /** From a code to an account. This device changes over; the others follow when they sign in. */
-function moveToAccount(redraw) {
-  return h('div.setting.sync-move', ...(moving
-    ? [h('div', h('div.setting-label', 'Use an account instead'), h('p.muted.small', 'This device then syncs with your account and stops using the code. Sign in on your other devices too: until then they keep syncing with each other.'), ...signInChoices(redraw))]
-    : [h('div', h('div.setting-label', 'Use an account instead'), h('div.muted.small', 'Sign in on each device, with no code to keep.')), h('button.btn-ghost', { type: 'button', onclick: () => { moving = true; redraw(); } }, 'Sign in')]));
-}
+const moveToAccount = () => h('div.setting.sync-move',
+  h('div', h('div.setting-label', 'Use an account instead'), h('div.muted.small', 'This device then stops using the code. Sign in on your other devices too: until then they keep syncing with each other.')),
+  h('a.btn-ghost', { href: '#/signin?from=settings' }, 'Sign in'));
 
 function off(draw, entering, setEntering, useAccount) {
   const message = h('p.small', { 'aria-live': 'polite' });
@@ -74,7 +72,7 @@ function off(draw, entering, setEntering, useAccount) {
     entering ? joinForm(draw, setEntering, say)
       : h('div.row', start, h('button.btn-ghost', { type: 'button', onclick: () => { setEntering(true); document.getElementById('sync-code')?.focus(); } }, 'I have a code')),
     message,
-    useAccount && h('p.small.sync-note', h('button.text-btn', { type: 'button', onclick: useAccount }, 'Sign in with an account'), ' instead.'),
+    useAccount && h('p.small.sync-note', h('a.inline-link', { href: '#/signin?from=settings' }, 'Sign in with an account'), ' instead.'),
   ];
 }
 

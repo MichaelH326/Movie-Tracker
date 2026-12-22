@@ -1,4 +1,4 @@
-import { subscribe, getSettings, getSync, updateDevice } from './store.js';
+import { subscribe, getSettings, getSync, getDevice, librarySize, updateDevice } from './store.js';
 import { h, icon, loading, errorBox, emptyState } from './ui.js';
 import { findByImdb, provider, init as initCatalog } from './api.js';
 import { arriveOnHttps, leaveHttp } from './move.js';
@@ -14,6 +14,8 @@ import settings from './views/settings.js';
 import topView from './views/top.js';
 import personView from './views/person.js';
 import peopleView from './views/people.js';
+import login from './views/login.js';
+import { accountsHere } from './account.js';
 import genresView, { genreView } from './views/genres.js';
 
 const routes = [
@@ -29,6 +31,7 @@ const routes = [
   [/^\/list$/, library, 'list'],
   [/^\/stats$/, stats, 'list'],
   [/^\/settings$/, settings, 'settings'],
+  [/^\/signin$/, login, ''],
   [/^\/imdb\/(tt\d+)$/, async ({ params: [imdb] }) => {
     const media = await findByImdb(imdb);
     location.replace(`#/title/${media.id}`);
@@ -124,7 +127,12 @@ if (invited) {
 const trying = new URLSearchParams(location.search).get('accounts');
 if (trying) {
   updateDevice({ tryAccounts: trying === 'on' });
-  history.replaceState(null, '', `${location.pathname}#/settings?at=sync`);
+  history.replaceState(null, '', `${location.pathname}#/${trying === 'on' ? 'signin' : 'settings?at=sync'}`);
+}
+// A new visitor meets the sign-in page once. Anyone with a library, or a link to something, goes straight on.
+if (accountsHere() && !getSync() && !librarySize() && !getDevice().loginSeen && !getDevice().welcomeClosed && parseHash().path === '/') {
+  updateDevice({ loginSeen: true });
+  history.replaceState(null, '', '#/signin');
 }
 const places = new Map();
 const newKey = () => Math.random().toString(36).slice(2, 10);
@@ -242,6 +250,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
     el?.focus({ preventScroll: true });
     if (el?.matches('input[type=search]')) el.setSelectionRange(el.value.length, el.value.length);
   }
+  document.body.classList.toggle('signing-in', path === '/signin');
   document.body.classList.toggle('deep', !TOP_LEVEL.has(path) && path !== '/search');
   if (restore) {
     window.scrollTo({ top: restore.y, behavior: 'instant' });

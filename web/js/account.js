@@ -98,7 +98,9 @@ export async function withEmail(email, password, { create = false } = {}) {
 }
 export async function resetPassword(email) {
   await loadFirebase();
-  return ask(() => fb.sendPasswordResetEmail(auth, email));
+  return ask(() => fb.sendPasswordResetEmail(auth, email).catch((err) => {
+    if (err.code !== 'auth/user-not-found') throw err; // don't tell strangers who has an account
+  }));
 }
 export async function signOutHere() {
   unwatch();

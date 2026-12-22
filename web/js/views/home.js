@@ -99,7 +99,7 @@ function welcome() {
     h('div.welcome-copy',
       h('h1#welcome-title', 'Keep track of the movies you watch'),
       h('p', 'Add a movie, or bring your history from Letterboxd or IMDb. ', ...(getSync()?.account ? ['Everything is saved to your account.']
-        : accountsHere() ? ['No account needed, but ', h('a', { href: '#/settings?at=sync' }, 'sign in'), ' and your library follows you to every device.']
+        : accountsHere() ? ['No account needed, but ', h('a', { href: '#/signin' }, 'sign in'), ' and your library follows you to every device.']
           : ['No account: your library is saved in this browser only. ', h('a', { href: '#/settings?at=backup' }, 'How that works')]))),
     h('div.welcome-actions',
       h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:search')) }, 'Add a movie'),
