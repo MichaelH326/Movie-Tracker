@@ -1,5 +1,7 @@
 // The color of a film: the one that stands out most on its poster, set as --hue and --chroma on the part of the page
 // about it. The stylesheet decides how dark or light it's shown (.film), so text on it is always easy to read.
+import ready from './tints.js';
+
 const KEY = 'kinora:tints';
 const LIMIT = 400;
 let known;
@@ -17,6 +19,15 @@ function tiny(url) {
   const m = /^(https:\/\/upload\.wikimedia\.org\/wikipedia\/[a-z]+)\/(?:thumb\/)?(\w\/\w\w\/([^/]+))(?:\/.*)?$/.exec(url || '');
   return m && !/\.(svg|tiff?)$/i.test(m[3]) ? `${m[1]}/thumb/${m[2]}/120px-${m[3]}` : '';
 }
+
+/** A poster's short key in tints.js: a hash of its file name, the same for every size of it. */
+export function keyOf(url) {
+  const m = /\/wikipedia\/[a-z]+\/(?:thumb\/)?\w\/\w\w\/([^/]+)/.exec(url || '');
+  let n = 2166136261;
+  for (const c of m ? m[1] : url || '') n = Math.imul(n ^ c.charCodeAt(0), 16777619);
+  return (n >>> 0).toString(36);
+}
+const knownTint = (url) => url && (ready.get(keyOf(url)) || tints().get(url));
 
 /** sRGB (0–255) to OKLCH, the color space where equal steps look equal. */
 export function oklch(r, g, b) {
@@ -52,33 +63,38 @@ export function tintOf(px) {
 const wanted = new WeakMap(); // element -> the poster it should match now
 const wear = (el, url, [hue, chroma]) => {
   if (wanted.get(el) !== url) return; // it has moved on to another film
-
   el.style.setProperty('--hue', hue);
   el.style.setProperty('--chroma', Math.min(0.075, chroma * 0.6).toFixed(3));
 };
 
+/** For a page with many at once: colored only if the color is already known, so nothing is fetched for it. */
+export function tintIfKnown(el, urls) {
+  const url = urls.find((u) => knownTint(u));
+  return url ? tint(el, url) : el;
+}
+
+/** The color of a poster, or null when the image host turns the request down. */
+export async function read(url) {
+  const src = tiny(url);
+  if (!src) return [0, 0];
+  const load = (from) => new Promise((done, fail) => { const img = new Image(); img.crossOrigin = 'anonymous'; img.onload = () => done(img); img.onerror = fail; img.src = from; });
+  // It turns down small copies when asked for several at once; the poster itself then does as well.
+  const img = await load(src).catch(() => load(`${url}?tint`)).catch(() => null);
+  if (!img) return null;
+  try {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 30, height: 45 });
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, 30, 45);
+    return tintOf(ctx.getImageData(0, 0, 30, 45).data);
+  } catch { return null; /* this browser won't let a page read pixels */ }
+}
+
 /** Color an element after a poster. Until the poster is read, and if it can't be, the element stays neutral. */
 export function tint(el, url) {
   wanted.set(el, url);
-  const seen = tints().get(url);
+  const seen = knownTint(url);
   if (seen) { wear(el, url, seen); return el; }
-  const src = tiny(url);
-  if (!src) { wear(el, url, [0, 0]); return el; }
-  const whole = `${url}?tint`;
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    try {
-      const canvas = Object.assign(document.createElement('canvas'), { width: 30, height: 45 });
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(img, 0, 0, 30, 45);
-      const found = tintOf(ctx.getImageData(0, 0, 30, 45).data);
-      remember(url, found);
-      wear(el, url, found);
-    } catch { /* this browser won't let a page read pixels */ }
-  };
-  // The image host turns down small copies when asked for several at once; the poster itself then does as well.
-  img.onerror = () => { if (img.src !== whole) img.src = whole; else wear(el, url, [0, 0]); };
-  img.src = src;
+  wear(el, url, [0, 0]);
+  if (url) read(url).then((found) => { if (found) { remember(url, found); wear(el, url, found); } });
   return el;
 }

@@ -4,7 +4,7 @@ import { getSettings, getEntries } from '../store.js';
 import { h, icon, shelf, onImageFail, emptyState } from '../ui.js';
 import { genres, discover, provider } from '../api.js';
 import { typeSwitch } from './browse.js';
-import { tint } from '../tint.js';
+import { tint, tintIfKnown } from '../tint.js';
 
 const genreHref = (name, type) => `#/genre/${encodeURIComponent(name)}${type === 'tv' ? '?type=tv' : ''}`;
 const plural = (n, type) => `${n.toLocaleString()} ${type === 'tv' ? (n === 1 ? 'show' : 'shows') : (n === 1 ? 'movie' : 'movies')}`;
@@ -13,9 +13,9 @@ const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950, 1940, 1930, 192
 /** A tile: the genre's three best-known posters fanned on the right, name and count on the left. */
 export function genreTile(g, type, size = '') {
   const spares = [...(g.spares || [])]; // most popular first, so probably loaded already by another tile
-  return h(`a.genre-tile${size ? '.' + size : ''}`, { href: genreHref(g.name, type) },
+  return tintIfKnown(h(`a.genre-tile.film${size ? '.' + size : ''}`, { href: genreHref(g.name, type) },
     h('span.gt-fan', { 'aria-hidden': 'true' }, (g.posters || []).slice(0, 3).reverse().map((src) => { const img = h('img', { src, alt: '', loading: 'lazy' }); onImageFail(img, () => { const spare = spares.shift(); if (!spare) { img.remove(); return; } img.addEventListener('error', () => img.remove(), { once: true }); img.src = spare; }); return img; })),
-    h('span.gt-text', h('span.gt-name', g.name), g.count ? h('span.gt-count', plural(g.count, type)) : null));
+    h('span.gt-text', h('span.gt-name', g.name), g.count ? h('span.gt-count', plural(g.count, type)) : null)), g.posters || []);
 }
 
 /** Big films belong to many genres, so a page of tiles would repeat them: each tile shows posters not used yet if it can. */

@@ -111,7 +111,8 @@ function backupPanel(fileInput) {
   const canSync = hasServer() || Boolean(getSync());
   const panel = h('section.panel', { id: 'backup' },
     h('h2', 'Your library'),
-    h('p.muted', h('strong', n ? `${n.toLocaleString()} ${n === 1 ? 'title' : 'titles'} saved in this browser.` : 'Nothing saved in this browser yet.'),
+    n > 0 && h('p.saved-count', h('strong.figure', n.toLocaleString()), `${n === 1 ? 'title' : 'titles'} saved in this browser`),
+    h('p.muted', !n && h('strong', 'Nothing saved in this browser yet.'),
       getSync() ? ' They’re kept the same on every device you connect.' : ` Clearing its site data deletes your library, so ${canSync ? 'turn on sync or ' : ''}keep a backup.`),
     canSync && syncSection(() => panel.replaceWith(backupPanel(fileInput))),
     h('div.library-part',

@@ -5,6 +5,7 @@ import {
   SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today,
 } from './store.js';
 import { attachCover } from './covers.js';
+import { tint } from './tint.js';
 
 /** h('div.card#id', {onclick}, ...children) */
 export function h(tag, attrs, ...children) {
@@ -456,11 +457,14 @@ export function entryEditor(media, { onDone } = {}) {
   return form;
 }
 
+/** What a sheet about a film opens with, the same on all of them: its poster, name, year and length. The sheet wears its color. */
+const about = (media) => [poster(media, 'xs'), h('div.about', h('h2', media.title), h('div.muted.small', metaLine(media)))];
+
 export function openEditor(media) {
-  const dlg = h('dialog.modal', { 'aria-label': `Edit ${media.title}` });
+  const dlg = tint(h('dialog.modal.film', { 'aria-label': `Edit ${media.title}` }), media.poster);
   const close = () => { dlg.close(); dlg.remove(); };
   dlg.append(
-    h('header.modal-head', poster(media, 'xs'), h('div', h('h2', media.title), h('div.muted', metaLine(media))),
+    h('header.modal-head', ...about(media),
       h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: close }, icon('x'))),
     entryEditor(media, { onDone: close }));
   dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
@@ -532,9 +536,10 @@ export function statusPicker(media, anchor, { onDone } = {}) {
   const outside = (e) => { if (!menu.contains(e.target) && !anchor.contains(e.target)) close(); };
   const esc = (e) => { if (e.key === 'Escape') { close(); anchor.focus({ preventScroll: true }); } };
   if (sheet) {
-    menu.classList.add('sheet');
+    menu.classList.add('sheet', 'film');
+    tint(menu, media.poster);
     document.querySelector('.toasts')?.replaceChildren(); // they'd cover its buttons
-    menu.prepend(h('div.sheet-title', media.title));
+    menu.prepend(h('header.modal-head', ...about(media)));
     document.body.append(backdrop, menu);
   } else {
     // Fixed to the viewport, measured off-screen first, so opening it never scrolls or shifts the page.
@@ -615,7 +620,7 @@ export function ratePrompt(media, { undo } = {}) {
   const isTv = media.type === 'tv';
   const first = getEntry(media.id)?.status === 'completed' ? getEntry(media.id).finishedAt : '';
   const setDate = (finishedAt) => { if (getEntry(media.id) && getEntry(media.id).finishedAt !== finishedAt) saveEntry(media, { finishedAt }); };
-  const el = h('section.rate-prompt', { 'aria-label': `Rate ${media.title}` },
+  const el = tint(h('section.rate-prompt.film', { 'aria-label': `Rate ${media.title}` },
     h('header.rp-head', poster(media, 'xs'),
       h('div.rp-copy', undo && h('div.rp-done', icon('check'), 'Marked as ', statusLabel('completed', media.type).toLowerCase()), h('div.rp-title', media.title)),
       h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: () => close() }, icon('x'))),
@@ -626,7 +631,7 @@ export function ratePrompt(media, { undo } = {}) {
     ratingScale(getEntry(media.id)?.score || 0, (v) => { close(); rate(media, v); }, { label: 'How was it?' }),
     undo && h('div.rp-actions',
       h('button.rp-undo', { type: 'button', onclick: () => { close(); openEditor(media); } }, 'Add a note'),
-      h('button.rp-undo', { type: 'button', onclick: () => { close(); setDate(first); undo(); } }, 'Undo')));
+      h('button.rp-undo', { type: 'button', onclick: () => { close(); setDate(first); undo(); } }, 'Undo'))), media.poster);
   const esc = (e) => { if (e.key === 'Escape') close(); };
   function close() { el.remove(); closePrompt = null; document.removeEventListener('keydown', esc); window.removeEventListener('hashchange', close); }
   document.addEventListener('keydown', esc);

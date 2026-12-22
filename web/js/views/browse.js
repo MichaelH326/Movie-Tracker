@@ -13,6 +13,8 @@ export function typeSwitch(current, hrefFor) {
       h(`a${current === t ? '.on' : ''}`, { href: hrefFor(t), role: 'tab', 'aria-selected': String(current === t) }, label)));
 }
 
+let filtersOpen = false; // on phones the menus stay away until asked for, as in Library
+
 const STATUS = {
   movie: [['released', 'Released'], ['upcoming', 'Upcoming']],
   tv: [['airing', 'Airing'], ['released', 'Started']],
@@ -55,22 +57,26 @@ export default async function browse({ query }) {
     h('optgroup', { label: 'Decades' }, [2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950, 1940, 1930, 1920].map((d) => h('option', { value: `d${d}`, selected: yearValue === `d${d}` }, `${d}s`))),
     h('optgroup', { label: 'Years' }, years.map((y) => h('option', { value: y, selected: String(y) === yearValue }, y))));
 
-  const bar = h('div.filter-bar',
+  const active = [
+    genre && ['genre', genreName], year && ['year', year], decade && ['decade', `${decade}s`],
+    status && ['status', STATUS[type].find(([v]) => v === status)?.[1] || status],
+    sort && ['sort', sortsFor(type).find(([v]) => v === sort)?.[1] || sort],
+  ].filter(Boolean);
+  const bar = h(`div.filter-bar${filtersOpen || active.length ? '.open' : ''}`,
     h('div.filter-chips',
       field('Genres', genreSelect()),
       field('Year', yearSelect()),
       field('Status', select('status', status, STATUS[type], 'Any status')),
       field('Sort', select('sort', sort, sortsFor(type), 'Popularity'))));
 
-  const active = [
-    genre && ['genre', genreName], year && ['year', year], decade && ['decade', `${decade}s`],
-    status && ['status', STATUS[type].find(([v]) => v === status)?.[1] || status],
-    sort && ['sort', sortsFor(type).find(([v]) => v === sort)?.[1] || sort],
-  ].filter(Boolean);
   const chips = active.length ? h('div.active-filters', active.map(([k, label]) => h('a.filter-chip', { href: href({ [k]: '', page: '' }), title: 'Remove filter' }, label, icon('x'))),
     h('a.clear-all', { href: href({ genre: '', year: '', decade: '', status: '', sort: '', page: '' }) }, 'Clear all')) : null;
 
-  const root = h('div.page.browse', h('header.page-head', h('h1', 'Browse'), typeSwitch(type, (t) => href({ type: t, genre: '', page: '' }))),
+  const root = h('div.page.browse', h('header.page-head', h('h1', 'Browse'), typeSwitch(type, (t) => href({ type: t, genre: '', page: '' })),
+    h('button.btn-ghost.small.filter-toggle', { type: 'button', hidden: active.length > 0, 'aria-expanded': String(filtersOpen), onclick: (e) => {
+      filtersOpen = bar.classList.toggle('open');
+      e.currentTarget.setAttribute('aria-expanded', String(filtersOpen));
+    } }, icon('filter'), 'Filters')),
     bar, chips);
   // With no filters, Browse opens with the genres; decades are in the Year filter.
   const filtered = genre || sort || year || decade || status || sectionKey;

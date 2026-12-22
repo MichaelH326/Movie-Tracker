@@ -3,6 +3,7 @@
 import { getSettings, updateSettings } from '../store.js';
 import { h, icon, poster, titleHref, metaLine, personCard, cardGrid, planButton, seenButton, emptyState } from '../ui.js';
 import { search as searchApi, section, provider } from '../api.js';
+import { tint } from '../tint.js';
 import { fitsTitle, isNameSearch, norm } from '../match.js';
 
 const RECENT = 'kinora:recent-searches';
@@ -26,8 +27,12 @@ export default async function search({ query }) {
   }
   if (close) root.append(h('p.search-note', 'Nothing matches that exactly. These are the closest names.'));
 
-  const titles = items.length ? h('section.shelf', people.length ? h('h2.section-title', 'Titles') : null,
-    h('div.result-list', items.map((m) => resultRow(m, q)))) : null;
+  // The title these words name leads, in its own color. The rest are rows to tell apart.
+  const byName = isNameSearch(q, items, people);
+  const best = !close && !byName && items.length && fitsTitle(q, items[0]) ? items[0] : null;
+  const titles = items.length ? h('section.shelf', people.length && byName ? h('h2.section-title', 'Titles') : null,
+    best && tint(resultRow(best, q, '.lead.film'), best.poster),
+    h('div.result-list', items.filter((m) => m !== best).map((m) => resultRow(m, q)))) : null;
   const faces = people.length ? h('section.shelf', h('h2.section-title', 'People'),
     h('div.people-grid.row-scroll', { onclick: (e) => { if (e.target.closest('a')) remember(q); } }, people.map((p) => personCard(p)))) : null;
   // Someone typing a show's name should learn that shows are off, not that Kinora doesn't have it.
@@ -35,14 +40,14 @@ export default async function search({ query }) {
   const rival = items.find((m) => fitsTitle(q, m));
   if (show && (!rival || show.popularity > rival.popularity)) root.append(h('div.show-hint', h('p', `“${show.title}”${show.year ? ` (${show.year})` : ''} is a TV show, and shows are turned off.`), showsButton()));
   // Titles first, unless the words are someone's name and no title has them.
-  root.append(...(isNameSearch(q, items, people) ? [faces, titles] : [titles, faces]).filter(Boolean));
+  root.append(...(byName ? [faces, titles] : [titles, faces]).filter(Boolean));
   return root;
 }
 
-function resultRow(m, q) {
-  return h('div.result',
+function resultRow(m, q, kind = '') {
+  return h(`div.result${kind}`,
     h('a.result-link', { href: titleHref(m), onclick: () => remember(q) }, poster(m, 'sm'),
-      h('span.result-copy', h('span.result-title', m.title), h('span.muted.small', metaLine(m)),
+      h('span.result-copy', h(`span.result-title${kind ? '.t-title.long' : ''}`, m.title), h('span.muted.small', metaLine(m)),
         m.director && h('span.muted.small.result-by', m.director.split(', ').slice(0, 2).join(', ')))),
     seenButton(m, { onAdd: () => remember(q) }),
     planButton(m, { short: true, onAdd: () => remember(q) }));
