@@ -1,6 +1,6 @@
 // Ranked lists in the spirit of MyAnimeList's "Top" pages and AniList's Top 100: big rank numbers,
 // cover, title with genre chips, score, format and year.
-import { getSettings } from '../store.js';
+import { getSettings, getEntry } from '../store.js';
 import { h, poster, titleHref, runtime, metaLine, planButton, loadPages, showMore } from '../ui.js';
 import { top } from '../api.js';
 
@@ -18,6 +18,14 @@ export default async function topView({ query }) {
   const rows = (items, offset) => items.slice(0, Math.max(0, 100 - offset)).map((m, i) => rankRow(m, offset + i + 1));
   const list = h(`ol.rank-list${res.items.some((m) => m.rating) ? '' : '.no-scores'}`, rows(res.items, 0));
 
+  // How far through the list you are. It needs all 100, so it fills in after the page is up.
+  const seen = h('p.result-count.top-seen');
+  loadPages(load, Math.min(4, res.totalPages)).then(({ items }) => {
+    const list100 = items.slice(0, 100);
+    const n = list100.filter((m) => getEntry(m.id)?.status === 'completed').length;
+    if (n) seen.textContent = `You’ve seen ${n} of these ${list100.length}`;
+  }).catch(() => {}); // the list itself is unaffected
+
   return h('div.page.top-page',
     h('header.page-head',
       h('h1', `Top 100 ${type === 'tv' ? 'shows' : 'movies'}`),
@@ -27,7 +35,7 @@ export default async function topView({ query }) {
         res.hasRatings && h(`a${by === 'rated' ? '.on' : ''}`, { href: href({ by: 'rated', page: '' }), role: 'tab' }, 'Top rated'),
         h(`a${by === 'popular' ? '.on' : ''}`, { href: href({ by: 'popular', page: '' }), role: 'tab' }, 'Most popular'))),
     !res.hasRatings && h('p.muted.small', 'Ranked by popularity. Score rankings appear once the catalog has critic or audience scores.'),
-    list,
+    seen, list,
     showMore({
       page: res.page, totalPages: Math.min(res.totalPages, 4), load,
       add: (items, page) => list.append(...rows(items, (page - 1) * 30)), hrefFor: (page) => href({ page }),
