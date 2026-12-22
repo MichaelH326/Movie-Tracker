@@ -1,7 +1,7 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
 import { getEntry, getSettings, saveEntry, statusLabel, STATUSES } from '../store.js';
-import { h, icon, poster, runtime, shelf, onImageFail, progressBar, plusOne, toast, statusPicker, quickRating, markWatched } from '../ui.js';
+import { h, icon, poster, runtime, shelf, personCard, progressBar, plusOne, toast, statusPicker, quickRating, markWatched } from '../ui.js';
 import { details, coverSource, personSlug, peopleAvailable } from '../api.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
@@ -14,9 +14,6 @@ const fmtDate = (d) => {
   return new Date(Date.UTC(y, m - 1, day || 1)).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: day ? 'numeric' : undefined, timeZone: 'UTC' });
 };
 const money = (n) => (n >= 1e9 ? `$${(n / 1e9).toFixed(2)} billion` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)} million` : `$${n.toLocaleString()}`);
-const avatar = (name, src, cls = '') => src
-  ? (() => { const img = h(`img.avatar${cls}`, { src, alt: '', loading: 'lazy' }); onImageFail(img, () => img.replaceWith(avatar(name, '', cls))); return img; })()
-  : h(`span.avatar${cls}`, { 'aria-hidden': 'true' }, (name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join(''));
 
 export default async function detail({ params: [id], query }) {
   const media = await details(id);
@@ -163,8 +160,8 @@ function watchLine(media) {
   if (!watch.length && !x.freeVideo && !x.trailer) return null;
   return h('div.t-watch', x.trailer && h('button.btn-ghost.small.t-trailer', { type: 'button', onclick: () => openTrailer(media) }, icon('play'), 'Trailer'),
     watch.length || x.freeVideo ? h('div.watch-links', h('span.muted', 'Watch on '),
-    watch.map((w, i) => [i ? h('span.dot', ' · ') : null, h('a', { href: w.url, target: '_blank', rel: 'noopener' }, w.name)]),
-    x.freeVideo ? [watch.length ? h('span.dot', ' · ') : null, h('a', { href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(x.freeVideo)}`, target: '_blank', rel: 'noopener' }, 'Free on Wikimedia Commons')] : null) : null);
+    watch.map((w) => h('a', { href: w.url, target: '_blank', rel: 'noopener' }, w.name)),
+    x.freeVideo && h('a', { href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(x.freeVideo)}`, target: '_blank', rel: 'noopener' }, 'Free on Wikimedia Commons')) : null);
 }
 
 /** Links, tags and data sources, small, at the end of the page. */
@@ -182,12 +179,17 @@ function linksFooter(media) {
         h('a', { href: s.sourceUrl || s.url, target: '_blank', rel: 'noopener' }, s.name), ` (${s.license})`]))) : null);
 }
 
-/** Round photo + name + role; links to the person page. */
-function castChip(c, sub) {
-  const href = personHref(c.name, c.personId);
-  return h(href ? 'a.cast-chip' : 'div.cast-chip', href ? { href } : null,
-    avatar(c.name, c.photo, '.round'),
-    h('div.cast-text', h('div.cast-name', c.name), h('div.cast-sub', sub)));
+/** People look the same here as on the People page: a portrait, the name, and what they did on this title. */
+const personOf = (c, sub) => personCard({ ...c, id: peopleAvailable() ? c.personId || personSlug(c.name) : '' }, sub);
+
+/** Who made it, by job, laid out like Details. Few of them have photos, so names read better than faces. */
+function crewList(staff) {
+  const jobs = new Map();
+  for (const s of staff) jobs.set(s.role, [...(jobs.get(s.role) || []), s]);
+  return h('dl.spec', [...jobs].map(([role, people]) => h('div.spec-row', h('dt', role), h('dd', people.map((s, i) => {
+    const href = personHref(s.name, s.personId);
+    return [i ? ', ' : '', href ? h('a', { href }, s.name) : s.name];
+  })))));
 }
 
 function mainFor(tab, media, staff) {
@@ -195,9 +197,9 @@ function mainFor(tab, media, staff) {
   const x = media.extra || {};
   if (tab === 'cast') {
     return [
-      splitCast(media.cast).onScreen.length && section('Cast', h('div.cast-grid', splitCast(media.cast).onScreen.map((c) => castChip(c, c.character || 'Cast')))),
-      splitCast(media.cast).voices.length && section('Voice cast', h('div.cast-grid', splitCast(media.cast).voices.map((c) => castChip(c, voiceRole(c))))),
-      staff.length && section('Crew', h('div.cast-grid', staff.map((s) => castChip(s, s.role)))),
+      splitCast(media.cast).onScreen.length && section('Cast', h('div.people-grid', splitCast(media.cast).onScreen.map((c) => personOf(c, c.character || 'Cast')))),
+      splitCast(media.cast).voices.length && section('Voice cast', h('div.people-grid', splitCast(media.cast).voices.map((c) => personOf(c, voiceRole(c))))),
+      staff.length && section('Crew', crewList(staff)),
     ].filter(Boolean);
   }
   if (tab === 'episodes') return [episodes(media)];
@@ -208,9 +210,9 @@ function mainFor(tab, media, staff) {
   // Voice cast gets its own row (all of it, for animation); on-screen cast keeps the usual one.
   const { onScreen, voices } = splitCast(media.cast);
   const more = (media.cast?.length > 12 || staff.length) && `#/title/${media.id}?tab=cast`;
-  if (onScreen.length) out.push(section('Cast', h('div.cast-grid.cast-preview', onScreen.slice(0, 12).map((c) => castChip(c, c.character || 'Cast'))), more));
-  if (voices.length) out.push(section('Voice cast', h('div.cast-grid.cast-preview', voices.slice(0, 12).map((c) => castChip(c, voiceRole(c)))), !onScreen.length && more));
-  if (staff.length) out.push(section('Crew', h('div.cast-grid', staff.slice(0, 6).map((s) => castChip(s, s.role)))));
+  if (onScreen.length) out.push(section('Cast', h('div.people-grid.row-scroll', onScreen.slice(0, 12).map((c) => personOf(c, c.character || 'Cast'))), more));
+  if (voices.length) out.push(section('Voice cast', h('div.people-grid.row-scroll', voices.slice(0, 12).map((c) => personOf(c, voiceRole(c)))), !onScreen.length && more));
+  if (staff.length) out.push(section('Crew', crewList(staff)));
   const relations = [x.prequel && { ...x.prequel, rel: 'Prequel' }, x.sequel && { ...x.sequel, rel: 'Sequel' }].filter(Boolean);
   if (relations.length || x.series) {
     out.push(section('Related', h('div.relations',
@@ -228,23 +230,11 @@ const voiceRole = (c) => (!c.character ? 'Voice' : /voice/i.test(c.character) ? 
 const splitCast = (cast = []) => ({ onScreen: cast.filter((c) => !c.voice), voices: cast.filter((c) => c.voice) });
 
 function section(title, body, moreHref) {
-  return h('section.m-section', h('header.m-head', h('h2', title), moreHref && h('a.more', { href: moreHref }, 'View all')), body);
+  return h('section.m-section', h('header.m-head', h('h2', title), moreHref && h('a.more', { href: moreHref }, 'View all', icon('chevron'))), body);
 }
 
 // Cast and crew link to their person pages when the catalog has people.
 const personHref = (name, id) => (peopleAvailable() ? `#/person/${id || personSlug(name)}` : null);
-
-function charCard(c) {
-  const href = personHref(c.name, c.personId);
-  return h(href ? 'a.char-card' : 'div.char-card', href ? { href, title: `${c.name}${c.character ? ` as ${c.character}` : ''}` } : null,
-    h('div.char-side', avatar(c.character || c.name, c.characterPhoto, '.sq'), h('div', h('div.char-name', c.character || '—'), h('div.char-role', 'Character'))),
-    h('div.char-side.actor', h('div', h('div.char-name', c.name), h('div.char-role', c.voice ? 'Voice' : 'Cast')), avatar(c.name, c.photo, '.sq')));
-}
-
-function staffCard(s) {
-  const href = personHref(s.name, s.personId);
-  return h(href ? 'a.staff-card' : 'div.staff-card', href ? { href } : null, avatar(s.name, s.photo, '.sq'), h('div', h('div.char-name', s.name), h('div.char-role', s.role)));
-}
 
 /** Episode guide with watched state: clicking an episode sets progress to it (MAL-style episode list). */
 function episodes(media) {

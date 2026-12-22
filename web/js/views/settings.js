@@ -77,10 +77,7 @@ export default async function settings() {
 
     backupPanel(fileInput),
 
-    catalogPanel(s),
-
-    h('section.panel',
-      h('h2', 'Real cover art (TMDB)'),
+    catalogPanel(s, h('div.advanced-group', h('h3', 'Cover art from TMDB'),
       h('p.muted', 'Real posters and backdrops come from the catalog: the Kinora server stores each title’s cover link (looked up once through TMDB’s API), so browsing needs no third-party API. Without a server, you can add a free TMDB key here (themoviedb.org → Settings → API) and this browser will look covers up as you browse. The key is stored only in this browser.'),
       h('form.key-row', {
         onsubmit: async (e) => {
@@ -98,7 +95,7 @@ export default async function settings() {
         },
       }, keyInput, h('button.btn-ghost', { type: 'submit' }, 'Save')),
       keyStatus,
-      h('p.attribution.small.muted', 'This product uses the TMDB API but is not endorsed or certified by TMDB.')));
+      h('p.attribution.small.muted', 'This product uses the TMDB API but is not endorsed or certified by TMDB.'))));
 }
 
 /** Where the library lives, and how to keep a copy or move it. */
@@ -133,23 +130,28 @@ const PROVIDER_LABEL = {
   demo: ['Demo catalog (offline)', 'var(--st-paused)'],
 };
 
-function catalogPanel(s) {
+/** Where the movie data comes from. The controls are for people running their own server, so they start folded. */
+function catalogPanel(s, covers) {
   const meta = catalogMeta() || snapshotInfo();
   const [label, color] = PROVIDER_LABEL[provider()];
   const urlInput = h('input', { type: 'url', value: s.serverUrl, placeholder: 'Same site (default), e.g. https://kinora.example.com', spellcheck: false });
   const counts = meta?.counts ? [meta.counts.movie && `${meta.counts.movie.toLocaleString()} movies`, meta.counts.tv && `${meta.counts.tv.toLocaleString()} shows`].filter(Boolean).join(' ⋅ ') : '';
 
   return h('section.panel',
-    h('h2', 'Catalog'),
-    h('p.muted', 'Kinora’s own catalog is built from open sources whose licenses allow reuse: Wikidata for movies, Wikipedia for summaries and free-licensed images, and TVmaze for shows. Run the catalog server (npm run serve) or point to one below.'),
+    h('h2', 'Movie data'),
+    h('p.muted', 'Built from open sources: Wikidata for movies, Wikipedia for summaries and free-licensed images, and TVmaze for shows.'),
     h('div.catalog-status', { style: { '--c': color } }, 'Using: ', label, counts && h('span.muted', ` ⋅ ${counts}`)),
-    h('label.setting', h('div', h('div.setting-label', 'Source')),
-      h('select', { onchange: (e) => updateSettings({ catalog: e.target.value }) },
-        [['auto', 'Automatic'], ['kinora', 'Kinora server'], ['tmdb', 'TMDB'], ['demo', 'Demo set']]
-          .map(([v, l]) => h('option', { value: v, selected: v === s.catalog }, l)))),
-    h('form.key-row', { onsubmit: (e) => { e.preventDefault(); updateSettings({ serverUrl: urlInput.value.trim() }); toast('Catalog server saved'); } },
-      urlInput, h('button.btn-ghost', { type: 'submit' }, 'Save')),
-    meta?.sources && h('ul.source-list.small', meta.sources.map((src) =>
-      h('li', h('a', { href: src.url, target: '_blank', rel: 'noopener' }, src.name), h('span.muted', ` ⋅ ${src.license}`)))),
-    meta?.builtAt && h('p.small.muted', `Catalog built ${new Date(meta.builtAt).toLocaleDateString()}.`));
+    h('details.more-details', h('summary', 'Sources and licenses'),
+      meta?.sources && h('ul.source-list.small', meta.sources.map((src) =>
+        h('li', h('a', { href: src.url, target: '_blank', rel: 'noopener' }, src.name), h('span.muted', ` ⋅ ${src.license}`)))),
+      meta?.builtAt && h('p.small.muted', `Catalog built ${new Date(meta.builtAt).toLocaleDateString()}.`)),
+    h('details.more-details', { open: s.catalog !== 'auto' || Boolean(s.serverUrl) || Boolean(s.tmdbKey) }, h('summary', 'Advanced'),
+      h('p.muted.small', 'For using your own catalog server or a TMDB key.'),
+      h('label.setting', h('div', h('div.setting-label', 'Source')),
+        h('select', { onchange: (e) => updateSettings({ catalog: e.target.value }) },
+          [['auto', 'Automatic'], ['kinora', 'Kinora server'], ['tmdb', 'TMDB'], ['demo', 'Demo set']]
+            .map(([v, l]) => h('option', { value: v, selected: v === s.catalog }, l)))),
+      h('form.key-row', { onsubmit: (e) => { e.preventDefault(); updateSettings({ serverUrl: urlInput.value.trim() }); toast('Catalog server saved'); } },
+        urlInput, h('button.btn-ghost', { type: 'submit' }, 'Save')),
+      covers));
 }
