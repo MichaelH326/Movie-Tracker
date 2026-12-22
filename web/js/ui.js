@@ -147,6 +147,8 @@ export function onImageFail(img, giveUp) {
   img.addEventListener('error', function retry() {
     if (retried) { img.removeEventListener('error', retry); giveUp(); return; }
     retried = true;
+    img.style.visibility = 'hidden'; // no broken-image icon while waiting
+    img.addEventListener('load', () => { img.style.visibility = ''; }, { once: true });
     const src = img.src;
     setTimeout(() => { if (img.isConnected) { img.removeAttribute('src'); img.src = src; } else giveUp(); }, 1200 + Math.random() * 1800);
   });

@@ -1,7 +1,7 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
 import { getEntry, getSettings, saveEntry, statusLabel, STATUSES } from '../store.js';
-import { h, icon, poster, runtime, shelf, personCard, progressBar, plusOne, toast, statusPicker, quickRating, markWatched } from '../ui.js';
+import { h, icon, poster, runtime, shelf, personCard, progressBar, plusOne, toast, statusPicker, quickRating, markWatched, openEditor } from '../ui.js';
 import { details, coverSource, personSlug, peopleAvailable } from '../api.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
@@ -119,7 +119,21 @@ function entryBar(media) {
   return h('div.entry-bar',
     h(`div.entry-main${next ? '.two' : ''}`, statusBtn, next, fav),
     entry && entry.status !== 'planning' && quickRating(media),
-    entry && media.type === 'tv' && h('div.entry-progress', h('span.quick-rate-label', 'Episodes'), h('div.entry-progress-row', progressBar(entry), plusOne(entry))));
+    entry && media.type === 'tv' && h('div.entry-progress', h('span.quick-rate-label', 'Episodes'), h('div.entry-progress-row', progressBar(entry), plusOne(entry))),
+    entry && logLine(media, entry));
+}
+
+/** What you've logged beyond the score: when you watched it, how often, and your notes. Opens the editor. */
+function logLine(media, entry) {
+  const facts = [
+    entry.status === 'completed' && entry.finishedAt ? `${statusLabel('completed', media.type)} ${fmtDate(entry.finishedAt)}`
+      : entry.status !== 'planning' && entry.startedAt && `Started ${fmtDate(entry.startedAt)}`,
+    entry.rewatches > 0 && `Seen ${entry.rewatches + 1} times`,
+  ].filter(Boolean);
+  if (!facts.length && !entry.notes) return null;
+  return h('button.entry-log', { type: 'button', 'aria-label': `Edit your dates and notes for ${media.title}`, onclick: () => openEditor(media) },
+    h('span.entry-log-facts', facts.map((f) => h('span', f)), icon('edit')),
+    entry.notes && h('span.entry-log-notes', entry.notes));
 }
 
 /** Every fact we have, as a spec sheet. Rows without data are left out. */

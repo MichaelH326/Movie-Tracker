@@ -2,7 +2,7 @@
 // Lists of everything (genres, coming soon, rankings) live on Browse and Top 100.
 import { getEntries, getEntry, getSettings, librarySize, getDevice, updateDevice } from '../store.js';
 import { h, icon, poster, titleHref, shelf, metaLine, progressBar, plusOne, planButton, markWatched, ratePrompt, onImageFail } from '../ui.js';
-import { section, provider, top, trending } from '../api.js';
+import { section, provider, top, trending, details } from '../api.js';
 
 export default async function home() {
   const { showsEnabled } = getSettings();
@@ -17,25 +17,39 @@ export default async function home() {
     ...entries.filter((e) => e.status === 'completed' && !e.score && Date.now() - e.updatedAt < 30 * 864e5).sort(byUpdated).slice(0, 2),
   ];
 
-  const [popular, recent, shows, best, hot] = await Promise.all([
+  // What you rated highly most recently decides the first suggestions.
+  const loved = entries.filter((e) => e.status === 'completed' && (e.score >= 80 || e.favorite))
+    .sort((a, b) => (b.finishedAt || '').localeCompare(a.finishedAt || '') || byUpdated(a, b)).slice(0, 3);
+
+  const [popular, recent, shows, best, hot, ...similar] = await Promise.all([
     section('movie', 'popular').catch(() => null),
     demo ? null : section('movie', 'recent').catch(() => null),
     showsEnabled && !demo ? section('tv', 'popular').catch(() => null) : null,
     top('movie', 'rated').catch(() => null),
     demo ? null : trending('movie').catch(() => null), // recent Wikipedia pageviews; replaces all-time popularity when available
+    ...loved.map((e) => details(e.id).then((d) => d.recommendations || []).catch(() => [])),
   ]);
   const leading = hot || popular?.items || [];
 
-  // Suggestions are for something new: titles you've finished or dropped aren't featured.
-  const fits = (m) => m.overview && m.poster && !['completed', 'dropped'].includes(getEntry(m.id)?.status);
-  const featured = leading.filter(fits).slice(0, 5).map((m) => [m, hot ? `Trending #${hot.indexOf(m) + 1}` : 'Popular']);
-  const shown = new Set(featured.map(([m]) => m.id));
-  const pick = (best?.items || []).filter((m) => fits(m) && !shown.has(m.id))[new Date().getDate() % 5];
-  if (pick) { featured.splice(2, 0, [pick, 'Critics’ pick']); shown.add(pick.id); }
+  // Suggestions are for something new, so titles already in your library aren't featured. One you've just added stays
+  // until you come back, so the card doesn't vanish under your finger.
+  const known = (m) => { const e = getEntry(m.id); return e && Date.now() - e.updatedAt > 36e5 ? e.status : ''; };
+  const fits = (m) => m.overview && m.poster && !known(m);
+  const shown = new Set();
+  const take = (items, why, n) => items.filter((m) => fits(m) && !shown.has(m.id)).slice(0, n).map((m) => { shown.add(m.id); return [m, why(m)]; });
+  const personal = loved.flatMap((e, i) => take(similar[i], () => `Because you liked ${e.media.title}`, loved.length > 1 ? 1 : 2));
+  const general = take(leading, (m) => (hot ? `Trending #${hot.indexOf(m) + 1}` : 'Popular'), personal.length ? 3 : 5);
+  const picks = (best?.items || []).filter((m) => fits(m) && !shown.has(m.id));
+  const critics = take(picks.slice(new Date().getDate() % 5), () => 'Critics’ pick', 1);
+  // Taken in turn, so yours and everyone's sit side by side.
+  const featured = [];
+  for (const lists = [personal, general, critics].map((l) => [...l]); lists.some((l) => l.length);) for (const l of lists) if (l.length) featured.push(l.shift());
 
   // Rows show real posters first; the generated stand-ins are for lists where every title matters.
   const row = (items = []) => {
-    const rest = items.filter((m) => !shown.has(m.id));
+    const fresh = items.filter((m) => !shown.has(m.id));
+    const unseen = fresh.filter((m) => !['completed', 'dropped'].includes(known(m)));
+    const rest = unseen.length >= 8 ? unseen : fresh;
     const withArt = rest.filter((m) => m.poster);
     return withArt.length >= 8 ? withArt : rest;
   };
