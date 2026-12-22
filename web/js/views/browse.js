@@ -1,7 +1,7 @@
 // Browse, after AniList's search page: a labelled filter bar (genre, year, status, sort, format), active-filter
 // chips, then either section rows or a results grid. Finding something by name is the search box's job (search.js).
 import { getSettings } from '../store.js';
-import { h, icon, shelf, cardGrid } from '../ui.js';
+import { h, icon, shelf, card, cardGrid, loadPages, showMore } from '../ui.js';
 import { genreTile, varied } from './genres.js';
 import { sectionsFor, sortsFor, section, genres, discover, provider } from '../api.js';
 
@@ -25,7 +25,6 @@ export default async function browse({ query }) {
   const type = showsOn && query.type === 'tv' ? 'tv' : 'movie';
   let genre = query.genre || '';
   const { sort = '', section: sectionKey = '', year = '', decade = '', status = '' } = query;
-  const page = Math.max(1, Number(query.page) || 1);
   const href = (patch) => {
     const p = new URLSearchParams({ ...query, ...patch });
     for (const [k, v] of [...p]) if (!v) p.delete(k);
@@ -84,18 +83,20 @@ export default async function browse({ query }) {
       h('div.rail-body', h('div.rail-track.genre-track', varied(broad).map((g) => genreTile(g, type))))));
   } // h() skips null children
 
-  const pager = (totalPages) => totalPages > 1 && h('nav.pager', { 'aria-label': 'Pages' },
-    page > 1 && h('a.btn-ghost', { href: href({ page: page - 1 }) }, 'Previous'),
-    h('span.muted', `Page ${page} of ${totalPages}`),
-    page < totalPages && h('a.btn-ghost', { href: href({ page: page + 1 }) }, 'Next'));
-
   if (genre || sort || year || decade || status || sectionKey) {
-    const res = sectionKey
-      ? await section(type, sectionKey, page)
-      : await discover(type, { genre, sort: sort || sortsFor(type)[0][0], page, year, decade, status });
+    const load = (page) => (sectionKey
+      ? section(type, sectionKey, page)
+      : discover(type, { genre, sort: sort || sortsFor(type)[0][0], page, year, decade, status }));
+    const res = await loadPages(load, query.page);
+    const grid = cardGrid(res.items, 'No titles match these filters.');
     const title = sectionKey ? sectionsFor(type).find((s) => s.key === sectionKey)?.title : null;
     // append() would print null/false, so drop the parts that don't apply.
-    root.append(...[title && h('h2.section-title', title), cardGrid(res.items, 'No titles match these filters.'), pager(res.totalPages)].filter(Boolean));
+    root.append(...[
+      title && h('h2.section-title', title),
+      res.total > 1 && h('p.result-count', `${res.total.toLocaleString()} titles`),
+      grid,
+      showMore({ ...res, load, add: (items) => grid.append(...items.map(card)), hrefFor: (page) => href({ page }) }),
+    ].filter(Boolean));
     return root;
   }
 

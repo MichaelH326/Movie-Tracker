@@ -198,6 +198,12 @@ async function render({ keepScroll = false, restore = null } = {}) {
     if (!keepScroll && query.at) document.getElementById(query.at)?.scrollIntoView({ behavior: 'instant' }); // a link to one part of a page
   }
   settle?.();
+  // A row of tabs wider than the screen opens with the current one in view.
+  for (const on of main.querySelectorAll(':is(.status-tabs, .segmented) > .on')) {
+    const row = on.parentElement;
+    const past = on.getBoundingClientRect().right - row.getBoundingClientRect().right;
+    if (past > 0) row.scrollLeft += past + 24;
+  }
   syncBar();
 }
 

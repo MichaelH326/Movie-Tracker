@@ -147,6 +147,8 @@ export function onImageFail(img, giveUp) {
   img.addEventListener('error', function retry() {
     if (retried) { img.removeEventListener('error', retry); giveUp(); return; }
     retried = true;
+    img.style.visibility = 'hidden'; // no broken-image icon while waiting
+    img.addEventListener('load', () => { img.style.visibility = ''; }, { once: true });
     const src = img.src;
     setTimeout(() => { if (img.isConnected) { img.removeAttribute('src'); img.src = src; } else giveUp(); }, 1200 + Math.random() * 1800);
   });
@@ -227,6 +229,38 @@ export function cardGrid(items, empty = 'Nothing here yet.') {
   return h('div.grid', items.map(card));
 }
 
+/** The first `upTo` pages of a list together, so Back or a shared link shows everything that was on screen. */
+export async function loadPages(load, upTo) {
+  const page = Math.min(Math.max(1, Number(upTo) || 1), 10); // a hand-typed page can't ask for hundreds at once
+  const results = await Promise.all(Array.from({ length: page }, (_, i) => load(i + 1)));
+  return { ...results[0], page, items: results.flatMap((r) => r.items) };
+}
+
+/**
+ * The button under every long list: adds the next page below what's there. `add(items, page)` draws the new ones, and
+ * the address keeps the page number (without a new Back step), so returning here finds the same list.
+ */
+export function showMore({ page, totalPages, load, add, hrefFor, label = () => 'Show more' }) {
+  if (page >= totalPages) return null;
+  const button = h('button.btn-ghost', { type: 'button', onclick: async () => {
+    button.disabled = true;
+    button.textContent = 'Loading…';
+    try {
+      const { items } = await load(page + 1);
+      if (!button.isConnected) return; // they've moved on to another page
+      add(items, ++page);
+      history.replaceState(history.state, '', hrefFor(page));
+      if (page >= totalPages) { nav.remove(); return; }
+      button.textContent = label(page);
+    } catch {
+      button.textContent = 'Couldn’t load more. Try again';
+    }
+    button.disabled = false;
+  } }, label(page));
+  const nav = h('div.pager', button);
+  return nav;
+}
+
 export function shelf(title, items, moreHref) {
   if (!items.length) return document.createDocumentFragment(); // empty shelves are just noise
   const track = h('div.rail-track', items.slice(0, 20).map(card));
@@ -263,6 +297,12 @@ export function toast(msg, { action, onAction } = {}) {
   const stay = action ? 6000 : 2600; // long enough to reach the button
   setTimeout(() => t.classList.add('out'), stay);
   setTimeout(() => t.remove(), stay + 400);
+}
+
+/** Which bar of the score chart a score belongs to, counted from 1 (tens on the 100-point scale). */
+export function scoreBucket(score100) {
+  const v = toDisplayScore(score100);
+  return Math.max(1, Math.ceil(getSettings().scoreFormat === 'point100' ? v / 10 : v));
 }
 
 // ---------- entry editor ----------
@@ -350,7 +390,7 @@ export function entryEditor(media, { onDone } = {}) {
     h('div.editor-actions',
       fav,
       h('span.spacer'),
-      existing && h('button.btn-ghost.danger', { type: 'button', onclick: () => { removeEntry(media.id); toast('Removed from list'); onDone?.('removed'); } }, 'Remove'),
+      existing && h('button.btn-ghost.danger', { type: 'button', onclick: () => { onDone?.('removed'); remove(media); } }, 'Remove'),
       h('button.btn', { type: 'submit' }, existing ? 'Save' : 'Add to list')));
   return form;
 }
@@ -393,6 +433,13 @@ export function plusOne(entry) {
 
 export { formatScore, statusLabel };
 
+/** Removing a title also takes its rating, dates and notes, so it can always be undone. */
+function remove(media) {
+  const prev = getEntry(media.id);
+  removeEntry(media.id);
+  toast(`Removed “${media.title}”`, { action: 'Undo', onAction: () => restoreEntry(media.id, prev) });
+}
+
 // ---------- status picker & quick rating ----------
 
 let openPicker = null;
@@ -404,7 +451,7 @@ export function statusPicker(media, anchor, { onDone } = {}) {
     close();
     if (status === 'completed' && entry?.status !== 'completed') { markWatched(media); return; }
     saveEntry(media, { status });
-    toast(`${media.title}: ${statusLabel(status, media.type)}`);
+    toast(`${media.title}: ${statusLabel(status, media.type)}`, { action: 'Undo', onAction: () => restoreEntry(media.id, entry) });
   };
   const menu = h('div.picker', { role: 'menu', 'aria-label': `List status for ${media.title}` },
     h('div.picker-title', entry ? 'Move to' : 'Add to'),
@@ -414,7 +461,7 @@ export function statusPicker(media, anchor, { onDone } = {}) {
     }, statusLabel(s, media.type), entry?.status === s ? icon('check') : null)),
     h('hr'),
     h('button.picker-item.plain', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); openEditor(media); } }, icon('edit'), 'Rating, dates & notes…'),
-    entry && h('button.picker-item.plain.danger', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); removeEntry(media.id); toast('Removed from your library'); close(); } }, 'Remove from library'));
+    entry && h('button.picker-item.plain.danger', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); remove(media); } }, 'Remove from library'));
   // Phones get a bottom sheet with a backdrop; larger screens a small menu under the button.
   const sheet = matchMedia('(max-width: 720px)').matches;
   const backdrop = sheet ? h('div.sheet-backdrop', { onclick: () => close() }) : null;

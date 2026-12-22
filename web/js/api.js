@@ -356,7 +356,7 @@ function snapMedia(t) {
 const snapList = (type) => snap.titles.filter((t) => t.type === type);
 const pageOf = (items, page = 1) => {
   const size = 30, p = Math.max(1, Number(page) || 1);
-  return { items: items.slice((p - 1) * size, p * size).map(snapMedia), totalPages: Math.max(1, Math.ceil(items.length / size)) };
+  return { items: items.slice((p - 1) * size, p * size).map(snapMedia), totalPages: Math.max(1, Math.ceil(items.length / size)), total: items.length };
 };
 const byPop = (a, b) => b.popularity - a.popularity;
 const today = () => new Date().toISOString().slice(0, 10);

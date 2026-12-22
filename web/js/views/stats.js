@@ -1,5 +1,5 @@
-import { getEntries, getActivity, getSettings, STATUS_ORDER, STATUSES, statusLabel, formatScore, toDisplayScore, SCORE_FORMATS } from '../store.js';
-import { h, poster, shelf } from '../ui.js';
+import { getEntries, getActivity, getSettings, STATUS_ORDER, STATUSES, statusLabel, SCORE_FORMATS } from '../store.js';
+import { h, poster, shelf, scoreBucket } from '../ui.js';
 
 /** Minutes watched for one entry, counting rewatches. */
 function minutesWatched(e) {
@@ -32,15 +32,18 @@ function formatMean(score100) {
   return scoreFormat === 'point100' ? String(Math.round(v)) : v.toFixed(1);
 }
 
-/** Column chart. Bar heights leave room for the value and label rows, so they stay in proportion. */
+/** Column chart; each bar opens the titles it counts. Bar heights leave room for the value and label rows, so they stay in proportion. */
 function columns(rows, { main = false } = {}) {
   const max = Math.max(1, ...rows.map((r) => r.value));
-  return h(`div.cols${main ? '.cols-main' : ''}`, { role: 'img', 'aria-label': rows.map((r) => `${r.name || r.label}: ${r.value}`).join(', ') },
-    rows.map((r) => h(`div.col${r.current ? '.current' : ''}${r.value ? '' : '.none'}`, { title: `${r.name || r.label}: ${r.value}` },
+  return h(`div.cols${main ? '.cols-main' : ''}`, { role: 'group' },
+    rows.map((r) => h(`${r.value ? 'a' : 'div'}.col${r.current ? '.current' : ''}${r.value ? '' : '.none'}`, { title: `${r.name || r.label}: ${r.value}`, ...(r.value ? { href: r.href, 'aria-label': `${r.name || r.label}: ${r.value}` } : {}) },
       h('span.col-value', r.value || ''),
       h('span.col-bar', { style: { '--v': r.value / max } }),
       h('span.col-label', r.prefix && h('span.col-prefix', r.prefix), r.label))));
 }
+
+/** The library narrowed to what a number on this page counts. */
+const inLibrary = (filter) => `#/list?${new URLSearchParams(filter)}`;
 
 /** Genres as a ranked list: how many, and what you score them on average. */
 function genreList(rows) {
@@ -48,7 +51,7 @@ function genreList(rows) {
   return h('table.genre-table',
     h('thead', h('tr', h('th', { scope: 'col' }, 'Genre'), h('th.gl-track', { 'aria-hidden': 'true' }), h('th.num', { scope: 'col' }, 'Titles'), h('th.num', { scope: 'col' }, 'Average'))),
     h('tbody', rows.map((r) => h('tr',
-      h('th', { scope: 'row' }, r.label),
+      h('th', { scope: 'row' }, h('a', { href: inLibrary({ genre: r.label }) }, r.label)),
       h('td.gl-track', { 'aria-hidden': 'true' }, h('span', { style: { width: `${(r.value / max) * 100}%` } })),
       h('td.num', r.value),
       h('td.num.gl-mean', r.n ? formatMean(r.sum / r.n) : '–')))));
@@ -71,7 +74,7 @@ export default async function stats() {
     ['In your library', st.total],
     ['Movies watched', movies.filter((e) => e.status === 'completed').length],
     showsEnabled && ['Episodes watched', st.episodes],
-    ['Time watched', days >= 1 ? `${days.toFixed(1)} days` : `${st.hours.toFixed(1)} h`],
+    ['Time watched', [days >= 1 ? days.toFixed(1) : st.hours.toFixed(1), h('span.stat-unit', days >= 1 ? 'days' : 'hours')]],
     ['Mean score', formatMean(st.mean)],
     ['Favorites', entries.filter((e) => e.favorite).length],
   ].filter(Boolean);
@@ -83,19 +86,13 @@ export default async function stats() {
     h('div.stack', STATUS_ORDER.filter((s) => st.byStatus[s]).map((s) =>
       h('span', { style: { flex: st.byStatus[s], background: STATUSES[s].color }, title: `${statusLabel(s, 'tv')}: ${st.byStatus[s]}` }))),
     h('ul.legend', STATUS_ORDER.filter((s) => st.byStatus[s]).map((s) =>
-      h('li', h('span.swatch', { style: { background: STATUSES[s].color } }), statusLabel(s, showsEnabled ? 'tv' : 'movie'), h('strong', st.byStatus[s]))))));
-
+      h('li', h('a', { href: inLibrary({ status: s }) }, h('span.swatch', { style: { background: STATUSES[s].color } }), statusLabel(s, showsEnabled ? 'tv' : 'movie'), h('strong', st.byStatus[s])))))));
 
   // Score distribution in the user's own scale.
   const f = SCORE_FORMATS[scoreFormat];
   const buckets = scoreFormat === 'point100' ? 10 : f.max;
-  const dist = Array.from({ length: buckets }, (_, i) => ({ label: scoreFormat === 'point100' ? `${(i + 1) * 10}` : String(i + 1), value: 0 }));
-  for (const e of entries) {
-    if (!e.score) continue;
-    const v = toDisplayScore(e.score);
-    const idx = scoreFormat === 'point100' ? Math.min(9, Math.ceil(v / 10) - 1) : Math.max(0, Math.ceil(v) - 1);
-    dist[idx].value++;
-  }
+  const dist = Array.from({ length: buckets }, (_, i) => ({ label: scoreFormat === 'point100' ? `${(i + 1) * 10}` : String(i + 1), name: `Rated ${scoreFormat === 'point100' ? `up to ${(i + 1) * 10}` : i + 1}`, value: 0, href: inLibrary({ score: i + 1 }) }));
+  for (const e of entries) if (e.score) dist[scoreBucket(e.score) - 1].value++;
   const scores = h('section.panel', h('h2', 'Score distribution'), st.scored ? columns(dist) : h('p.empty', 'No scores yet.'));
 
   // Genres by count, with mean score.
@@ -115,7 +112,7 @@ export default async function stats() {
   const seen = Object.keys(decades).map(Number);
   const decadeRows = [];
   for (let d = Math.min(...seen); seen.length && d <= Math.max(...seen); d += 10) {
-    decadeRows.push({ name: `${d}s`, prefix: String(d).slice(0, 2), label: `${String(d).slice(2)}s`, value: decades[d] || 0 });
+    decadeRows.push({ name: `${d}s`, prefix: String(d).slice(0, 2), label: `${String(d).slice(2)}s`, value: decades[d] || 0, href: inLibrary({ decade: d }) });
   }
   const decadePanel = h('section.panel', h('h2', 'Release decades'), seen.length ? columns(decadeRows) : h('p.empty', 'No release years.'));
 
@@ -128,6 +125,7 @@ export default async function stats() {
       key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
       name: d.toLocaleString(undefined, { month: 'long', year: 'numeric' }),
       label: d.toLocaleString(undefined, { month: 'short' }).slice(0, 3), value: 0, current: i === 0,
+      href: inLibrary({ status: 'completed', month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` }),
     });
   }
   for (const e of entries) {
@@ -141,8 +139,8 @@ export default async function stats() {
     h('div.stats-grid', genrePanel, scores, decadePanel));
 
   const top = entries.filter((e) => e.score).sort((a, b) => b.score - a.score).slice(0, 12);
-  if (top.length) page.append(shelf('Highest rated', top.map((e) => e.media)));
-  page.append(shelf('Favorites', entries.filter((e) => e.favorite).map((e) => e.media)));
+  if (top.length) page.append(shelf('Highest rated', top.map((e) => e.media), inLibrary({ status: 'completed', sort: 'score' })));
+  page.append(shelf('Favorites', entries.filter((e) => e.favorite).map((e) => e.media), inLibrary({ fav: 1 })));
   // Recent activity (moved here from Home, which now focuses on what to watch).
   const activity = getActivity(20);
   if (activity.length) {

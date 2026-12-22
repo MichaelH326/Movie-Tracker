@@ -1,21 +1,22 @@
 // Ranked lists in the spirit of MyAnimeList's "Top" pages and AniList's Top 100: big rank numbers,
 // cover, title with genre chips, score, format and year.
 import { getSettings } from '../store.js';
-import { h, poster, titleHref, runtime, metaLine, planButton } from '../ui.js';
+import { h, poster, titleHref, runtime, metaLine, planButton, loadPages, showMore } from '../ui.js';
 import { top } from '../api.js';
 
 export default async function topView({ query }) {
   const showsOn = getSettings().showsEnabled;
   const type = showsOn && query.type === 'tv' ? 'tv' : 'movie';
-  const page = Math.max(1, Number(query.page) || 1);
-  const res = await top(type, query.by === 'popular' ? 'popular' : 'rated', page);
+  const load = (page) => top(type, query.by === 'popular' ? 'popular' : 'rated', page);
+  const res = await loadPages(load, Math.min(4, query.page || 1));
   const by = res.by;
   const href = (patch) => {
     const p = new URLSearchParams({ ...query, ...patch });
     for (const [k, v] of [...p]) if (!v) p.delete(k);
     return '#/top' + (p.toString() ? '?' + p : '');
   };
-  const offset = (page - 1) * 30;
+  const rows = (items, offset) => items.slice(0, Math.max(0, 100 - offset)).map((m, i) => rankRow(m, offset + i + 1));
+  const list = h(`ol.rank-list${res.items.some((m) => m.rating) ? '' : '.no-scores'}`, rows(res.items, 0));
 
   return h('div.page.top-page',
     h('header.page-head',
@@ -26,8 +27,12 @@ export default async function topView({ query }) {
         res.hasRatings && h(`a${by === 'rated' ? '.on' : ''}`, { href: href({ by: 'rated', page: '' }), role: 'tab' }, 'Top rated'),
         h(`a${by === 'popular' ? '.on' : ''}`, { href: href({ by: 'popular', page: '' }), role: 'tab' }, 'Most popular'))),
     !res.hasRatings && h('p.muted.small', 'Ranked by popularity. Score rankings appear once the catalog has critic or audience scores.'),
-    h(`ol.rank-list${res.items.some((m) => m.rating) ? '' : '.no-scores'}`, res.items.slice(0, Math.max(0, 100 - offset)).map((m, i) => rankRow(m, offset + i + 1))),
-    page < Math.min(res.totalPages, Math.ceil(100 / 30)) && h('nav.pager', h('a.btn-ghost', { href: href({ page: page + 1 }) }, `Show #${offset + 31}–${Math.min(offset + 60, 100)}`)));
+    list,
+    showMore({
+      page: res.page, totalPages: Math.min(res.totalPages, 4), load,
+      add: (items, page) => list.append(...rows(items, (page - 1) * 30)), hrefFor: (page) => href({ page }),
+      label: (page) => `Show #${page * 30 + 1}–${Math.min((page + 1) * 30, 100)}`,
+    }));
 }
 
 function rankRow(m, rank) {
