@@ -2,7 +2,7 @@
 
 import {
   STATUSES, STATUS_ORDER, statusLabel, getEntry, saveEntry, removeEntry, getSettings,
-  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, restoreEntry, today,
+  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today,
 } from './store.js';
 import { attachCover } from './covers.js';
 
@@ -211,8 +211,10 @@ export function card(media) {
 /**
  * A list that may hold a thousand titles. Past the first screens, each batch keeps its space and is drawn as it comes
  * near the screen, so opening a big library on a phone doesn't wait for rows nobody is looking at. `tall` guesses the
- * height of a batch of n items, which keeps the scroll position right when you come back to the page.
+ * height of a batch of n items, which keeps the scroll position right when you come back to the page. Once a batch has
+ * been drawn its real height is used, so changing a title far down a list doesn't move the ones around it.
  */
+const drawnHeights = new Map();
 export function longList(cls, items, draw, tall, batch = 48) {
   if (items.length <= batch * 2 || !('IntersectionObserver' in window)) return h(cls, items.map(draw));
   const near = new IntersectionObserver((seen) => {
@@ -221,13 +223,16 @@ export function longList(cls, items, draw, tall, batch = 48) {
       near.unobserve(target);
       target.append(...target._items.map(draw));
       target.style.minHeight = '';
+      if (target._items.length === batch) drawnHeights.set(target._key, target.offsetHeight);
     }
   }, { rootMargin: '1500px 0px' });
   const parts = [];
   for (let i = 0; i < items.length; i += batch) {
     const part = items.slice(i, i + batch);
     if (!i) { parts.push(h(cls, part.map(draw))); continue; }
-    const later = h(cls, { style: { minHeight: `${tall(part.length)}px` } });
+    const key = `${cls} ${i} ${window.innerWidth}`;
+    const later = h(cls, { style: { minHeight: `${(part.length === batch && drawnHeights.get(key)) || tall(part.length)}px` } });
+    later._key = key;
     later._items = part;
     near.observe(later);
     parts.push(later);
@@ -456,9 +461,8 @@ export { formatScore, statusLabel };
 
 /** Removing a title also takes its rating, dates and notes, so it can always be undone. */
 function remove(media) {
-  const prev = getEntry(media.id);
-  removeEntry(media.id);
-  toast(`Removed “${media.title}”`, { action: 'Undo', onAction: () => restoreEntry(media.id, prev) });
+  const undo = undoable(media.id, () => removeEntry(media.id));
+  toast(`Removed “${media.title}”`, { action: 'Undo', onAction: undo });
 }
 
 // ---------- status picker & quick rating ----------
@@ -471,8 +475,9 @@ export function statusPicker(media, anchor, { onDone } = {}) {
   const choose = (status) => {
     close();
     if (status === 'completed' && entry?.status !== 'completed') { markWatched(media); return; }
-    saveEntry(media, { status });
-    toast(`${media.title}: ${statusLabel(status, media.type)}`, { action: 'Undo', onAction: () => restoreEntry(media.id, entry) });
+    if (status === entry?.status) return;
+    const undo = undoable(media.id, () => saveEntry(media, { status }));
+    toast(`${media.title}: ${statusLabel(status, media.type)}`, { action: 'Undo', onAction: undo });
   };
   const menu = h('div.picker', { role: 'menu', 'aria-label': `List status for ${media.title}` },
     h('div.picker-title', entry ? 'Move to' : 'Add to'),
@@ -546,9 +551,9 @@ export const quickRating = (media) => ratingScale(getEntry(media.id)?.score || 0
 
 /** Mark as watched, then offer the rating while it's fresh. The title page already shows the scale, so there it only confirms. */
 export function markWatched(media) {
-  const prev = getEntry(media.id);
-  const entry = saveEntry(media, { status: 'completed' });
-  const undo = () => { restoreEntry(media.id, prev); toast('Undone'); };
+  const restore = undoable(media.id, () => saveEntry(media, { status: 'completed' }));
+  const entry = getEntry(media.id);
+  const undo = () => { restore(); toast('Undone'); };
   const done = `Marked “${media.title}” as ${statusLabel('completed', media.type).toLowerCase()}`;
   if (entry.score || location.hash.startsWith(`#/title/${media.id}`)) toast(done, { action: 'Undo', onAction: undo });
   else ratePrompt(media, { undo });
@@ -556,10 +561,9 @@ export function markWatched(media) {
 
 /** Another viewing: count it and move the date to today. */
 function watchedAgain(media) {
-  const prev = getEntry(media.id);
-  const rewatches = (prev.rewatches || 0) + 1;
-  saveEntry(media, { rewatches, finishedAt: today() });
-  toast(`Seen ${rewatches + 1} times`, { action: 'Undo', onAction: () => restoreEntry(media.id, prev) });
+  const rewatches = (getEntry(media.id).rewatches || 0) + 1;
+  const undo = undoable(media.id, () => saveEntry(media, { rewatches, finishedAt: today() }));
+  toast(`Seen ${rewatches + 1} times`, { action: 'Undo', onAction: undo });
 }
 
 let closePrompt = null;

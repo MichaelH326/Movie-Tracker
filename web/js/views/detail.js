@@ -1,6 +1,6 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
-import { getEntry, getSettings, saveEntry, statusLabel, STATUSES, restoreEntry } from '../store.js';
+import { getEntry, getSettings, saveEntry, statusLabel, STATUSES, undoable } from '../store.js';
 import { h, icon, poster, runtime, shelf, personCard, progressBar, plusOne, toast, statusPicker, quickRating, markWatched, openEditor } from '../ui.js';
 import { details, coverSource, personSlug, peopleAvailable } from '../api.js';
 
@@ -258,10 +258,13 @@ function episodes(media) {
     ? media.episodeList
     : (media.seasonList || []).flatMap((s) => Array.from({ length: s.episodes }, (_, i) => ({ s: s.n, e: i + 1, name: '' })));
   const bySeason = Map.groupBy ? Map.groupBy(list, (e) => e.s) : list.reduce((m, e) => m.set(e.s, [...(m.get(e.s) || []), e]), new Map());
-  /** Episodes are watched in order, so ticking one ticks those before it. Going back on a finished show reopens it. */
-  const setProgress = (n) => {
+  /** Episodes are watched in order, so ticking one ticks those before it. Going back on a finished show reopens it.
+   *  One tap can move your place a long way or clear the finish date, so anything beyond the next episode can be undone. */
+  const setProgress = (n, done) => {
     const status = !entry || entry.status === 'planning' || (entry.status === 'completed' && n < progress) ? 'watching' : entry.status;
-    saveEntry(media, { progress: n, status, ...(entry?.status === 'completed' && status === 'watching' ? { finishedAt: '' } : {}) });
+    const reopened = entry?.status === 'completed' && status === 'watching';
+    const undo = undoable(media.id, () => saveEntry(media, { progress: n, status, ...(reopened ? { finishedAt: '' } : {}) }));
+    if (done || reopened || Math.abs(n - progress) > 1) toast(done || (reopened ? 'Moved back to Watching' : `Now at episode ${n}`), { action: 'Undo', onAction: undo });
   };
   let index = 0;
   const seasons = [...bySeason].map(([s, eps]) => { const from = index; index += eps.length; return { s, eps, from, to: index }; });
@@ -276,8 +279,7 @@ function episodes(media) {
         icon('chevron'), h('span.season-name', `Season ${s}`), h('span.count', seen ? `${seen} of ${eps.length}` : `${eps.length} episodes`)),
       seen < eps.length && h('button.btn-ghost.small.season-all', { type: 'button', onclick: () => {
         openSeasons.set.set(s, true); // stays put under the finger
-        setProgress(to);
-        toast(`Season ${s} watched`, { action: 'Undo', onAction: () => restoreEntry(media.id, entry) });
+        setProgress(to, `Season ${s} watched`);
       } }, icon('check'), 'Mark season watched'),
       h('ol.ep-list', eps.map((ep, i) => {
         const n = from + i + 1;

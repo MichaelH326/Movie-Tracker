@@ -4,7 +4,7 @@
 // Every sync is: read the server's copy, merge it with the one here (merge.js), write the result back. The server only
 // accepts a write based on its latest revision, so two devices at once can't overwrite each other: the later one is told,
 // merges again and retries. A failed sync changes nothing here and is tried again.
-import { subscribe, getSync, setSync, syncedLibrary, applySynced, reload, updateDevice, STATUSES } from './store.js';
+import { subscribe, getSync, setSync, syncedLibrary, applySynced, reload, updateDevice, usableEntry } from './store.js';
 import { serverBase } from './api.js';
 import { merge, baseOf, matches, sameLibrary } from './merge.js';
 
@@ -78,9 +78,8 @@ function unpack(text) {
 }
 /** Only what the app can show, from a library that was written somewhere else. */
 export function cleanLibrary(d) {
-  const usable = ([id, e]) => id !== '__proto__' && e?.id === id && STATUSES[e.status] && typeof e.media?.title === 'string' && e.media.id === id;
   return {
-    entries: Object.fromEntries(Object.entries(d.entries).filter(usable)),
+    entries: Object.fromEntries(Object.entries(d.entries).filter(usableEntry)),
     activity: (Array.isArray(d.activity) ? d.activity : []).filter((a) => a && typeof a.ts === 'number' && typeof a.id === 'string'),
     prefs: d.prefs && typeof d.prefs === 'object' ? d.prefs : {},
   };

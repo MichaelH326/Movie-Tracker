@@ -34,6 +34,7 @@ const DEFAULT_DEVICE = {
   welcomeClosed: false,
   backupAt: 0,        // when a backup was last downloaded here
   backupNoteAt: 0,    // when the backup note on Home was last put off
+  httpCopy: null,     // the library that came from the http address, as merge.js's baseOf() describes it (move.js)
   syncEnded: false,   // the synced copy was deleted from another device, and Settings should say so
 };
 // Preferences that belong to the library and travel with it when syncing. The rest are about this device.
@@ -57,6 +58,8 @@ function load() {
     }
   } catch (e) {
     console.warn('Kinora: could not read saved data', e);
+    // The next save replaces it, so set the damaged copy aside: most of a library can be recovered from one.
+    try { localStorage.setItem(`${KEY}:damaged`, localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY)); } catch { /* no room for a second copy */ }
   }
   return { entries: {}, activity: [], settings: { ...DEFAULT_SETTINGS }, device: { ...DEFAULT_DEVICE }, sync: null };
 }
@@ -190,12 +193,26 @@ export function removeEntry(id) {
   persist();
 }
 
-/** Undo for one-tap changes: put an entry back as it was (or take it out if it was new) and drop its activity line. */
-export function restoreEntry(id, prev) {
-  if (prev) state.entries[id] = prev;
-  else delete state.entries[id];
-  if (state.activity[0]?.id === id) state.activity.shift();
-  persist();
+/**
+ * Make a one-tap change and get back the function that undoes it. If the title was edited again in between (rated, say),
+ * only what this change altered goes back, so the later edit survives.
+ */
+export function undoable(id, change) {
+  const prev = state.entries[id], top = state.activity[0];
+  change();
+  const after = state.entries[id];
+  const line = state.activity[0] !== top && state.activity[0];
+  return () => {
+    const now = state.entries[id];
+    if (!prev) delete state.entries[id];
+    else if (!now || !after || now.updatedAt === after.updatedAt) state.entries[id] = prev;
+    else {
+      const back = Object.keys(after).filter((k) => k !== 'media' && k !== 'updatedAt' && after[k] !== prev[k] && now[k] === after[k]);
+      state.entries[id] = { ...now, ...Object.fromEntries(back.map((k) => [k, prev[k]])), updatedAt: Date.now() };
+    }
+    if (line) state.activity = state.activity.filter((a) => a.ts !== line.ts || a.id !== line.id || a.text !== line.text);
+    persist();
+  };
 }
 
 export function bumpProgress(id, delta = 1) {
@@ -239,14 +256,18 @@ export function exportData() {
   return JSON.stringify({ app: 'kinora', version: 1, exportedAt: new Date().toISOString(), entries, activity, settings }, null, 2);
 }
 
+/** Whether a saved title from a file or another device is whole enough to show. */
+export const usableEntry = ([id, e]) => id !== '__proto__' && e?.id === id && Object.hasOwn(STATUSES, e.status) && typeof e.media?.title === 'string' && e.media.id === id;
+
 export function importData(json, { merge = true } = {}) {
   const data = JSON.parse(json);
   if (!data?.entries || typeof data.entries !== 'object') throw new Error('Not a Kinora backup');
+  const incoming = Object.entries(data.entries).map(([id, e]) => [id, e?.media ? { ...e, id, media: { ...e.media, id } } : e]).filter(usableEntry);
   // Restoring into an empty library: the file already is its backup.
   const device = librarySize() ? state.device : { ...state.device, backupAt: Date.parse(data.exportedAt) || Date.now() };
   // A title in both keeps whichever was changed last, so an old backup never undoes newer ratings.
   const entries = merge ? { ...state.entries } : {};
-  for (const [id, e] of Object.entries(data.entries)) {
+  for (const [id, e] of incoming) {
     if (!entries[id] || (e.updatedAt || 0) >= (entries[id].updatedAt || 0)) entries[id] = e;
   }
   state = {
@@ -257,7 +278,7 @@ export function importData(json, { merge = true } = {}) {
     sync: state.sync,
   };
   persist();
-  return Object.keys(data.entries).length;
+  return incoming.length;
 }
 
 /** Empties this browser. Sync stops here first, so clearing one device never clears the others. */
