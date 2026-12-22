@@ -1,7 +1,8 @@
 # Kinora on Apache shared hosting (InfinityFree and similar). Upload with the rest of the site into htdocs.
 
-# HTTPS redirect: turn it on only once the host's SSL certificate is active, or every visitor is sent to an
-# address that doesn't answer. To turn it on, remove the leading "# " from the five lines below.
+# HTTPS redirect: usually not needed. The app itself moves visitors to https when it answers, and takes their library
+# along (js/move.js). This redirect would leave libraries saved under http behind, so turn it on only for a new site,
+# by removing the leading "# " from the five lines below.
 # <IfModule mod_rewrite.c>
 #   RewriteEngine On
 #   RewriteCond %{HTTPS} !=on

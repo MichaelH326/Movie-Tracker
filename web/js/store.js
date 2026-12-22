@@ -34,6 +34,7 @@ const DEFAULT_DEVICE = {
   welcomeClosed: false,
   backupAt: 0,        // when a backup was last downloaded here
   backupNoteAt: 0,    // when the backup note on Home was last put off
+  httpCopy: null,     // the library that came from the http address, as merge.js's baseOf() describes it (move.js)
   syncEnded: false,   // the synced copy was deleted from another device, and Settings should say so
 };
 // Preferences that belong to the library and travel with it when syncing. The rest are about this device.
