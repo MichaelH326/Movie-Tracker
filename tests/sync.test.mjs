@@ -144,3 +144,13 @@ for (const [name, ask] of servers) {
     assert.deepEqual(await ask({ action: 'create', code: newCode(), data: `{"x":"${'a'.repeat(3 * 1024 * 1024)}"}` }), [413, { error: 'big' }]);
   });
 }
+
+test('a library survives being packed into an address and unpacked again', async () => {
+  globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+  globalThis.window ??= { addEventListener() {} };
+  const { packMove, unpackMove } = await import('../web/js/move.js');
+  const data = lib(Array.from({ length: 300 }, (_, i) => entry(i, { notes: `É 🎬 ${i}` })));
+  const packed = await packMove(data);
+  assert.match(packed, /^[\w-]+$/);
+  assert.deepEqual(await unpackMove(packed), data);
+});

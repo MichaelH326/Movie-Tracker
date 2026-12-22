@@ -74,6 +74,10 @@ function unpack(text) {
   try { d = JSON.parse(text); } catch { throw new SyncError('offline'); }
   if (d?.v > FORMAT) throw new SyncError('version'); // written by a newer Kinora: leave it alone
   if (!d?.entries || typeof d.entries !== 'object') throw new SyncError('offline');
+  return cleanLibrary(d);
+}
+/** Only what the app can show, from a library that was written somewhere else. */
+export function cleanLibrary(d) {
   const usable = ([id, e]) => id !== '__proto__' && e?.id === id && STATUSES[e.status] && typeof e.media?.title === 'string' && e.media.id === id;
   return {
     entries: Object.fromEntries(Object.entries(d.entries).filter(usable)),

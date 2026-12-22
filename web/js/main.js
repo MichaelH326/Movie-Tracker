@@ -1,6 +1,7 @@
 import { subscribe, getSettings } from './store.js';
 import { h, icon, loading, errorBox } from './ui.js';
 import { findByImdb, provider, init as initCatalog } from './api.js';
+import { arriveOnHttps, leaveHttp } from './move.js';
 import { startSync, readCode, setInvitation } from './sync.js';
 import home from './views/home.js';
 import browse from './views/browse.js';
@@ -106,6 +107,8 @@ history.scrollRestoration = 'manual'; // pages are drawn after the browser would
 // Each history entry gets a key. Leaving a page remembers its scroll (and each sideways row's), and Back/Forward
 // to it puts you exactly where you were; a new navigation starts at the top. Five tabs are always one tap away,
 // genres are on Browse, and any title, person or genre is linked from the pages around it: three taps at most.
+await arriveOnHttps(); // before anything reads the address or the library
+leaveHttp();
 // A sync link from another device (?sync=CODE): keep the code out of the address and history, and open Settings to confirm.
 const invited = readCode(new URLSearchParams(location.search).get('sync') || '');
 if (invited) {
