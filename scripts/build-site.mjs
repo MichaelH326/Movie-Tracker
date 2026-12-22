@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { build } from 'esbuild';
+import { bundleFirebase } from './build-firebase.mjs';
 
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist', { recursive: true });
@@ -21,13 +22,16 @@ await build({
 const modules = (await readdir('web/js', { recursive: true })).filter((f) => f.endsWith('.js')).map((f) => `js/${f.replaceAll('\\', '/')}`);
 const boot = (await readFile('web/js/boot.js', 'utf8')).trim();
 let main = await readFile('dist/bundle/main.js', 'utf8');
+// Firebase stays a file of its own, beside the script: only people who sign in download it.
+await bundleFirebase('dist/bundle/firebase.js');
+const firebase = await readFile('dist/bundle/firebase.js', 'utf8');
 let css = await readFile('web/css/app.css', 'utf8');
 await rm('dist/bundle', { recursive: true });
 
 // The script and stylesheet live in a folder named after their contents, assets/<build id>/. A deploy only ever writes
 // new file names, so nobody gets a mix of old and new files, a file the host once stored broken can't linger, and
 // browsers may keep them for good. Old build folders are removed by the deploy workflow.
-const v = createHash('sha1').update(main).update(css).digest('hex').slice(0, 10);
+const v = createHash('sha1').update(main).update(css).update(firebase).digest('hex').slice(0, 10);
 const A = `assets/${v}`;
 const swap = (text, from, to, what) => {
   if (!text.includes(from)) throw new Error(`build-site: ${what} not found`);
@@ -35,9 +39,12 @@ const swap = (text, from, to, what) => {
 };
 // Data and fonts stay at the site root: up from assets/<id>/js/ and assets/<id>/css/.
 main = swap(main, '../data/', '../../../data/', 'the data path in api.js');
+main = swap(main, '../vendor/firebase.js', './firebase.js', 'the Firebase path in account.js');
 css = swap(css, '../fonts/', '../../../fonts/', 'the font path in app.css');
+await rm('dist/site/vendor', { recursive: true, force: true }); // a local copy for running from web/
 for (const d of ['js', 'css']) { await rm(`dist/site/${d}`, { recursive: true }); await mkdir(`dist/site/${A}/${d}`, { recursive: true }); }
 await writeFile(`dist/site/${A}/js/main.js`, `/* Kinora build ${v} */\n${main}`);
+await writeFile(`dist/site/${A}/js/firebase.js`, firebase);
 await writeFile(`dist/site/${A}/css/app.css`, `/* Kinora build ${v} */\n${css}`);
 await writeFile('dist/site/assets/.htaccess', `# These names change with their contents, so browsers can keep the files.
 <IfModule mod_headers.c>

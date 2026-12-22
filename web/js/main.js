@@ -1,4 +1,4 @@
-import { subscribe, getSettings } from './store.js';
+import { subscribe, getSettings, updateDevice } from './store.js';
 import { h, icon, loading, errorBox, emptyState } from './ui.js';
 import { findByImdb, provider, init as initCatalog } from './api.js';
 import { arriveOnHttps, leaveHttp } from './move.js';
@@ -117,6 +117,12 @@ leaveHttp();
 const invited = readCode(new URLSearchParams(location.search).get('sync') || brought);
 if (invited) {
   setInvitation(invited);
+  history.replaceState(null, '', `${location.pathname}#/settings?at=sync`);
+}
+// Accounts can be tried before they're open to everyone (firebase-config.js): ?accounts=on, or off again.
+const trying = new URLSearchParams(location.search).get('accounts');
+if (trying) {
+  updateDevice({ tryAccounts: trying === 'on' });
   history.replaceState(null, '', `${location.pathname}#/settings?at=sync`);
 }
 const places = new Map();

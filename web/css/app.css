@@ -78,7 +78,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .icon-btn.active { background: var(--raised); }
 @media (hover: hover) { .icon-btn:hover { background: var(--raised); } }
 .icon-btn .icon { width: 21px; height: 21px; }
-input[type='text'], input[type='search'], input[type='password'], input[type='number'], input[type='date'], input[type='url'], select, textarea {
+input[type='text'], input[type='search'], input[type='password'], input[type='email'], input[type='number'], input[type='date'], input[type='url'], select, textarea {
   min-width: 0; height: 44px; padding: 0 var(--s3); border: 0; border-radius: var(--r-2); background: var(--raised); color: var(--heading);
   box-shadow: inset 0 0 0 1px var(--line); font-size: 16px;
 }
@@ -738,6 +738,11 @@ a.col:hover .col-bar { filter: brightness(1.3); }
 .sync-state.waiting::before { background: var(--st-paused); }
 .sync-join { flex-wrap: wrap; }
 .sync-join input { min-width: 0; flex: 1 1 240px; }
+.sync-note { margin: var(--s3) 0 0; }
+.sync-links { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: 0; }
+.sync-move { align-items: center; margin-top: var(--s3); }
+.sign-in { display: grid; gap: var(--s3); max-width: 420px; }
+.google-mark { display: inline-flex; padding: 2px; border-radius: 50%; background: #fff; }
 .sync-add { display: flex; gap: var(--s5); margin: var(--s2) 0 var(--s4); }
 .sync-add .qr, .sync-scan { display: none; } /* a phone's own screen can't be scanned by it, and a computer won't */
 .sync-code { color: var(--heading); font-size: var(--t-l); font-weight: 600; letter-spacing: 0.04em; user-select: all; overflow-wrap: anywhere; }
