@@ -1,6 +1,6 @@
 // Person page: who they are, what they're known for, everything they've been in (by role), and who they
 // work with most. Layout after AniList's staff pages, with Kitsu-style sections.
-import { getSettings } from '../store.js';
+import { getSettings, getEntry } from '../store.js';
 import { h, icon, poster, titleHref, personCard, shelf, planButton, onImageFail } from '../ui.js';
 import { person } from '../api.js';
 
@@ -36,6 +36,7 @@ export default async function personView({ params: [id], query }) {
 
   const a = age(p.born, p.died);
   const titles = new Set(credits.map((c) => c.media.id)).size;
+  const seen = new Set(credits.map((c) => c.media.id).filter((x) => getEntry(x)?.status === 'completed')).size;
   const st = p.stats;
   // One line of facts, the same as a title page.
   const facts = [
@@ -43,6 +44,7 @@ export default async function personView({ params: [id], query }) {
     p.died && `Died ${fmtDate(p.died)}${a != null ? ` (aged ${a})` : ''}`,
     !p.born && p.birthplace && `Born in ${p.birthplace}`,
     titles > 0 && `${titles} title${titles === 1 ? '' : 's'}${st?.firstYear ? `, ${st.firstYear === st.lastYear ? st.firstYear : `${st.firstYear}–${st.lastYear}`}` : ''}`,
+    seen > 0 && `You’ve seen ${seen}`,
   ].filter(Boolean);
   const role = p.department === 'Acting' ? 'Actor' : p.department === 'Voice' ? 'Voice actor' : p.department === 'Directing' ? 'Director' : p.department;
   const about = p.description || p.occupations?.join(', ') || role;
@@ -87,7 +89,7 @@ export default async function personView({ params: [id], query }) {
   if (p.stats?.genres?.length) {
     const max = p.stats.genres[0].count;
     page.append(h('section.shelf', h('header.shelf-head', h('h2', 'Genres')), h('div.bars', p.stats.genres.map((g) => h('div.bar-row',
-      h('span.bar-label', g.name), h('span.bar-track', h('span.bar-fill', { style: { width: `${(g.count / max) * 100}%` } })), h('span.bar-value', g.count))))));
+      h('a.bar-label', { href: `#/genre/${encodeURIComponent(g.name)}` }, g.name), h('span.bar-track', h('span.bar-fill', { style: { width: `${(g.count / max) * 100}%` } })), h('span.bar-value', g.count))))));
   }
   return h('div.person-root', hero, page);
 }
@@ -104,7 +106,7 @@ function creditRow(c) {
   const m = c.media;
   return h('li.credit-row',
     h('span.credit-year', m.year || '—'),
-    h('a.credit-cover', { href: titleHref(m), tabIndex: -1 }, poster(m, 'xs')),
+    h('a.credit-cover', { href: titleHref(m), tabIndex: -1, 'aria-hidden': 'true' }, poster(m, 'xs')),
     h('div.credit-main',
       h('a.credit-title', { href: titleHref(m) }, m.title),
       h('div.credit-role', c.group === 'Acting' ? (c.character ? `as ${c.character}` : 'Cast') : c.group === 'Voice' ? (!c.character ? 'Voice' : /voice/i.test(c.character) ? c.character : `voice of ${c.character}`) : c.role, m.type === 'tv' ? h('span.credit-type', 'TV') : null)),

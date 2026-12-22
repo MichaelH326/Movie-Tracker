@@ -2,7 +2,7 @@
 
 import {
   STATUSES, STATUS_ORDER, statusLabel, getEntry, saveEntry, removeEntry, getSettings,
-  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, restoreEntry,
+  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today,
 } from './store.js';
 import { attachCover } from './covers.js';
 
@@ -126,7 +126,7 @@ function posterArt(media, wrap) {
   wrap.style.setProperty('--ac', accent);
   wrap.style.setProperty('--ink', ink);
   wrap.style.setProperty('--k', k);
-  wrap.style.setProperty('--fit', `${80 / (longest * 0.64)}cqw`); // the text column is 80cqw wide
+  wrap.style.setProperty('--fit', `${80 / (longest * 0.7)}cqw`); // the text column is 80cqw wide
   wrap.style.setProperty('--r', `${(n >> 4) % 60 - 30}deg`);
   wrap.style.setProperty('--x', `${38 + ((n >> 8) % 34)}%`);
   // Layout lives on an inner element: the poster is the size container, and a container's own
@@ -147,6 +147,8 @@ export function onImageFail(img, giveUp) {
   img.addEventListener('error', function retry() {
     if (retried) { img.removeEventListener('error', retry); giveUp(); return; }
     retried = true;
+    img.style.visibility = 'hidden'; // no broken-image icon while waiting
+    img.addEventListener('load', () => { img.style.visibility = ''; }, { once: true });
     const src = img.src;
     setTimeout(() => { if (img.isConnected) { img.removeAttribute('src'); img.src = src; } else giveUp(); }, 1200 + Math.random() * 1800);
   });
@@ -181,7 +183,10 @@ export function metaLine(media) {
 
 export const runtime = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`);
 
-/** Poster card used in browse grids and rows. Shows list status and a quick-add button. */
+/**
+ * Poster card used in browse grids and rows. Shows list status and a quick-add button. The title's link covers the card
+ * (.cover-link) and the button sits on top: a button inside a link can't be reached with VoiceOver.
+ */
 export function card(media) {
   const entry = getEntry(media.id);
   // "+" opens a small status picker instead of silently choosing a list.
@@ -193,38 +198,91 @@ export function card(media) {
   }, icon(entry ? 'edit' : 'plus'));
 
   const [, accent] = paletteFor(media);
-  const el = h('a.card', { href: titleHref(media), style: { '--card-ac': accent } },
+  return h('div.card', { style: { '--card-ac': accent } },
     h('div.card-art', poster(media), quick,
       entry && (entry.status === 'completed' && entry.score
-        ? h('span.card-status.scored', { 'aria-label': `Your rating: ${formatScore(entry.score)}` }, getSettings().scoreFormat === 'star5' ? null : icon('star'), formatScore(entry.score))
+        ? h('span.card-status.scored', { role: 'img', 'aria-label': `Your rating: ${formatScore(entry.score)}` }, getSettings().scoreFormat === 'star5' ? null : icon('star'), formatScore(entry.score))
         : h('span.card-status', { style: { '--c': STATUSES[entry.status].color } }, statusLabel(entry.status, media.type))),
       entry && media.type === 'tv' && media.episodes ? h('span.card-progress', h('span', { style: { width: `${Math.min(100, (entry.progress / media.episodes) * 100)}%` } })) : null),
-    h('div.card-title', media.title),
-    h('div.card-meta', metaLine(media)),
-    cardPopover(media));
-  // Open the popover on whichever side has room.
-  el.addEventListener('mouseenter', () => {
-    const r = el.getBoundingClientRect();
-    el.classList.toggle('pop-left', window.innerWidth - r.right < 300);
-  });
-  return el;
+    h('a.card-title.cover-link', { href: titleHref(media) }, media.title),
+    h('div.card-meta', metaLine(media)));
 }
 
-/** AniList-style hover card: date and score up top, then format, length, credit and genre chips. */
-function cardPopover(media) {
-  const isTv = media.type === 'tv';
-  const when = media.date ? new Date(`${media.date}T00:00:00Z`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', timeZone: 'UTC' }) : media.year || '';
-  const length = isTv ? (media.episodes ? `${media.episodes} episodes` : '') : media.runtime ? runtime(media.runtime) : '';
-  return h('div.card-pop', { 'aria-hidden': 'true' },
-    h('div.pop-head', h('span.pop-date', when), media.rating ? h('span.pop-score', icon('star'), `${media.rating}%`) : null),
-    media.director && h('div.pop-credit', media.director.split(', ')[0]),
-    h('div.pop-format', [isTv ? 'TV Show' : 'Movie', length].filter(Boolean).join(' ⋅ ')),
-    media.genres?.length ? h('div.pop-genres', media.genres.slice(0, 3).map((g) => h('span', g))) : null);
+/**
+ * A list that may hold a thousand titles. Past the first screens, each batch keeps its space and is drawn as it comes
+ * near the screen, so opening a big library on a phone doesn't wait for rows nobody is looking at. `tall` guesses the
+ * height of a batch of n items, which keeps the scroll position right when you come back to the page. Once a batch has
+ * been drawn its real height is used, so changing a title far down a list doesn't move the ones around it.
+ */
+const drawnHeights = new Map();
+export function longList(cls, items, draw, tall, batch = 48) {
+  if (items.length <= batch * 2 || !('IntersectionObserver' in window)) return h(cls, items.map(draw));
+  const near = new IntersectionObserver((seen) => {
+    for (const { isIntersecting, target } of seen) {
+      if (!isIntersecting) continue;
+      near.unobserve(target);
+      target.append(...target._items.map(draw));
+      target.style.minHeight = '';
+      if (target._items.length === batch) drawnHeights.set(target._key, target.offsetHeight);
+    }
+  }, { rootMargin: '1500px 0px' });
+  const parts = [];
+  for (let i = 0; i < items.length; i += batch) {
+    const part = items.slice(i, i + batch);
+    if (!i) { parts.push(h(cls, part.map(draw))); continue; }
+    const key = `${cls} ${i} ${window.innerWidth}`;
+    const later = h(cls, { style: { minHeight: `${(part.length === batch && drawnHeights.get(key)) || tall(part.length)}px` } });
+    later._key = key;
+    later._items = part;
+    near.observe(later);
+    parts.push(later);
+  }
+  return h('div.long-list', parts);
+}
+const ROW = 89; // a library row with its line
+export const rowsTall = (n) => n * ROW;
+/** As the .grid rules in app.css lay cards out. */
+export function gridTall(n) {
+  const wide = Math.min(window.innerWidth, 1400), side = window.innerWidth < 600 ? 32 : window.innerWidth < 900 ? 48 : 80;
+  const [cols, gap] = window.innerWidth < 600 ? [3, 12] : [Math.floor((wide - side + 16) / ((window.innerWidth < 1200 ? 140 : 160) + 16)), 16];
+  return Math.ceil(n / cols) * (((wide - side - gap * (cols - 1)) / cols) * 1.5 + 76);
 }
 
 export function cardGrid(items, empty = 'Nothing here yet.') {
   if (!items.length) return h('p.empty', empty);
   return h('div.grid', items.map(card));
+}
+
+/** The first `upTo` pages of a list together, so Back or a shared link shows everything that was on screen. */
+export async function loadPages(load, upTo) {
+  const page = Math.min(Math.max(1, Number(upTo) || 1), 10); // a hand-typed page can't ask for hundreds at once
+  const results = await Promise.all(Array.from({ length: page }, (_, i) => load(i + 1)));
+  return { ...results[0], page, items: results.flatMap((r) => r.items) };
+}
+
+/**
+ * The button under every long list: adds the next page below what's there. `add(items, page)` draws the new ones, and
+ * the address keeps the page number (without a new Back step), so returning here finds the same list.
+ */
+export function showMore({ page, totalPages, load, add, hrefFor, label = () => 'Show more' }) {
+  if (page >= totalPages) return null;
+  const button = h('button.btn-ghost', { type: 'button', onclick: async () => {
+    button.disabled = true;
+    button.textContent = 'Loading…';
+    try {
+      const { items } = await load(page + 1);
+      if (!button.isConnected) return; // they've moved on to another page
+      add(items, ++page);
+      history.replaceState(history.state, '', hrefFor(page));
+      if (page >= totalPages) { nav.remove(); return; }
+      button.textContent = label(page);
+    } catch {
+      button.textContent = 'Couldn’t load more. Try again';
+    }
+    button.disabled = false;
+  } }, label(page));
+  const nav = h('div.pager', button);
+  return nav;
 }
 
 export function shelf(title, items, moreHref) {
@@ -249,7 +307,9 @@ export function loading() {
 }
 
 export function errorBox(err) {
-  return h('div.error-box', h('strong', 'Couldn’t load this.'), h('p', err.message || String(err)), h('a', { href: '#/settings' }, 'Check settings'));
+  return h('div.error-box', { role: 'alert' }, h('strong', 'Couldn’t load this.'), h('p', err.message || String(err)),
+    h('div.row', err.unreachable && h('button.btn-ghost.small', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:retry')) }, 'Try again'),
+      h('a.btn-ghost.small', { href: '#/settings' }, 'Settings')));
 }
 
 // ---------- toast ----------
@@ -263,6 +323,12 @@ export function toast(msg, { action, onAction } = {}) {
   const stay = action ? 6000 : 2600; // long enough to reach the button
   setTimeout(() => t.classList.add('out'), stay);
   setTimeout(() => t.remove(), stay + 400);
+}
+
+/** Which bar of the score chart a score belongs to, counted from 1 (tens on the 100-point scale). */
+export function scoreBucket(score100) {
+  const v = toDisplayScore(score100);
+  return Math.max(1, Math.ceil(getSettings().scoreFormat === 'point100' ? v / 10 : v));
 }
 
 // ---------- entry editor ----------
@@ -350,7 +416,7 @@ export function entryEditor(media, { onDone } = {}) {
     h('div.editor-actions',
       fav,
       h('span.spacer'),
-      existing && h('button.btn-ghost.danger', { type: 'button', onclick: () => { removeEntry(media.id); toast('Removed from list'); onDone?.('removed'); } }, 'Remove'),
+      existing && h('button.btn-ghost.danger', { type: 'button', onclick: () => { onDone?.('removed'); remove(media); } }, 'Remove'),
       h('button.btn', { type: 'submit' }, existing ? 'Save' : 'Add to list')));
   return form;
 }
@@ -393,6 +459,12 @@ export function plusOne(entry) {
 
 export { formatScore, statusLabel };
 
+/** Removing a title also takes its rating, dates and notes, so it can always be undone. */
+function remove(media) {
+  const undo = undoable(media.id, () => removeEntry(media.id));
+  toast(`Removed “${media.title}”`, { action: 'Undo', onAction: undo });
+}
+
 // ---------- status picker & quick rating ----------
 
 let openPicker = null;
@@ -403,8 +475,9 @@ export function statusPicker(media, anchor, { onDone } = {}) {
   const choose = (status) => {
     close();
     if (status === 'completed' && entry?.status !== 'completed') { markWatched(media); return; }
-    saveEntry(media, { status });
-    toast(`${media.title}: ${statusLabel(status, media.type)}`);
+    if (status === entry?.status) return;
+    const undo = undoable(media.id, () => saveEntry(media, { status }));
+    toast(`${media.title}: ${statusLabel(status, media.type)}`, { action: 'Undo', onAction: undo });
   };
   const menu = h('div.picker', { role: 'menu', 'aria-label': `List status for ${media.title}` },
     h('div.picker-title', entry ? 'Move to' : 'Add to'),
@@ -413,8 +486,9 @@ export function statusPicker(media, anchor, { onDone } = {}) {
       onclick: (e) => { e.preventDefault(); e.stopPropagation(); choose(s); },
     }, statusLabel(s, media.type), entry?.status === s ? icon('check') : null)),
     h('hr'),
+    entry?.status === 'completed' && media.type === 'movie' && h('button.picker-item.plain', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); watchedAgain(media); } }, icon('check'), 'Watched it again'),
     h('button.picker-item.plain', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); openEditor(media); } }, icon('edit'), 'Rating, dates & notes…'),
-    entry && h('button.picker-item.plain.danger', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); removeEntry(media.id); toast('Removed from your library'); close(); } }, 'Remove from library'));
+    entry && h('button.picker-item.plain.danger', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); remove(media); } }, 'Remove from library'));
   // Phones get a bottom sheet with a backdrop; larger screens a small menu under the button.
   const sheet = matchMedia('(max-width: 720px)').matches;
   const backdrop = sheet ? h('div.sheet-backdrop', { onclick: () => close() }) : null;
@@ -427,6 +501,7 @@ export function statusPicker(media, anchor, { onDone } = {}) {
   const esc = (e) => { if (e.key === 'Escape') { close(); anchor.focus({ preventScroll: true }); } };
   if (sheet) {
     menu.classList.add('sheet');
+    document.querySelector('.toasts')?.replaceChildren(); // they'd cover its buttons
     menu.prepend(h('div.sheet-title', media.title));
     document.body.append(backdrop, menu);
   } else {
@@ -476,12 +551,19 @@ export const quickRating = (media) => ratingScale(getEntry(media.id)?.score || 0
 
 /** Mark as watched, then offer the rating while it's fresh. The title page already shows the scale, so there it only confirms. */
 export function markWatched(media) {
-  const prev = getEntry(media.id);
-  const entry = saveEntry(media, { status: 'completed' });
-  const undo = () => { restoreEntry(media.id, prev); toast('Undone'); };
+  const restore = undoable(media.id, () => saveEntry(media, { status: 'completed' }));
+  const entry = getEntry(media.id);
+  const undo = () => { restore(); toast('Undone'); };
   const done = `Marked “${media.title}” as ${statusLabel('completed', media.type).toLowerCase()}`;
   if (entry.score || location.hash.startsWith(`#/title/${media.id}`)) toast(done, { action: 'Undo', onAction: undo });
   else ratePrompt(media, { undo });
+}
+
+/** Another viewing: count it and move the date to today. */
+function watchedAgain(media) {
+  const rewatches = (getEntry(media.id).rewatches || 0) + 1;
+  const undo = undoable(media.id, () => saveEntry(media, { rewatches, finishedAt: today() }));
+  toast(`Seen ${rewatches + 1} times`, { action: 'Undo', onAction: undo });
 }
 
 let closePrompt = null;
@@ -494,7 +576,9 @@ export function ratePrompt(media, { undo } = {}) {
       h('div.rp-copy', undo && h('div.rp-done', icon('check'), 'Marked as ', statusLabel('completed', media.type).toLowerCase()), h('div.rp-title', media.title)),
       h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: () => close() }, icon('x'))),
     ratingScale(getEntry(media.id)?.score || 0, (v) => { close(); rate(media, v); }, { label: 'How was it?' }),
-    undo && h('button.rp-undo', { type: 'button', onclick: () => { close(); undo(); } }, 'Undo'));
+    undo && h('div.rp-actions',
+      h('button.rp-undo', { type: 'button', onclick: () => { close(); openEditor(media); } }, 'Change the date'),
+      h('button.rp-undo', { type: 'button', onclick: () => { close(); undo(); } }, 'Undo')));
   const esc = (e) => { if (e.key === 'Escape') close(); };
   function close() { el.remove(); closePrompt = null; document.removeEventListener('keydown', esc); window.removeEventListener('hashchange', close); }
   document.addEventListener('keydown', esc);

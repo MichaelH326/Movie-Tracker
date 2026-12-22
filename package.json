@@ -12,11 +12,15 @@
     "build:ext": "node scripts/build-extension.mjs",
     "test": "node --test tests/*.test.mjs",
     "snapshot": "node scripts/export-snapshot.mjs",
+    "prebuild:site": "npm ci --no-audit --no-fund",
     "build:site": "node scripts/build-site.mjs",
     "export:mysql": "node scripts/export-mysql.mjs"
   },
   "license": "MIT",
   "engines": {
     "node": ">=22.13"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

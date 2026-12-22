@@ -4,7 +4,7 @@ A clean, local-first tracker for movies, and for TV shows if you want them. It's
 
 It ships as three things from one codebase:
 
-- **Website**: a static app in `web/`, with no build step.
+- **Website**: a static app in `web/`. It runs as it is, without a build step; the published site is bundled into one script.
 - **Installable app (PWA)**: install it from the browser; it works offline.
 - **Browser extension** (Chrome/Edge/Brave, Manifest V3): a popup for quick adding and +1 episode, a right-click "Search Kinora", and a "Track" button on IMDb title pages.
 
@@ -20,7 +20,18 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Home**: what you left unfinished (still watching, or watched but not rated), Up next, a few suggestions, then popular titles and new releases.
 - **Stats**: time watched, mean score, score distribution, top genres with average score, release decades, titles finished per month, highest rated and favourites.
 - **Browse and search**: popular, recent, coming soon, award winners and classics (airing now and top rated for shows), with genre and sort filters, all from Kinora's own catalog.
-- **Your data**: everything is stored in your browser, so each device has its own library. There is no account and no server. Settings has a backup you can download and restore, here or on another device; Home mentions it once there's a library worth keeping.
+- **Your data**: everything is stored in your browser, and there is no account. Each device has its own library unless you turn on **sync** (see below). Settings has a backup you can download and restore, here or on another device; Home mentions it once there's a library worth keeping.
+
+## Sync between devices
+
+Off until someone turns it on in **Settings → Your library**. That stores a copy of the library on the Kinora server under a random 20-character code; entering the code (or opening its link, or scanning the QR code) on another device combines the two libraries and keeps them the same from then on. Titles, scores, notes, activity, the score format and the TV shows setting are synced. Theme, catalog settings and the TMDB key stay on each device.
+
+- **Nothing is overwritten.** Each device remembers a fingerprint of what it last synced, so a merge knows who added, changed or removed a title (`web/js/merge.js`). If both devices changed the same title, the later change wins, and notes from the other are kept. The first sync never removes anything.
+- **The server only stores the latest copy** and refuses a write based on an older one; the device then merges again (`web/js/sync.js`, `web/api/sync.php`, `server/sync.mjs`).
+- **The code is the only key.** Anyone who has it can read and change that library. The server stores it hashed, but the library itself isn't encrypted there. Use HTTPS on a public site: without it, the code and the library cross the network in the clear.
+- Clearing a library turns sync off on that device first. **Delete the synced copy** removes it from the server, and every device keeps its own library.
+
+On PHP hosting the copies live in the table `sync_libraries`, created on first use and never touched by catalog installs. The Node server keeps them in `data/sync.db`. Sync isn't a backup: a title you remove is removed everywhere.
 
 ## The catalog: Kinora's own open-data database
 
@@ -105,7 +116,7 @@ Set `KINORA_CONTACT` to a URL or email address of your own so the APIs' operator
 
 ### API
 
-The server (`server/index.mjs`, no dependencies, Node ≥ 22.13 for built-in SQLite) serves the web app and a read-only JSON API. CORS is open, so the extension and other front ends can use it.
+The server (`server/index.mjs`, no dependencies, Node ≥ 22.13 for built-in SQLite) serves the web app, a read-only JSON API and library sync. CORS is open, so the extension and other front ends can use it.
 
 | Endpoint | |
 |---|---|
@@ -115,6 +126,7 @@ The server (`server/index.mjs`, no dependencies, Node ≥ 22.13 for built-in SQL
 | `GET /api/discover/:type?genre=&sort=` | Sort by `popularity`, `newest`, `oldest`, `title` or `rating` |
 | `GET /api/title/:id` | Full record, recommendations, external links, attribution |
 | `GET /api/find/imdb/:tt` | IMDb ID → title (used by the extension's IMDb button) |
+| `POST /api/sync` | Synced libraries: `create`, `pull`, `push` and `delete`, described in `web/api/sync.php` |
 
 ### How the app picks a catalog
 
@@ -137,6 +149,8 @@ straight from Wikimedia and TVmaze.
 npm run snapshot      # optional: refresh the bundled catalog from your database
 npm run build:site    # → dist/site/ and dist/kinora-site.zip
 ```
+
+The build uses one development dependency, esbuild, which `npm run build:site` installs by itself.
 
 Upload the **contents** of `dist/site/` (or the zip, extracted) into the host's public folder. On InfinityFree that is
 `htdocs`: delete the placeholder files there first, then upload with the control panel's Online File Manager or an FTP
@@ -163,7 +177,8 @@ Hosts like InfinityFree can't run Node, but they do run PHP with MySQL. `web/api
 4. asks the live API for its totals and fails the run if they don't match the catalog.
 
 The site then searches and browses all titles and people; the bundled catalog remains the fallback if the API is
-unreachable. The database takes about 200 MB. To test locally: copy `web/api/config.sample.php` to `config.php`, then
+unreachable. Answers are kept on the device: a page seen in the last day opens from the saved copy and is refreshed in
+the background, and older copies are used when there's no connection. The database takes about 200 MB. To test locally: copy `web/api/config.sample.php` to `config.php`, then
 `php -S 127.0.0.1:8788 -t web tests/php-router.php`.
 
 ## Browser extension
@@ -184,6 +199,10 @@ web/
   css/app.css                               all styling (dark and light themes)
   js/store.js                               library, settings, activity, scores, import/export
   js/api.js                                 catalog providers: Kinora server, TMDB, demo
+  js/sync.js, js/merge.js                   library sync: when and how, and merging two copies
+  js/saved.js                               catalog answers kept on the device, for repeat visits and offline
+  js/boot.js                                runs first: theme, first requests, recovery when a file arrives empty
+  fonts/                                    Archivo (SIL Open Font License), served by the site itself
   js/match.js                               search matching: spacing, years, typos, ranking
   js/seed.js                                demo catalog
   js/ui.js                                  DOM helper, cards, entry editor, toasts

@@ -1,41 +1,89 @@
-// Offline shell: app files and the bundled catalog are cached (stale-while-revalidate), and poster and
-// photo images are cached the first time they're shown, so an installed Kinora keeps working offline.
-const CACHE = 'kinora-v2';
+// Offline shell: the app's files are cached, and poster and photo images are cached the first
+// time they're shown, so an installed Kinora keeps working offline. Catalog pages you've seen are kept by the app itself
+// (js/saved.js), and the 6 MB bundled catalog is cached only if it's ever used, so installing stays small on a phone.
+const CACHE = 'kinora-v4';
+// The build (scripts/build-site.mjs) points this at the bundled script, and fails if a module is missing from the list.
 const SHELL = [
-  './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
-  'js/main.js', 'js/store.js', 'js/api.js', 'js/match.js', 'js/seed.js', 'js/ui.js', 'js/covers.js', 'js/backup.js',
-  'js/views/home.js', 'js/views/browse.js', 'js/views/search.js', 'js/views/detail.js', 'js/views/library.js',
+  './', 'css/app.css', 'manifest.webmanifest', 'fonts/archivo-latin.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
+  'js/boot.js', 'js/main.js', 'js/store.js', 'js/api.js', 'js/saved.js', 'js/host.js', 'js/match.js', 'js/seed.js', 'js/ui.js', 'js/covers.js', 'js/backup.js', 'js/importer.js',
+  'js/sync.js', 'js/merge.js', 'js/qr.js', 'js/views/sync.js',
+  'js/views/home.js', 'js/views/browse.js', 'js/views/genres.js', 'js/views/search.js', 'js/views/detail.js', 'js/views/library.js',
   'js/views/stats.js', 'js/views/settings.js', 'js/views/top.js', 'js/views/people.js', 'js/views/person.js',
-  'data/snapshot.json',
 ];
+const MAX_IMAGES = 400;
 const IMAGE_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org', 'static.tvmaze.com', 'image.tmdb.org'];
 
+/**
+ * Only real files are kept. The host can answer "OK" with an empty file, or with the page of its browser check instead
+ * of the file, and a cached copy of either would leave a blank page on every visit.
+ */
+async function isReal(res, page = false) {
+  if (!res.ok) return false;
+  const html = (res.headers.get('content-type') || '').includes('text/html');
+  const text = await res.clone().text();
+  return page ? text.includes('id="app"') : !html && text.length > 0;
+}
+const isPage = (path) => path === './';
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(SHELL.map(async (path) => {
+    const res = await fetch(path, { cache: 'reload' });
+    if (!(await isReal(res, isPage(path)))) throw new Error(`${path} didn't arrive`); // tried again on the next visit
+    await c.put(path, res);
+  }))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== CACHE + '-img').map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
+/**
+ * Opening Kinora asks the site first: that gives the newest version straight after an update, and passes the host's
+ * browser check, without which the catalog doesn't answer. No connection, or a slow one: the cached page.
+ */
+async function openPage(e) {
+  const c = await caches.open(CACHE);
+  const net = fetch(e.request).then(async (res) => { if (await isReal(res, true)) await c.put('./', res.clone()); return res; });
+  e.waitUntil(net.catch(() => {}));
+  const cached = await c.match('./');
+  if (!cached) return net;
+  return Promise.race([net.catch(() => cached), new Promise((resolve) => setTimeout(resolve, 3000, cached))]);
+}
+
+/** Scripts and styles have their contents in their address, so the cached copy is right; other files are refreshed behind it. */
+async function appFile(e, url) {
+  const c = await caches.open(CACHE);
+  const again = url.searchParams.has('retry'); // boot.js: the last copy was no good
+  const hit = again ? null : await c.match(e.request, { ignoreSearch: true });
+  if (hit && url.pathname.includes('/assets/')) return hit;
+  const net = fetch(e.request).then(async (res) => { if (await isReal(res)) await c.put(url.origin + url.pathname, res.clone()); return res; });
+  if (!hit) return net;
+  e.waitUntil(net.catch(() => {}));
+  return hit;
+}
+
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   if (url.origin === location.origin) {
     if (url.pathname.includes('/api/')) return; // a catalog server, if there is one, is always asked live
-    // Stale-while-revalidate for app files.
-    e.respondWith(caches.open(CACHE).then(async (c) => {
-      const hit = await c.match(e.request, { ignoreSearch: true });
-      const net = fetch(e.request).then((res) => { if (res.ok) c.put(e.request, res.clone()); return res; }).catch(() => hit);
-      return hit || net;
-    }));
+    if (e.request.mode === 'navigate') {
+      if (url.pathname === new URL('./', location.href).pathname) e.respondWith(openPage(e));
+      return;
+    }
+    e.respondWith(appFile(e, url));
   } else if (IMAGE_HOSTS.includes(url.hostname)) {
     // Posters and photos rarely change: cache-first.
     e.respondWith(caches.open(CACHE + '-img').then(async (c) => {
       const hit = await c.match(e.request);
       if (hit) return hit;
       const res = await fetch(e.request);
-      if (res.ok || res.type === 'opaque') c.put(e.request, res.clone());
+      if (res.ok || res.type === 'opaque') {
+        c.put(e.request, res.clone())
+          .then(() => c.keys())
+          .then((keys) => Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_IMAGES)).map((k) => c.delete(k)))) // oldest first
+          .catch(() => {});
+      }
       return res;
     }));
   }

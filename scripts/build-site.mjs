@@ -6,57 +6,61 @@ import { cp, rm, mkdir, readdir, stat, readFile, writeFile } from 'node:fs/promi
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { build } from 'esbuild';
 
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist', { recursive: true });
 await cp('web', 'dist/site', { recursive: true });
 
-// Cache busting. Some hosts (InfinityFree among them) tell browsers to keep .js and .css for 30 days whatever the
-// site asks, so an update can leave a visitor with a mix of old and new modules and a blank page. Every reference to
-// a script, the stylesheet and the catalog gets ?v=<build id>, so each deploy is fetched fresh as a whole.
-const sources = [];
-async function collect(dir) {
-  for (const name of await readdir(dir)) {
-    const p = join(dir, name);
-    if ((await stat(p)).isDirectory()) await collect(p);
-    else sources.push(p);
-  }
-}
-await collect('dist/site');
-const hash = createHash('sha1');
-for (const p of sources.sort()) hash.update(p).update(await readFile(p));
-const v = hash.digest('hex').slice(0, 10);
-for (const p of sources.filter((f) => f.endsWith('.js') && !f.endsWith('sw.js'))) {
-  const code = await readFile(p, 'utf8');
-  // static imports, re-exports and dynamic import() of relative modules
-  await writeFile(p, code.replace(/((?:from|import)\s*\(?\s*)(['"])(\.{1,2}\/[^'"?]+\.js)\2/g, `$1$2$3?v=${v}$2`));
-}
-// Stamp every script and stylesheet with the build id, so each deploy re-sends them all (a file that once arrived
-// broken on the host can't linger because its content looked unchanged).
-for (const p of sources.filter((f) => /\.(js|css)$/.test(f))) {
-  const code = await readFile(p, 'utf8');
-  await writeFile(p, `/* Kinora build ${v} */\n${code}`);
-}
-// Each build's scripts and stylesheet live in their own folder, assets/<build id>/, so a deploy only ever writes new
-// file names. Free hosts can keep a file broken after a failed transfer, and some caches ignore query strings; neither
-// can touch a file name that didn't exist before. Old build folders are removed by the deploy workflow.
+// The app's modules become one minified script. As separate files, a phone waited on some 25 requests in four waves
+// before anything showed, and every file was one more that the host could deliver empty.
+await build({
+  entryPoints: ['web/js/main.js'], outfile: 'dist/bundle/main.js', bundle: true, format: 'esm', minify: true,
+  target: ['safari16.4', 'chrome111', 'firefox113'], legalComments: 'none', logLevel: 'warning',
+});
+const modules = (await readdir('web/js', { recursive: true })).filter((f) => f.endsWith('.js')).map((f) => `js/${f.replaceAll('\\', '/')}`);
+const boot = (await readFile('web/js/boot.js', 'utf8')).trim();
+let main = await readFile('dist/bundle/main.js', 'utf8');
+let css = await readFile('web/css/app.css', 'utf8');
+await rm('dist/bundle', { recursive: true });
+
+// The script and stylesheet live in a folder named after their contents, assets/<build id>/. A deploy only ever writes
+// new file names, so nobody gets a mix of old and new files, a file the host once stored broken can't linger, and
+// browsers may keep them for good. Old build folders are removed by the deploy workflow.
+const v = createHash('sha1').update(main).update(css).digest('hex').slice(0, 10);
 const A = `assets/${v}`;
-await mkdir(`dist/site/${A}`, { recursive: true });
-for (const d of ['js', 'css']) { await cp(`dist/site/${d}`, `dist/site/${A}/${d}`, { recursive: true }); await rm(`dist/site/${d}`, { recursive: true }); }
-// The bundled catalog stays at the site root: three folders further up from assets/<id>/js/.
-const apiJs = `dist/site/${A}/js/api.js`;
-const apiCode = await readFile(apiJs, 'utf8');
-if (!apiCode.includes("'../data/snapshot.json'")) throw new Error('snapshot path in api.js not found');
-await writeFile(apiJs, apiCode.replaceAll("'../data/", "'../../../data/")); // snapshot.json, trending.json
-// The offline cache lists the app files by path.
-const sw = await readFile('dist/site/sw.js', 'utf8');
-await writeFile('dist/site/sw.js', sw.replace(/'(js|css)\//g, `'${A}/$1/`).replace(/const CACHE = '([^']+)'/, `const CACHE = '$1-${v}'`));
-const html = await readFile('dist/site/index.html', 'utf8');
-await writeFile('dist/site/index.html', html
-  .replace(/(href|src)="((?:css|js)\/[^"?]+\.(?:css|js))"/g, `$1="${A}/$2"`)
-  // Without the PHP catalog API (KINORA_API=1 when the deploy has database credentials), tell the app there's no
-  // server beside it, so it goes straight to the bundled catalog.
-  .replace('</title>', process.env.KINORA_API === '1' ? '</title>' : '</title>\n  <meta name="kinora-static" content="1">'));
+const swap = (text, from, to, what) => {
+  if (!text.includes(from)) throw new Error(`build-site: ${what} not found`);
+  return text.replaceAll(from, to);
+};
+// Data and fonts stay at the site root: up from assets/<id>/js/ and assets/<id>/css/.
+main = swap(main, '../data/', '../../../data/', 'the data path in api.js');
+css = swap(css, '../fonts/', '../../../fonts/', 'the font path in app.css');
+for (const d of ['js', 'css']) { await rm(`dist/site/${d}`, { recursive: true }); await mkdir(`dist/site/${A}/${d}`, { recursive: true }); }
+await writeFile(`dist/site/${A}/js/main.js`, `/* Kinora build ${v} */\n${main}`);
+await writeFile(`dist/site/${A}/css/app.css`, `/* Kinora build ${v} */\n${css}`);
+await writeFile('dist/site/assets/.htaccess', `# These names change with their contents, so browsers can keep the files.
+<IfModule mod_headers.c>
+  <FilesMatch "\\.(js|css)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>
+`);
+
+// The offline cache lists the app's files: one script now instead of its modules.
+let sw = await readFile('dist/site/sw.js', 'utf8');
+for (const m of modules) sw = swap(sw, `'${m}'`, m === 'js/main.js' ? `'${A}/js/main.js'` : '', `${m} in sw.js`);
+sw = swap(sw, `'css/app.css'`, `'${A}/css/app.css'`, 'the stylesheet in sw.js').replace(/const SHELL = \[([^\]]*)\]/, (_, list) => `const SHELL = [${list.split(',').map((x) => x.trim()).filter(Boolean).join(', ')}]`);
+await writeFile('dist/site/sw.js', sw.replace(/const CACHE = '([^']+)'/, `const CACHE = '$1-${v}'`));
+
+let html = await readFile('dist/site/index.html', 'utf8');
+html = swap(html, 'href="css/app.css"', `href="${A}/css/app.css"`, 'the stylesheet in index.html');
+html = swap(html, 'src="js/main.js"', `src="${A}/js/main.js"`, 'the script in index.html');
+html = swap(html, '<script src="js/boot.js"></script>', '<!--boot-->', 'boot.js in index.html').replace('<!--boot-->', () => `<script>\n${boot}\n</script>`);
+// Without the PHP catalog API (KINORA_API=1 when the deploy has database credentials), tell the app there's no
+// server beside it, so it goes straight to the bundled catalog.
+if (process.env.KINORA_API !== '1') html = html.replace('</title>', '</title>\n  <meta name="kinora-static" content="1">');
+await writeFile('dist/site/index.html', html);
 // Never ship a local database config, or catalog data meant for the separate upload step.
 await rm('dist/site/api/config.php', { force: true });
 for (const f of await readdir('dist/site/api/data').catch(() => [])) if (f !== '.htaccess') await rm(`dist/site/api/data/${f}`, { force: true });
