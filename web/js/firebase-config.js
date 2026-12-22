@@ -14,7 +14,7 @@ export const firebaseConfig = {
 export const googleClient = '938354475077-l50jnmg3j9kpbp3m5ijsl7mq4j8m0ut2.apps.googleusercontent.com';
 
 // false: only browsers that have opened Kinora with ?accounts=on see accounts. true: everyone does.
-export const accountsOpen = false;
+export const accountsOpen = true;
 
 // For tests against Firebase's emulator: 'http://127.0.0.1:9099'
 export const emulator = null;
