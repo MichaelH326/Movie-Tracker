@@ -32,27 +32,30 @@ export default async function settings() {
   } });
 
   // Letterboxd / IMDb import: files are read in the browser and matched against the catalog.
-  const historyInput = h('input', { type: 'file', id: 'history-files', accept: '.csv,.zip,text/csv,application/zip', multiple: true, hidden: true, onchange: async (e) => {
+  const historyInput = h('input', { type: 'file', id: 'history-files', accept: '.csv,.zip,text/csv,application/zip', multiple: true, hidden: true, onchange: (e) => {
     const files = [...e.target.files];
     e.target.value = '';
-    if (!files.length) return;
+    if (files.length) runImport(files);
+  } });
+  async function runImport(files) {
     importStatus.replaceChildren(h('p.muted', 'Reading your files…'));
     try {
-      const res = await importHistory(files, (done, total) => importStatus.replaceChildren(h('p.muted', `Matching titles: ${done} of ${total}`)));
+      const res = await importHistory(files, (done, total) => importStatus.replaceChildren(h('p.muted', `Matching titles: ${done} of ${total}`, total > 100 ? '. You can keep using Kinora, as long as this page stays open.' : '')));
       const lines = [
         h('p.import-summary', h('strong', `${res.added} added`), res.updated ? `, ${res.updated} updated` : '',
           ` from ${res.total} titles.`, res.unmatched.length ? ` ${res.unmatched.length} ${res.unmatched.length === 1 ? 'isn’t' : 'aren’t'} in this catalog.` : ''),
         res.added + res.updated ? h('p', h('a.inline-link', { href: '#/list' }, 'See your library')) : null,
-        res.skippedShows ? h('p.muted.small', `${res.skippedShows} TV ${res.skippedShows === 1 ? 'show' : 'shows'} skipped: turn on TV shows above to import them too.`) : null,
+        res.skippedShows ? h('div.row', h('span.muted.small', `${res.skippedShows} TV ${res.skippedShows === 1 ? 'show was' : 'shows were'} left out, because shows are turned off.`),
+          h('button.btn-ghost.small', { type: 'button', onclick: () => { updateSettings({ showsEnabled: true }); runImport(files); } }, 'Turn on and import')) : null,
         res.unmatched.length ? h('details.import-missing', h('summary', 'Show titles that weren’t found'),
           h('ul', res.unmatched.slice(0, 200).map((m) => h('li', m.title, m.year ? ` (${m.year})` : '')))) : null,
       ];
       importStatus.replaceChildren(...lines.filter(Boolean));
-      toast(`Imported ${res.added + res.updated} titles`);
+      toast(`Imported ${res.added + res.updated} ${res.added + res.updated === 1 ? 'title' : 'titles'}`);
     } catch (err) {
       importStatus.replaceChildren(h('p.danger', `Import failed: ${err.message}`));
     }
-  } });
+  }
 
   return h('div.page.settings',
     h('header.page-head', h('h1', 'Settings')),
