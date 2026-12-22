@@ -35,7 +35,9 @@ const DEFAULT_DEVICE = {
   backupAt: 0,        // when a backup was last downloaded here
   backupNoteAt: 0,    // when the backup note on Home was last put off
   httpCopy: null,     // the library that came from the http address, as merge.js's baseOf() describes it (move.js)
-  syncEnded: false,   // the synced copy was deleted from another device, and Settings should say so
+  syncEnded: false,   // the synced copy was deleted from another device ('account': with its account), and Settings should say so
+  lastAccount: '',    // the account this library was last synced with (account.js)
+  tryAccounts: false, // opened with ?accounts=on, before accounts are open to everyone
 };
 // Preferences that belong to the library and travel with it when syncing. The rest are about this device.
 const SYNCED_PREFS = ['showsEnabled', 'scoreFormat'];
@@ -285,17 +287,17 @@ export function importData(json, { merge = true } = {}) {
 
 /** Empties this browser. Sync stops here first, so clearing one device never clears the others. */
 export function clearAll() {
-  state = { entries: {}, activity: [], settings: state.settings, device: { ...state.device, backupAt: 0, backupNoteAt: 0 }, sync: null };
+  state = { entries: {}, activity: [], settings: state.settings, device: { ...state.device, backupAt: 0, backupNoteAt: 0, lastAccount: '' }, sync: null };
   persist();
 }
 
 // ---------- sync (sync.js does the talking, merge.js the merging) ----------
 
-/** { code, server, rev, base }, or null while sync is off. */
+/** { code, server, rev, base } with a sync code, { account, email, rev, base } when signed in, or null while sync is off. */
 export const getSync = () => state.sync;
 export function setSync(sync) {
   state.sync = sync;
-  if (sync) state.device = { ...state.device, syncEnded: false };
+  if (sync) state.device = { ...state.device, syncEnded: false, lastAccount: sync.account || state.device.lastAccount };
   persist({ quiet: true });
 }
 

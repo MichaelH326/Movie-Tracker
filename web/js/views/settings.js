@@ -4,6 +4,8 @@ import { testKey, provider, catalogMeta, snapshotInfo, hasServer } from '../api.
 import { importHistory } from '../importer.js';
 import { downloadBackup } from '../backup.js';
 import { syncSection } from './sync.js';
+import { turnOff } from '../sync.js';
+import { accountsHere } from '../account.js';
 
 function toggle(label, desc, checked, onChange) {
   const input = h('input', { type: 'checkbox', role: 'switch', checked, onchange: (e) => onChange(e.target.checked) });
@@ -108,12 +110,12 @@ function backupPanel(fileInput) {
   const n = librarySize();
   const { backupAt } = getDevice();
   const last = backupAt ? `Last backup: ${new Date(backupAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}.` : 'Not backed up yet.';
-  const canSync = hasServer() || Boolean(getSync());
+  const canSync = hasServer() || Boolean(getSync()) || accountsHere();
   const panel = h('section.panel', { id: 'backup' },
     h('h2', 'Your library'),
     n > 0 && h('p.saved-count', h('strong.figure', n.toLocaleString()), `${n === 1 ? 'title' : 'titles'} saved in this browser`),
     h('p.muted', !n && h('strong', 'Nothing saved in this browser yet.'),
-      getSync() ? ' They’re kept the same on every device you connect.' : ` Clearing its site data deletes your library, so ${canSync ? 'turn on sync or ' : ''}keep a backup.`),
+      getSync() ? ' They’re kept the same on every device you connect.' : ` Clearing its site data deletes your library, so ${accountsHere() ? 'sign in or ' : canSync ? 'turn on sync or ' : ''}keep a backup.`),
     canSync && syncSection(() => panel.replaceWith(backupPanel(fileInput))),
     h('div.library-part',
       h('h3', 'Backup file'),
@@ -124,10 +126,10 @@ function backupPanel(fileInput) {
         fileInput)),
     n ? h('div.setting.clear-row',
       h('div', h('div.setting-label', 'Clear library'), h('div.muted.small', getSync()
-        ? 'Turns off sync here, then deletes every title and all activity from this browser. Your other devices keep theirs.'
+        ? getSync().account ? 'Signs out here, then deletes every title and all activity from this browser. Your account keeps its library.' : 'Turns off sync here, then deletes every title and all activity from this browser. Your other devices keep theirs.'
         : 'Deletes every title and all activity from this browser.')),
       h('button.btn-ghost.danger', { type: 'button', onclick: () => {
-        if (confirm(getSync() ? 'Turn off sync here and delete every title and all activity from this browser? Your other devices keep theirs.' : 'Delete every title and all activity? This can’t be undone.')) { clearAll(); toast('Library cleared'); }
+        if (confirm(getSync()?.account ? 'Sign out here and delete every title and all activity from this browser? Your account keeps its library.' : getSync() ? 'Turn off sync here and delete every title and all activity from this browser? Your other devices keep theirs.' : 'Delete every title and all activity? This can’t be undone.')) { turnOff(); clearAll(); toast('Library cleared'); }
       } }, 'Clear')) : null);
   return panel;
 }

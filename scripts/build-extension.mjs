@@ -3,5 +3,5 @@
 import { cp, rm } from 'node:fs/promises';
 
 await rm('extension/app', { recursive: true, force: true });
-await cp('web', 'extension/app', { recursive: true, filter: (src) => !src.endsWith('sw.js') });
+await cp('web', 'extension/app', { recursive: true, filter: (src) => !src.endsWith('sw.js') && !/[\/\\]vendor($|[\/\\])/.test(src) });
 console.log('Built extension/app from web/. Load the extension/ folder via chrome://extensions → Load unpacked.');

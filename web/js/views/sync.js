@@ -5,6 +5,9 @@ import {
   turnOn, turnOff, join, lookUp, deleteCopy, syncNow, syncStatus, onSyncStatus,
   showCode, readCode, joinLink, invitation, setInvitation,
 } from '../sync.js';
+import { accountsHere } from '../account.js';
+import { hasServer } from '../api.js';
+import { signInChoices, accountOn } from './account.js';
 import { qrSvg } from '../qr.js';
 
 const PROBLEMS = {
@@ -13,23 +16,49 @@ const PROBLEMS = {
   big: 'This library is too large to sync.',
   storage: 'This browser is out of storage space, so changes from your other devices can’t be saved here.',
   version: 'Another device uses a newer Kinora. Reload this page to update, and sync will carry on.',
+  signin: 'You’ve been signed out.',
+  limit: 'Kinora has reached its free limit for today. Your changes are saved here and will sync tomorrow.',
+  setup: 'Accounts aren’t answering right now. Your changes are saved here.',
 };
-const why = (err) => PROBLEMS[err.kind] || 'Something went wrong. Please try again.';
-const titles = (n) => `${n.toLocaleString()} ${n === 1 ? 'title' : 'titles'}`;
+export const why = (err) => PROBLEMS[err.kind] || 'Something went wrong. Please try again.';
+export const titles = (n) => `${n.toLocaleString()} ${n === 1 ? 'title' : 'titles'}`;
 
 /** redraw: redraws the whole library panel, for when sync goes on or off. */
 export function syncSection(redraw) {
   const root = h('div.sync', { id: 'sync' });
   let entering = Boolean(invitation());
-  const draw = () => root.replaceChildren(...(getSync() ? on(redraw) : off(redraw, entering, (v) => { entering = v; draw(); })).filter(Boolean));
+  const show = (v) => { entering = v; draw(); };
+  const draw = () => root.replaceChildren(h('h3', 'Sync between devices'), ...parts().filter(Boolean));
+  const parts = () => {
+    const s = getSync();
+    if (s?.account) return accountOn(redraw);
+    if (s) return [...on(redraw), accountsHere() && moveToAccount(redraw)];
+    if (accountsHere() && !withCode && !entering) return [ended(draw), h('p.muted', 'Sign in to keep one library on your phone and computer. Your titles, ratings and notes are then also stored in your account, with Google Firebase.'), ...signInChoices(redraw, hasServer() && (() => { withCode = true; draw(); }))];
+    return off(redraw, entering, show, accountsHere() && (() => { withCode = false; setInvitation(''); show(false); }));
+  };
   draw();
   return root;
 }
 
-function off(draw, entering, setEntering) {
+let withCode = false; // someone chose a sync code over an account; remembered while Settings redraws
+let moving = false;   // choosing how to sign in while a sync code is still on
+
+function ended(draw) {
+  const how = getDevice().syncEnded;
+  return how && h('p.small', how === 'account' ? 'Your account was deleted from another device. Your library is still here. ' : 'Sync was turned off from another device. Your library is still here. ',
+    h('button.text-btn', { type: 'button', onclick: () => { updateDevice({ syncEnded: false }); draw(); } }, 'OK'));
+}
+
+/** From a code to an account. This device changes over; the others follow when they sign in. */
+function moveToAccount(redraw) {
+  return h('div.setting.sync-move', ...(moving
+    ? [h('div', h('div.setting-label', 'Use an account instead'), h('p.muted.small', 'This device then syncs with your account and stops using the code. Sign in on your other devices too: until then they keep syncing with each other.'), ...signInChoices(redraw))]
+    : [h('div', h('div.setting-label', 'Use an account instead'), h('div.muted.small', 'Sign in on each device, with no code to keep.')), h('button.btn-ghost', { type: 'button', onclick: () => { moving = true; redraw(); } }, 'Sign in')]));
+}
+
+function off(draw, entering, setEntering, useAccount) {
   const message = h('p.small', { 'aria-live': 'polite' });
   const say = (text, bad = false) => { message.textContent = text; message.classList.toggle('danger', bad); };
-  const ended = getDevice().syncEnded;
 
   const start = h('button.btn-ghost', { type: 'button', onclick: async () => {
     start.disabled = true;
@@ -39,13 +68,12 @@ function off(draw, entering, setEntering) {
   } }, 'Turn on sync');
 
   return [
-    h('h3', 'Sync between devices'),
     h('p.muted', 'Keep one library on your phone and computer. There’s no account: a private code connects them. Your titles, ratings and notes are then also stored on Kinora’s server.'),
-    ended && h('p.small', 'Sync was turned off from another device. Your library is still here. ',
-      h('button.text-btn', { type: 'button', onclick: () => { updateDevice({ syncEnded: false }); draw(); } }, 'OK')),
+    ended(draw),
     entering ? joinForm(draw, setEntering, say)
       : h('div.row', start, h('button.btn-ghost', { type: 'button', onclick: () => { setEntering(true); document.getElementById('sync-code')?.focus(); } }, 'I have a code')),
     message,
+    useAccount && h('p.small.sync-note', h('button.text-btn', { type: 'button', onclick: useAccount }, 'Sign in with an account'), ' instead.'),
   ];
 }
 
@@ -87,23 +115,30 @@ function joinForm(draw, setEntering, say) {
 
 let showDevices = false; // stays open when a change redraws Settings
 
-function on(draw) {
-  const { code } = getSync();
+/** The line that says how sync is going, kept up to date. */
+export function stateLine(draw) {
+  const first = syncStatus().problem;
   const line = h('p.sync-state', { 'aria-live': 'polite' });
   const paint = () => {
     if (!getSync()) { if (line.isConnected) draw(); return; }
     const { busy, at, problem } = syncStatus();
+    if (problem !== first && [problem, first].includes('signin') && line.isConnected) { draw(); return; } // needs other buttons
     line.classList.toggle('waiting', Boolean(problem));
-    line.textContent = problem ? PROBLEMS[problem] : at ? `In sync ⋅ checked ${ago(at)}` : busy ? 'Syncing…' : 'Sync is on.';
+    line.textContent = problem ? PROBLEMS[problem] || 'Sync isn’t working right now. Your changes are saved here.' : at ? `In sync ⋅ checked ${ago(at)}` : busy ? 'Syncing…' : 'Sync is on.';
   };
   paint();
   const unwatch = onSyncStatus(paint);
   const clock = setInterval(() => { if (line.isConnected) paint(); else { clearInterval(clock); unwatch(); } }, 15000);
 
+  return { line, problem: first };
+}
+
+function on(draw) {
+  const { code } = getSync();
+  const { line } = stateLine(draw);
   const link = joinLink(code);
   const invited = invitation();
   return [
-    h('h3', 'Sync between devices'),
     line,
     invited && invited !== code && h('p.small', 'The link you opened is for a different synced library. To join that one, turn off sync here first.'),
     h('div.row',
