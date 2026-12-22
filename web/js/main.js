@@ -132,7 +132,8 @@ function capturePlace() {
  * height, even when a row such as "Up next" appears above it.
  */
 const ROWS = '.billboard, .m-hero, .shelf, .pick';
-const rowKey = (el) => (el.matches('.shelf') ? el.querySelector('h2')?.textContent : el.classList[0]);
+// The deck changes its title with what it holds, and a row below may then take the old one, so it goes by its class.
+const rowKey = (el) => (el.matches('.deck') ? 'deck' : el.matches('.shelf') ? el.querySelector('h2')?.textContent : el.classList[0]);
 let touchedRow = '';
 document.addEventListener('pointerdown', (e) => { const row = e.target.closest?.(ROWS); if (row) touchedRow = rowKey(row); }, true);
 function holdPlace() {
