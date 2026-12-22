@@ -5,6 +5,7 @@ import {
   SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today,
 } from './store.js';
 import { attachCover } from './covers.js';
+import { tint } from './tint.js';
 
 /** h('div.card#id', {onclick}, ...children) */
 export function h(tag, attrs, ...children) {
@@ -60,6 +61,7 @@ export const icon = (name) => {
     star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z',
     chevron: 'M6 9l6 6 6-6',
     info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16v-5M12 8h.01',
+    filter: 'M4 7h16M7 12h10M10 17h4',
     trophy: 'M8 4h8v5a4 4 0 0 1-8 0V4zM5 5h3v3a3 3 0 0 1-3-3zM19 5h-3v3a3 3 0 0 0 3-3zM12 13v4M8 20h8',
     gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
   };
@@ -455,11 +457,14 @@ export function entryEditor(media, { onDone } = {}) {
   return form;
 }
 
+/** What a sheet about a film opens with, the same on all of them: its poster, name, year and length. The sheet wears its color. */
+const about = (media) => [poster(media, 'xs'), h('div.about', h('h2', media.title), h('div.muted.small', metaLine(media)))];
+
 export function openEditor(media) {
-  const dlg = h('dialog.modal', { 'aria-label': `Edit ${media.title}` });
+  const dlg = tint(h('dialog.modal.film', { 'aria-label': `Edit ${media.title}` }), media.poster);
   const close = () => { dlg.close(); dlg.remove(); };
   dlg.append(
-    h('header.modal-head', poster(media, 'xs'), h('div', h('h2', media.title), h('div.muted', metaLine(media))),
+    h('header.modal-head', ...about(media),
       h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: close }, icon('x'))),
     entryEditor(media, { onDone: close }));
   dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
@@ -474,15 +479,20 @@ export function progressBar(entry) {
   return h('div.bar', { title: `${entry.progress}/${total || '?'}` }, h('span', { style: { width: pct + '%' } }));
 }
 
+/** How far into a show: "12 of 73 episodes". */
+export const episodesSeen = (e) => (e.media.episodes ? `${e.progress} of ${e.media.episodes} episodes` : `${e.progress} episodes watched`);
+
+/** Marks the next episode watched, and says which one that is. */
 export function plusOne(entry) {
+  const next = Math.min(entry.progress + 1, entry.media.episodes || Infinity);
   return h('button.plus-one', {
-    type: 'button', title: 'Watched next episode', 'aria-label': `Mark next episode of ${entry.media.title} watched`,
+    type: 'button', title: `Mark episode ${next} watched`, 'aria-label': `Mark episode ${next} of ${entry.media.title} watched`,
     onclick: (e) => { e.preventDefault(); e.stopPropagation();
       const { episodes } = entry.media, n = entry.progress + 1;
       if (episodes && n > episodes) return;
       change(entry.media, () => bumpProgress(entry.id, 1), n === episodes ? `${entry.media.title}: ${statusLabel('completed', 'tv')}` : `${entry.media.title}: episode ${n}`);
     },
-  }, `${entry.progress}/${entry.media.episodes || '?'}`, h('span.plus', '+'));
+  }, icon('check'), `Ep ${next}`);
 }
 
 export { formatScore, statusLabel };
@@ -526,9 +536,10 @@ export function statusPicker(media, anchor, { onDone } = {}) {
   const outside = (e) => { if (!menu.contains(e.target) && !anchor.contains(e.target)) close(); };
   const esc = (e) => { if (e.key === 'Escape') { close(); anchor.focus({ preventScroll: true }); } };
   if (sheet) {
-    menu.classList.add('sheet');
+    menu.classList.add('sheet', 'film');
+    tint(menu, media.poster);
     document.querySelector('.toasts')?.replaceChildren(); // they'd cover its buttons
-    menu.prepend(h('div.sheet-title', media.title));
+    menu.prepend(h('header.modal-head', ...about(media)));
     document.body.append(backdrop, menu);
   } else {
     // Fixed to the viewport, measured off-screen first, so opening it never scrolls or shifts the page.
@@ -609,7 +620,7 @@ export function ratePrompt(media, { undo } = {}) {
   const isTv = media.type === 'tv';
   const first = getEntry(media.id)?.status === 'completed' ? getEntry(media.id).finishedAt : '';
   const setDate = (finishedAt) => { if (getEntry(media.id) && getEntry(media.id).finishedAt !== finishedAt) saveEntry(media, { finishedAt }); };
-  const el = h('section.rate-prompt', { 'aria-label': `Rate ${media.title}` },
+  const el = tint(h('section.rate-prompt.film', { 'aria-label': `Rate ${media.title}` },
     h('header.rp-head', poster(media, 'xs'),
       h('div.rp-copy', undo && h('div.rp-done', icon('check'), 'Marked as ', statusLabel('completed', media.type).toLowerCase()), h('div.rp-title', media.title)),
       h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: () => close() }, icon('x'))),
@@ -620,7 +631,7 @@ export function ratePrompt(media, { undo } = {}) {
     ratingScale(getEntry(media.id)?.score || 0, (v) => { close(); rate(media, v); }, { label: 'How was it?' }),
     undo && h('div.rp-actions',
       h('button.rp-undo', { type: 'button', onclick: () => { close(); openEditor(media); } }, 'Add a note'),
-      h('button.rp-undo', { type: 'button', onclick: () => { close(); setDate(first); undo(); } }, 'Undo')));
+      h('button.rp-undo', { type: 'button', onclick: () => { close(); setDate(first); undo(); } }, 'Undo'))), media.poster);
   const esc = (e) => { if (e.key === 'Escape') close(); };
   function close() { el.remove(); closePrompt = null; document.removeEventListener('keydown', esc); window.removeEventListener('hashchange', close); }
   document.addEventListener('keydown', esc);
