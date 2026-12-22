@@ -496,6 +496,7 @@ export function statusPicker(media, anchor, { onDone } = {}) {
   const esc = (e) => { if (e.key === 'Escape') { close(); anchor.focus({ preventScroll: true }); } };
   if (sheet) {
     menu.classList.add('sheet');
+    document.querySelector('.toasts')?.replaceChildren(); // they'd cover its buttons
     menu.prepend(h('div.sheet-title', media.title));
     document.body.append(backdrop, menu);
   } else {

@@ -1,6 +1,6 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
-import { getEntry, getSettings, saveEntry, statusLabel, STATUSES } from '../store.js';
+import { getEntry, getSettings, saveEntry, statusLabel, STATUSES, restoreEntry } from '../store.js';
 import { h, icon, poster, runtime, shelf, personCard, progressBar, plusOne, toast, statusPicker, quickRating, markWatched, openEditor } from '../ui.js';
 import { details, coverSource, personSlug, peopleAvailable } from '../api.js';
 
@@ -258,21 +258,43 @@ function episodes(media) {
     ? media.episodeList
     : (media.seasonList || []).flatMap((s) => Array.from({ length: s.episodes }, (_, i) => ({ s: s.n, e: i + 1, name: '' })));
   const bySeason = Map.groupBy ? Map.groupBy(list, (e) => e.s) : list.reduce((m, e) => m.set(e.s, [...(m.get(e.s) || []), e]), new Map());
+  /** Episodes are watched in order, so ticking one ticks those before it. Going back on a finished show reopens it. */
+  const setProgress = (n) => {
+    const status = !entry || entry.status === 'planning' || (entry.status === 'completed' && n < progress) ? 'watching' : entry.status;
+    saveEntry(media, { progress: n, status, ...(entry?.status === 'completed' && status === 'watching' ? { finishedAt: '' } : {}) });
+  };
   let index = 0;
-  return h('div', [...bySeason].map(([s, eps]) => section(`Season ${s}`, h('ol.ep-list', { id: `s${s}` }, eps.map((ep) => {
-    const n = ++index;
-    const watched = n <= progress;
-    return h(`li.ep${watched ? '.watched' : ''}`,
-      h('button.ep-check', {
-        type: 'button', 'aria-pressed': String(watched), 'aria-label': `Mark ${ep.name || `episode ${ep.e}`} ${watched ? 'unwatched' : 'watched'}`,
-        onclick: () => saveEntry(media, { progress: watched ? n - 1 : n, status: (entry?.status && entry.status !== 'planning') ? entry.status : 'watching' }),
-      }, icon('check')),
-      h('span.ep-num', `${ep.e}`),
-      h('span.ep-name', ep.name || `Episode ${ep.e}`),
-      ep.rating ? h('span.ep-rating', icon('star'), ep.rating.toFixed(1)) : h('span'),
-      h('span.ep-date', fmtDate(ep.date)));
-  })))));
+  const seasons = [...bySeason].map(([s, eps]) => { const from = index; index += eps.length; return { s, eps, from, to: index }; });
+  // One season is open: the one you're in. Any you open or close yourself stay that way while the page is up.
+  const current = seasons.find((x) => progress < x.to)?.s;
+  if (openSeasons.id !== media.id) openSeasons = { id: media.id, set: new Map() };
+  return h('div.seasons', seasons.map(({ s, eps, from, to }) => {
+    const seen = Math.min(eps.length, Math.max(0, progress - from));
+    const isOpen = openSeasons.set.get(s) ?? s === current;
+    return h('details.season', { id: `s${s}`, open: isOpen },
+      h('summary', { onclick: (e) => openSeasons.set.set(s, !e.currentTarget.parentElement.open) },
+        icon('chevron'), h('span.season-name', `Season ${s}`), h('span.count', seen ? `${seen} of ${eps.length}` : `${eps.length} episodes`)),
+      seen < eps.length && h('button.btn-ghost.small.season-all', { type: 'button', onclick: () => {
+        openSeasons.set.set(s, true); // stays put under the finger
+        setProgress(to);
+        toast(`Season ${s} watched`, { action: 'Undo', onAction: () => restoreEntry(media.id, entry) });
+      } }, icon('check'), 'Mark season watched'),
+      h('ol.ep-list', eps.map((ep, i) => {
+        const n = from + i + 1;
+        const watched = n <= progress;
+        return h(`li.ep${watched ? '.watched' : ''}`,
+          h('button.ep-check', {
+            type: 'button', dataset: { focusKey: `ep-${n}` }, 'aria-pressed': String(watched), 'aria-label': `Mark season ${s} episode ${ep.e} ${watched ? 'unwatched' : 'watched'}`,
+            onclick: () => { openSeasons.set.set(s, true); setProgress(watched ? n - 1 : n); },
+          }, icon('check')),
+          h('span.ep-num', `${ep.e}`),
+          h('span.ep-name', ep.name || `Episode ${ep.e}`),
+          ep.rating ? h('span.ep-rating', icon('star'), ep.rating.toFixed(1)) : h('span'),
+          h('span.ep-date', fmtDate(ep.date)));
+      })));
+  }));
 }
+let openSeasons = { id: '', set: new Map() };
 
 // ---------- trailers & where to watch ----------
 
