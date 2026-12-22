@@ -1,5 +1,5 @@
 import { subscribe, getSettings } from './store.js';
-import { h, icon, loading, errorBox } from './ui.js';
+import { h, icon, loading, errorBox, emptyState } from './ui.js';
 import { findByImdb, provider, init as initCatalog } from './api.js';
 import { startSync, readCode, setInvitation } from './sync.js';
 import home from './views/home.js';
@@ -184,7 +184,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
   if (document.activeElement !== searchInput) searchInput.value = path === '/search' ? query.q || '' : '';
   document.body.classList.toggle('searching', path === '/search' || (document.activeElement === searchInput && document.body.classList.contains('searching')));
 
-  if (!view) { main.replaceChildren(h('div.page', h('h1', 'Not found'), h('a', { href: '#/' }, 'Go home'))); return; }
+  if (!view) { main.replaceChildren(h('div.page', h('header.page-head', h('h1', 'Page not found')), emptyState('The link may be old or mistyped.', h('a.btn-ghost', { href: '#/' }, 'Go to Home')))); return; }
 
   const scrollY = window.scrollY;
   // Only show a spinner when loading is actually slow, so re-renders don't flash.
@@ -208,7 +208,11 @@ async function render({ keepScroll = false, restore = null } = {}) {
   // The link that brought you here is gone, so screen readers and the keyboard continue from the new page's start.
   if (shownPath && shownPath !== path && document.activeElement === document.body) main.focus({ preventScroll: true });
   shownPath = path;
-  if (focusKey) main.querySelector(`[data-focus-key="${focusKey}"]`)?.focus({ preventScroll: true });
+  if (focusKey) {
+    const el = main.querySelector(`[data-focus-key="${focusKey}"]`);
+    el?.focus({ preventScroll: true });
+    if (el?.matches('input[type=search]')) el.setSelectionRange(el.value.length, el.value.length);
+  }
   document.body.classList.toggle('deep', !TOP_LEVEL.has(path) && path !== '/search');
   if (restore) {
     window.scrollTo({ top: restore.y, behavior: 'instant' });

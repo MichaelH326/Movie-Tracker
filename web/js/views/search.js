@@ -1,7 +1,7 @@
 // Search: films as rows (poster, year, director, and a button to add or change status), so the right one is easy
 // to tell apart and adding it doesn't need its page. Before you type: recent searches and popular titles.
 import { getSettings } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, personCard, cardGrid, planButton } from '../ui.js';
+import { h, icon, poster, titleHref, metaLine, personCard, cardGrid, planButton, emptyState } from '../ui.js';
 import { search as searchApi, section, provider } from '../api.js';
 import { fitsTitle, isNameSearch } from '../match.js';
 
@@ -47,9 +47,9 @@ async function noResults(q) {
   const hidden = getSettings().showsEnabled ? null : (await searchApi(q, { types: ['tv'] }).catch(() => null))?.items[0];
   const show = hidden && fitsTitle(q, hidden) ? hidden : null;
   return [
-    h('p.search-note', show ? `“${show.title}” is a TV show, and shows are turned off.`
-      : 'Check the spelling, or try fewer words. You can also search for a director or an actor.'),
-    h('div.row.search-next', show && h('a.btn', { href: '#/settings' }, 'Turn on shows in Settings'), h('a.btn-ghost', { href: '#/browse' }, 'Browse by genre')),
+    emptyState(show ? `“${show.title}” is a TV show, and shows are turned off.`
+      : 'Check the spelling, or try fewer words. You can also search for a director or an actor.',
+    show && h('a.btn', { href: '#/settings' }, 'Turn on shows in Settings'), h('a.btn-ghost', { href: '#/browse' }, 'Browse by genre')),
     await popularShelf(),
   ].filter(Boolean);
 }

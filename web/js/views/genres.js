@@ -1,7 +1,7 @@
 // Genres: an index of every genre and subgenre as poster tiles (plus decades), and a page per genre with rows of
 // its most popular, highest-rated and newest titles and links to related subgenres.
 import { getSettings, getEntries } from '../store.js';
-import { h, icon, shelf, onImageFail } from '../ui.js';
+import { h, icon, shelf, onImageFail, emptyState } from '../ui.js';
 import { genres, discover, provider } from '../api.js';
 import { typeSwitch } from './browse.js';
 
@@ -51,7 +51,7 @@ export async function genreView({ params: [raw], query }) {
   const type = showsOn && query.type === 'tv' ? 'tv' : 'movie';
   const all = await genres(type);
   const g = all.find((x) => x.name === name);
-  if (!g) return h('div.page', h('h1', name), h('p.empty', `No ${type === 'tv' ? 'shows' : 'movies'} in this genre yet.`), h('a.btn-ghost', { href: '#/genres' }, 'All genres'));
+  if (!g) return h('div.page', h('header.page-head', h('h1', name)), emptyState(`No ${type === 'tv' ? 'shows' : 'movies'} in this genre yet.`, h('a.btn-ghost', { href: '#/genres' }, 'All genres')));
   const id = g.id;
   const mine = getEntries({ type }).filter((e) => e.media.genres?.includes(name)).length;
   const [popular, rated, recent] = await Promise.all([
@@ -73,7 +73,7 @@ export async function genreView({ params: [raw], query }) {
         h('h1.gh-title', name),
         h('p.gh-count', g.kind === 'subgenre' ? `Subgenre · ${plural(g.count, type)}` : plural(g.count, type),
           mine > 0 && h('a', { href: `#/list?${type === 'tv' ? 'type=tv&' : ''}genre=${encodeURIComponent(name)}` }, `${mine} in your library`)),
-        related.length ? h('div.gh-related', h('span.muted', 'Often with '), related.map((r, i) => [i ? h('span.dot', ' · ') : null, h('a', { href: genreHref(r.name, type) }, r.name)])) : null,
+        related.length ? h('div.gh-related', h('span.muted', 'Often with'), related.map((r) => h('a', { href: genreHref(r.name, type) }, r.name))) : null,
         h('div.gh-actions', h('a.btn', { href: browseHref() }, 'Browse all'), typeSwitch(type, (t) => genreHref(name, t)))),
       h('div.gh-fan', { 'aria-hidden': 'true' }, (g.posters || []).slice(0, 3).reverse().map((src) => h('img', { src, alt: '', onerror: (e) => e.target.remove() })))));
 
