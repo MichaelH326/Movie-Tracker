@@ -61,7 +61,7 @@ export default async function settings() {
       h('h2', 'Preferences'),
       toggle('Track TV shows', 'Off by default. When on, shows appear in browse, search, your library and stats, with episode progress.',
         s.showsEnabled, (v) => { updateSettings({ showsEnabled: v }); toast(v ? 'Shows turned on' : 'Shows turned off. Your show entries are kept.'); }),
-      h('label.setting', h('div', h('div.setting-label', 'Score format'), h('div.muted.small', 'Scores are stored precisely, so you can switch any time.')),
+      h('label.setting', h('div', h('div.setting-label', 'Rating scale'), h('div.muted.small', 'Your ratings are stored precisely, so you can switch any time.')),
         h('select', { onchange: (e) => updateSettings({ scoreFormat: e.target.value }) },
           Object.entries(SCORE_FORMATS).map(([k, f]) => h('option', { value: k, selected: k === s.scoreFormat }, f.label)))),
       h('label.setting', h('div', h('div.setting-label', 'Theme')),

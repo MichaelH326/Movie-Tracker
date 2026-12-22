@@ -1,7 +1,7 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
-import { getEntry, getSettings, saveEntry, statusLabel, STATUSES, undoable } from '../store.js';
-import { h, icon, poster, runtime, shelf, personCard, progressBar, plusOne, toast, statusPicker, quickRating, markWatched, openEditor } from '../ui.js';
+import { getEntry, getSettings, saveEntry, statusLabel, STATUSES } from '../store.js';
+import { h, icon, poster, runtime, shelf, personCard, progressBar, plusOne, change, statusPicker, quickRating, markWatched, openEditor } from '../ui.js';
 import { details, coverSource, personSlug, peopleAvailable } from '../api.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
@@ -103,18 +103,18 @@ function entryBar(media) {
   const st = entry && STATUSES[entry.status];
   const isTv = media.type === 'tv';
   const statusBtn = !entry ? h('button.status-btn', {
-    type: 'button', onclick: () => { saveEntry(media, { status: 'planning' }); toast(`Added to ${statusLabel('planning', media.type)}`); },
+    type: 'button', onclick: () => { change(media, () => saveEntry(media, { status: 'planning' }), `${media.title}: ${statusLabel('planning', media.type)}`); },
   }, icon('plus'), statusLabel('planning', media.type)) : h('button.status-btn.has-entry', {
     type: 'button', 'aria-haspopup': 'menu', style: { '--c': st.color },
     onclick: (e) => statusPicker(media, e.currentTarget),
   }, h('span.status-btn-dot'), statusLabel(entry.status, media.type), icon('chevron'));
   // The likely next step: a film gets watched, a show gets started. Not offered before a film is out.
   const next = isTv
-    ? (!entry || entry.status === 'planning') && h('button.next-btn', { type: 'button', onclick: () => { saveEntry(media, { status: 'watching' }); toast('Added to Watching'); } }, icon('play'), 'Start watching')
+    ? (!entry || entry.status === 'planning') && h('button.next-btn', { type: 'button', onclick: () => { change(media, () => saveEntry(media, { status: 'watching' }), `${media.title}: ${statusLabel('watching', media.type)}`); } }, icon('play'), 'Start watching')
     : (!entry || ['planning', 'watching', 'paused'].includes(entry.status)) && !unreleased(media) && h('button.next-btn', { type: 'button', onclick: () => markWatched(media) }, icon('check'), 'Watched');
   const fav = h(`button.fav-btn${entry?.favorite ? '.on' : ''}`, {
     type: 'button', 'aria-pressed': String(Boolean(entry?.favorite)), 'aria-label': entry?.favorite ? 'Remove from favorites' : 'Add to favorites', title: 'Favorite',
-    onclick: () => { const on = !getEntry(media.id)?.favorite; saveEntry(media, { favorite: on, ...(getEntry(media.id) ? {} : { status: 'planning' }) }); toast(on ? 'Added to favorites' : 'Removed from favorites'); },
+    onclick: () => { const on = !getEntry(media.id)?.favorite; change(media, () => saveEntry(media, { favorite: on }), on ? 'Added to favorites' : 'Removed from favorites'); },
   }, icon('heart'));
   return h('div.entry-bar',
     h(`div.entry-main${next ? '.two' : ''}`, statusBtn, next, fav),
@@ -258,13 +258,12 @@ function episodes(media) {
     ? media.episodeList
     : (media.seasonList || []).flatMap((s) => Array.from({ length: s.episodes }, (_, i) => ({ s: s.n, e: i + 1, name: '' })));
   const bySeason = Map.groupBy ? Map.groupBy(list, (e) => e.s) : list.reduce((m, e) => m.set(e.s, [...(m.get(e.s) || []), e]), new Map());
-  /** Episodes are watched in order, so ticking one ticks those before it. Going back on a finished show reopens it.
-   *  One tap can move your place a long way or clear the finish date, so anything beyond the next episode can be undone. */
+  /** Episodes are watched in order, so ticking one ticks those before it. Going back on a finished show reopens it. */
   const setProgress = (n, done) => {
     const status = !entry || entry.status === 'planning' || (entry.status === 'completed' && n < progress) ? 'watching' : entry.status;
     const reopened = entry?.status === 'completed' && status === 'watching';
-    const undo = undoable(media.id, () => saveEntry(media, { progress: n, status, ...(reopened ? { finishedAt: '' } : {}) }));
-    if (done || reopened || Math.abs(n - progress) > 1) toast(done || (reopened ? 'Moved back to Watching' : `Now at episode ${n}`), { action: 'Undo', onAction: undo });
+    change(media, () => saveEntry(media, { progress: n, status, ...(reopened ? { finishedAt: '' } : {}) }),
+      done || `${media.title}: ${reopened ? statusLabel('watching', 'tv') : n === media.episodes ? statusLabel('completed', 'tv') : `episode ${n}`}`);
   };
   let index = 0;
   const seasons = [...bySeason].map(([s, eps]) => { const from = index; index += eps.length; return { s, eps, from, to: index }; });

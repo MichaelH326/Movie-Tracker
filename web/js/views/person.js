@@ -1,7 +1,7 @@
 // Person page: who they are, what they're known for, everything they've been in (by role), and who they
 // work with most. Layout after AniList's staff pages, with Kitsu-style sections.
 import { getSettings, getEntry } from '../store.js';
-import { h, icon, poster, titleHref, personCard, shelf, planButton, onImageFail } from '../ui.js';
+import { h, icon, poster, titleHref, personCard, shelf, planButton, onImageFail, emptyState } from '../ui.js';
 import { person } from '../api.js';
 
 const GROUP_ORDER = ['Acting', 'Voice', 'Directing', 'Creating', 'Writing', 'Production', 'Music', 'Camera', 'Editing', 'Crew'];
@@ -80,7 +80,7 @@ export default async function personView({ params: [id], query }) {
         h('div.segmented', [['newest', 'Newest'], ['oldest', 'Oldest'], ['popular', 'Popular']].map(([s, l]) => h(`a${sort === s ? '.on' : ''}`, { href: href({ sort: s === 'newest' ? '' : s }) }, l))))),
     groups.length ? groups.map(([g, rows]) => h('div.credit-group',
       h('h3.credit-group-title', GROUP_LABEL[g] || g, h('span.count', rows.length)),
-      h('ol.credit-list', rows.map(creditRow)))) : h('p.empty', 'No credits to show.')));
+      h('ol.credit-list', rows.map(creditRow)))) : emptyState('No credits to show.')));
 
   if (p.collaborators?.length) {
     page.append(h('section.shelf', h('header.shelf-head', h('h2', 'Frequent collaborators')),
