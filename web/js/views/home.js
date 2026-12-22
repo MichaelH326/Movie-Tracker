@@ -1,9 +1,10 @@
 // Home answers "what do I watch next?": what you left unfinished, then what you've planned, then a few suggestions.
 // Lists of everything (genres, coming soon, rankings) live on Browse and Top 100.
-import { getEntries, getEntry, saveEntry, getSettings, librarySize, getDevice, updateDevice, statusLabel } from '../store.js';
+import { getEntries, getEntry, saveEntry, getSettings, librarySize, getDevice, getSync, updateDevice, statusLabel } from '../store.js';
 import { h, icon, poster, titleHref, shelf, metaLine, progressBar, plusOne, episodesSeen, planButton, markWatched, ratePrompt, onImageFail, change } from '../ui.js';
 import { deck } from '../deck.js';
 import { section, provider, top, trending, details } from '../api.js';
+import { accountsHere } from '../account.js';
 
 export default async function home() {
   const { showsEnabled } = getSettings();
@@ -97,8 +98,9 @@ function welcome() {
   return h('section.welcome', { 'aria-labelledby': 'welcome-title' },
     h('div.welcome-copy',
       h('h1#welcome-title', 'Keep track of the movies you watch'),
-      h('p', 'Add a movie, or bring your history from Letterboxd or IMDb. No account: your library is saved in this browser only. ',
-        h('a', { href: '#/settings?at=backup' }, 'How that works'))),
+      h('p', 'Add a movie, or bring your history from Letterboxd or IMDb. ', ...(getSync()?.account ? ['Everything is saved to your account.']
+        : accountsHere() ? ['No account needed, but ', h('a', { href: '#/signin' }, 'sign in'), ' and your library follows you to every device.']
+          : ['No account: your library is saved in this browser only. ', h('a', { href: '#/settings?at=backup' }, 'How that works')]))),
     h('div.welcome-actions',
       h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:search')) }, 'Add a movie'),
       h('a.btn-ghost', { href: '#/settings?at=import' }, 'Import my list')),

@@ -37,10 +37,14 @@ const DEFAULT_DEVICE = {
   httpCopy: null,     // the library that came from the http address, as merge.js's baseOf() describes it (move.js)
   syncEnded: false,   // the synced copy was deleted from another device ('account': with its account), and Settings should say so
   lastAccount: '',    // the account this library was last synced with (account.js)
+  loginSeen: false,   // the sign-in page has been shown to this new visitor
   tryAccounts: false, // opened with ?accounts=on, before accounts are open to everyone
 };
 // Preferences that belong to the library and travel with it when syncing. The rest are about this device.
 const SYNCED_PREFS = ['showsEnabled', 'scoreFormat'];
+// An account is one person's, so how they like Kinora to look goes along too. Not the TMDB key, which is a secret.
+const ACCOUNT_PREFS = [...SYNCED_PREFS, 'theme', 'defaultListView'];
+const prefsFor = (sync) => (sync?.account ? ACCOUNT_PREFS : SYNCED_PREFS);
 
 function load() {
   try {
@@ -293,7 +297,7 @@ export function clearAll() {
 
 // ---------- sync (sync.js does the talking, merge.js the merging) ----------
 
-/** { code, server, rev, base } with a sync code, { account, email, rev, base } when signed in, or null while sync is off. */
+/** { code, server, rev, base } with a sync code, { account, email, name, rev, base } when signed in, or null while sync is off. */
 export const getSync = () => state.sync;
 export function setSync(sync) {
   state.sync = sync;
@@ -304,7 +308,7 @@ export function setSync(sync) {
 /** The part of the saved data that is shared between devices. */
 export const syncedLibrary = () => ({
   entries: state.entries, activity: state.activity,
-  prefs: Object.fromEntries(SYNCED_PREFS.map((k) => [k, state.settings[k]])),
+  prefs: Object.fromEntries(prefsFor(state.sync).map((k) => [k, state.settings[k]])),
 });
 
 /** Read what's saved again: another tab may have written it while this one was asleep. */
@@ -314,7 +318,7 @@ export function reload() {
 
 /** Take over a merged library together with the sync state that describes it. */
 export function applySynced({ entries, activity, prefs }, sync, { changed = true } = {}) {
-  const known = Object.fromEntries(SYNCED_PREFS.filter((k) => prefs[k] !== undefined).map((k) => [k, prefs[k]]));
+  const known = Object.fromEntries(prefsFor(sync).filter((k) => prefs[k] !== undefined).map((k) => [k, prefs[k]]));
   state = { ...state, entries, activity, settings: { ...state.settings, ...known }, sync };
   persist({ quiet: !changed });
 }

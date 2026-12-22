@@ -234,7 +234,7 @@ body.searching .search-cancel { display: block; }
 .welcome { position: relative; display: grid; gap: var(--s4); margin-bottom: var(--section); }
 .welcome h1 { margin-bottom: var(--s2); padding-right: 40px; font-size: var(--t-2xl); }
 .welcome p { max-width: 62ch; margin: 0; }
-.welcome a:not(.btn-ghost), .backup-note a { color: var(--heading); font-weight: 600; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+.welcome a:not(.btn-ghost), .backup-note a:not(.btn-ghost) { color: var(--heading); font-weight: 600; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
 .welcome-actions { display: flex; gap: var(--s2); }
 .welcome-close { position: absolute; top: -8px; right: -10px; color: var(--muted); }
 .backup-note { display: grid; gap: var(--s3); margin-bottom: var(--section); padding: 0 0 var(--s4); border-bottom: 1px solid var(--line); font-size: var(--t-s); }
@@ -738,10 +738,34 @@ a.col:hover .col-bar { filter: brightness(1.3); }
 .sync-state.waiting::before { background: var(--st-paused); }
 .sync-join { flex-wrap: wrap; }
 .sync-join input { min-width: 0; flex: 1 1 240px; }
+.panel > h2 + .sync { margin-top: 0; padding-top: 0; border-top: 0; }
+.who { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s3); overflow-wrap: anywhere; }
+.avatar { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--heading); color: var(--bg); font-size: var(--t-s); font-weight: 700; line-height: 1; }
+.who .avatar { width: 44px; height: 44px; font-size: var(--t-l); }
+.nav-gear { position: relative; }
+.nav-gear.trouble::after { content: ''; position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border: 2px solid var(--bg); border-radius: 50%; background: var(--st-paused); }
+/* the sign-in page: a full page of its own, in the color of the poster on top */
+.signing-in :is(.topbar, .tabbar) { display: none; }
+.signing-in .main { padding: 0; }
+.login { display: grid; align-content: start; min-height: 100dvh; padding: calc(var(--s5) + env(safe-area-inset-top)) var(--gutter) calc(var(--s6) + env(safe-area-inset-bottom)); overflow: hidden; background: var(--field); transition: background 0.4s; }
+.login-art { min-height: calc(min(28vw, 120px) * 1.5 + 24px); }
+.login-art .deck-stage { --w: min(28vw, 120px); cursor: default; }
+.login-main { width: 100%; max-width: 420px; margin: var(--s4) auto 0; }
+.login-main > * { margin-bottom: var(--s4); }
+.login-brand { display: flex; align-items: center; gap: var(--s2); color: var(--heading); font-weight: 700; }
+.login-lead { color: var(--text); }
+.login-main > :is(.btn, .btn-ghost), .login-form > :is(.btn, .btn-ghost), .login-skip > .btn-ghost { justify-content: center; width: 100%; height: 48px; font-size: var(--t-m); }
+.login-form { display: grid; gap: var(--s3); }
+.login-field { display: grid; gap: var(--s1); color: var(--heading); font-size: var(--t-s); font-weight: 600; }
+.login-field input { width: 100%; height: 48px; font-weight: 400; }
+.login-or { display: flex; align-items: center; gap: var(--s3); color: var(--muted); font-size: var(--t-s); }
+.login-or::before, .login-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.login-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s2) var(--s5); }
+.login-main > p:empty { display: none; }
+.login-skip { padding-top: var(--s4); border-top: 1px solid var(--line); text-align: center; }
+.login-skip p { margin: var(--s2) 0 0; }
 .sync-note { margin: var(--s3) 0 0; }
-.sync-links { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: 0; }
 .sync-move { align-items: center; margin-top: var(--s3); }
-.sign-in { display: grid; gap: var(--s3); max-width: 420px; }
 .google-mark { display: inline-flex; padding: 2px; border-radius: 50%; background: #fff; }
 .sync-add { display: flex; gap: var(--s5); margin: var(--s2) 0 var(--s4); }
 .sync-add .qr, .sync-scan { display: none; } /* a phone's own screen can't be scanned by it, and a computer won't */
@@ -754,6 +778,10 @@ a.col:hover .col-bar { filter: brightness(1.3); }
 
 /* ============================== tablets: 600px and up ============================== */
 @media (min-width: 600px) {
+  .login { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: center; align-items: center; gap: var(--s7); }
+  .login-main { grid-column: 1; grid-row: 1; margin: 0 0 0 auto; }
+  .login-art { grid-column: 2; }
+  .login-art .deck-stage { --w: clamp(220px, 24vw, 340px); }
   .deck { padding: var(--s6) 0 var(--s7); }
   .deck-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr auto; column-gap: var(--s7); }
   .deck-grid > :is(.shelf-head, .deck-copy) { grid-column: 1; }

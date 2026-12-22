@@ -7,6 +7,3 @@ export {
   sendEmailVerification, sendPasswordResetEmail, linkWithCredential, updatePassword, reauthenticateWithCredential, reauthenticateWithPopup,
   deleteUser, signOut,
 } from 'firebase/auth';
-export {
-  initializeFirestore, connectFirestoreEmulator, doc, getDocFromServer, onSnapshot, runTransaction, deleteDoc, serverTimestamp, Bytes,
-} from 'firebase/firestore';

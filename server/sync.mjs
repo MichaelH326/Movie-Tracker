@@ -6,22 +6,33 @@ import { createHash, randomBytes } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { accountId } from './account.mjs';
 
 const MAX = 3 * 1024 * 1024;
 export const MAX_BODY = 2 * MAX; // the library is a string inside JSON, so its quotes are escaped
 
-export function openSync(path = process.env.KINORA_SYNC_DB || 'data/sync.db') {
+export function openSync(path = process.env.KINORA_SYNC_DB || 'data/sync.db', whoIs = accountId) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec(`CREATE TABLE IF NOT EXISTS sync_libraries (id TEXT PRIMARY KEY, line TEXT NOT NULL, n INTEGER NOT NULL, data BLOB,
     created TEXT NOT NULL, updated TEXT NOT NULL)`);
 
   /** body: the request as text. Returns [status, answer]. */
-  return function handle(body) {
+  return async function handle(body) {
     let q;
     try { q = JSON.parse(body); } catch { return [400, { error: 'bad' }]; }
-    if (typeof q?.code !== 'string' || !/^[0-9A-HJKMNP-TV-Z]{20}$/.test(q.code)) return [400, { error: 'bad' }];
-    const id = createHash('sha256').update(`kinora-sync:${q.code}`).digest('hex');
+    const account = typeof q?.token === 'string';
+    let name;
+    if (account) {
+      let uid;
+      try { uid = await whoIs(q.token); } catch { return [503, { error: 'keys' }]; }
+      if (!uid) return [401, { error: 'token' }];
+      name = `kinora-account:${uid}`;
+    } else {
+      if (typeof q?.code !== 'string' || !/^[0-9A-HJKMNP-TV-Z]{20}$/.test(q.code)) return [400, { error: 'bad' }];
+      name = `kinora-sync:${q.code}`;
+    }
+    const id = createHash('sha256').update(name).digest('hex');
     const now = new Date().toISOString();
     let blob;
     if (q.action === 'create' || q.action === 'push') {
@@ -32,12 +43,14 @@ export function openSync(path = process.env.KINORA_SYNC_DB || 'data/sync.db') {
 
     if (q.action === 'create') {
       const line = randomBytes(4).toString('hex');
-      const { changes } = db.prepare('INSERT OR IGNORE INTO sync_libraries (id, line, n, data, created, updated) VALUES (?, ?, 1, ?, ?, ?)').run(id, line, blob, now, now);
+      let { changes } = db.prepare('INSERT OR IGNORE INTO sync_libraries (id, line, n, data, created, updated) VALUES (?, ?, 1, ?, ?, ?)').run(id, line, blob, now, now);
+      if (!changes && account) ({ changes } = db.prepare('UPDATE sync_libraries SET line = ?, n = 1, data = ?, created = ?, updated = ? WHERE id = ? AND data IS NULL').run(line, blob, now, now, id));
       return changes ? [200, { rev: `${line}.1` }] : [409, { error: 'conflict' }];
     }
 
     const row = db.prepare('SELECT line, n, data FROM sync_libraries WHERE id = ?').get(id);
     if (!row) return [404, { error: 'unknown' }];
+    if (row.data === null && account && !q.rev) return [404, { error: 'unknown' }];
     if (row.data === null) return [410, { error: 'deleted' }];
     const rev = `${row.line}.${row.n}`;
 

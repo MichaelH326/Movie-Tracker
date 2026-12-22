@@ -7,7 +7,7 @@ import {
 } from '../sync.js';
 import { accountsHere } from '../account.js';
 import { hasServer } from '../api.js';
-import { signInChoices, accountOn } from './account.js';
+import { accountOn } from './account.js';
 import { qrSvg } from '../qr.js';
 
 const PROBLEMS = {
@@ -17,23 +17,24 @@ const PROBLEMS = {
   storage: 'This browser is out of storage space, so changes from your other devices can’t be saved here.',
   version: 'Another device uses a newer Kinora. Reload this page to update, and sync will carry on.',
   signin: 'You’ve been signed out.',
-  limit: 'Kinora has reached its free limit for today. Your changes are saved here and will sync tomorrow.',
-  setup: 'Accounts aren’t answering right now. Your changes are saved here.',
+  keys: 'Accounts aren’t answering right now. Your changes are saved here.',
 };
+const ACCOUNT_PROBLEMS = { offline: 'Can’t reach your account. Your changes are saved here and will sync when you’re back online.', load: 'Can’t reach your account. Your changes are saved here and will sync when you’re back online.' };
 export const why = (err) => PROBLEMS[err.kind] || 'Something went wrong. Please try again.';
 export const titles = (n) => `${n.toLocaleString()} ${n === 1 ? 'title' : 'titles'}`;
 
-/** redraw: redraws the whole library panel, for when sync goes on or off. */
-export function syncSection(redraw) {
+/** redraw: redraws the panels it belongs to, for when sync goes on or off. heading: left out where the panel has its own. */
+export function syncSection(redraw, { heading = true } = {}) {
   const root = h('div.sync', { id: 'sync' });
   let entering = Boolean(invitation());
   const show = (v) => { entering = v; draw(); };
-  const draw = () => root.replaceChildren(h('h3', 'Sync between devices'), ...parts().filter(Boolean));
+  const draw = () => root.replaceChildren(...[heading && h('h3', 'Sync between devices'), ...parts()].filter(Boolean));
   const parts = () => {
     const s = getSync();
     if (s?.account) return accountOn(redraw);
-    if (s) return [...on(redraw), accountsHere() && moveToAccount(redraw)];
-    if (accountsHere() && !withCode && !entering) return [ended(draw), h('p.muted', 'Sign in to keep one library on your phone and computer. Your titles, ratings and notes are then also stored in your account, with Google Firebase.'), ...signInChoices(redraw, hasServer() && (() => { withCode = true; draw(); }))];
+    if (s) return [...on(redraw), accountsHere() && moveToAccount()];
+    if (accountsHere() && !withCode && !entering) return [ended(draw), h('p.muted', 'Sign in and your library, ratings, notes and preferences follow you to every device. They’re stored on Kinora’s server as well as here.'), h('div.row', h('a.btn', { href: '#/signin?from=settings' }, 'Sign in'),
+      hasServer() && h('button.btn-ghost', { type: 'button', onclick: () => { withCode = true; draw(); } }, 'Use a sync code'))];
     return off(redraw, entering, show, accountsHere() && (() => { withCode = false; setInvitation(''); show(false); }));
   };
   draw();
@@ -41,7 +42,6 @@ export function syncSection(redraw) {
 }
 
 let withCode = false; // someone chose a sync code over an account; remembered while Settings redraws
-let moving = false;   // choosing how to sign in while a sync code is still on
 
 function ended(draw) {
   const how = getDevice().syncEnded;
@@ -50,11 +50,9 @@ function ended(draw) {
 }
 
 /** From a code to an account. This device changes over; the others follow when they sign in. */
-function moveToAccount(redraw) {
-  return h('div.setting.sync-move', ...(moving
-    ? [h('div', h('div.setting-label', 'Use an account instead'), h('p.muted.small', 'This device then syncs with your account and stops using the code. Sign in on your other devices too: until then they keep syncing with each other.'), ...signInChoices(redraw))]
-    : [h('div', h('div.setting-label', 'Use an account instead'), h('div.muted.small', 'Sign in on each device, with no code to keep.')), h('button.btn-ghost', { type: 'button', onclick: () => { moving = true; redraw(); } }, 'Sign in')]));
-}
+const moveToAccount = () => h('div.setting.sync-move',
+  h('div', h('div.setting-label', 'Use an account instead'), h('div.muted.small', 'This device then stops using the code. Sign in on your other devices too: until then they keep syncing with each other.')),
+  h('a.btn-ghost', { href: '#/signin?from=settings' }, 'Sign in'));
 
 function off(draw, entering, setEntering, useAccount) {
   const message = h('p.small', { 'aria-live': 'polite' });
@@ -73,7 +71,7 @@ function off(draw, entering, setEntering, useAccount) {
     entering ? joinForm(draw, setEntering, say)
       : h('div.row', start, h('button.btn-ghost', { type: 'button', onclick: () => { setEntering(true); document.getElementById('sync-code')?.focus(); } }, 'I have a code')),
     message,
-    useAccount && h('p.small.sync-note', h('button.text-btn', { type: 'button', onclick: useAccount }, 'Sign in with an account'), ' instead.'),
+    useAccount && h('p.small.sync-note', h('a.inline-link', { href: '#/signin?from=settings' }, 'Sign in with an account'), ' instead.'),
   ];
 }
 
@@ -124,7 +122,8 @@ export function stateLine(draw) {
     const { busy, at, problem } = syncStatus();
     if (problem !== first && [problem, first].includes('signin') && line.isConnected) { draw(); return; } // needs other buttons
     line.classList.toggle('waiting', Boolean(problem));
-    line.textContent = problem ? PROBLEMS[problem] || 'Sync isn’t working right now. Your changes are saved here.' : at ? `In sync ⋅ checked ${ago(at)}` : busy ? 'Syncing…' : 'Sync is on.';
+    const sorry = problem && ((getSync().account && ACCOUNT_PROBLEMS[problem]) || PROBLEMS[problem] || 'Sync isn’t working right now. Your changes are saved here.');
+    line.textContent = problem ? `${sorry}${at && problem !== 'signin' ? ` Last synced ${ago(at)}.` : ''}` : busy && !at ? 'Syncing…' : at ? `In sync ⋅ last synced ${ago(at)}` : busy ? 'Syncing…' : 'Sync is on.';
   };
   paint();
   const unwatch = onSyncStatus(paint);
@@ -168,7 +167,8 @@ function on(draw) {
 
 function ago(at) {
   const min = Math.floor((Date.now() - at) / 60000);
-  return min < 1 ? 'just now' : min < 60 ? `${min} min ago` : `at ${new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+  const day = new Date(at).toDateString() === new Date().toDateString() ? '' : `${new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} `;
+  return min < 1 ? 'just now' : min < 60 ? `${min} min ago` : day ? `on ${day}at ${new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : `at ${new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
 }
 
 async function copy(text, done) {

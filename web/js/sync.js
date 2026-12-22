@@ -1,13 +1,13 @@
-// Keeps one library on several devices. Off until someone turns it on, in one of two ways: signing in, which keeps a copy
-// with their account (account.js), or without an account, a random code shared between their devices that names a copy on
-// the Kinora server (web/api/sync.php, or server/sync.mjs). A device uses one or the other; both sync the same way.
+// Keeps one library on several devices. Off until someone turns it on, in one of two ways: signing in (account.js),
+// or without an account, a random code shared between their devices. Either one names a copy on the Kinora server
+// (web/api/sync.php, or server/sync.mjs). A device uses one or the other; both sync the same way.
 //
 // Every sync is: read the server's copy, merge it with the one here (merge.js), write the result back. The server only
 // accepts a write based on its latest revision, so two devices at once can't overwrite each other: the later one is told,
 // merges again and retries. A failed sync changes nothing here and is tried again.
 import { subscribe, getSync, setSync, syncedLibrary, applySynced, reload, updateDevice, usableEntry, clearAll } from './store.js';
 import { serverBase } from './api.js';
-import { accountCopy, watchAccount, isWatching, unwatch, signOutHere } from './account.js';
+import { tokenFor, signOutHere } from './account.js';
 import { merge, baseOf, matches, sameLibrary } from './merge.js';
 
 const POLL = 30 * 1000;       // while the app is on screen
@@ -29,11 +29,16 @@ export const joinLink = (code) => (location.protocol.startsWith('http') ? `${loc
 
 // ---------- status, for Settings ----------
 
-let status = { busy: false, at: 0, problem: '' }; // problem: '' | 'offline' | 'full' | 'big' | 'storage' | 'version', or a kind from account.js
+let status = { busy: false, at: 0, problem: '' }; // at: the last sync that worked; problem: '' | 'offline' | 'full' | 'big' | 'storage' | 'version', or a kind from account.js
 const watchers = new Set();
-export const syncStatus = () => status;
+const LAST = 'kinora:synced'; // apart from the library, so a sync that changed nothing doesn't wake other tabs' pages
+export const syncStatus = () => (status.at ? status : { ...status, at: getSync() ? lastSync() : 0 });
+function lastSync() { try { return Number(localStorage.getItem(LAST)) || 0; } catch { return 0; } }
 export function onSyncStatus(fn) { watchers.add(fn); return () => watchers.delete(fn); }
-function report(patch) { status = { ...status, ...patch }; watchers.forEach((fn) => fn(status)); }
+function report(patch) {
+  if (patch.at !== undefined) try { patch.at ? localStorage.setItem(LAST, patch.at) : localStorage.removeItem(LAST); } catch { /* only shown */ }
+  status = { ...status, ...patch }; watchers.forEach((fn) => fn(status));
+}
 
 // ---------- talking to the server ----------
 
@@ -54,12 +59,21 @@ async function post(server, body) {
       throw new SyncError('offline');
     }
     if (res.ok || out?.error === 'conflict') return out;
-    throw new SyncError(['unknown', 'deleted', 'full', 'big'].includes(out?.error) ? out.error : 'offline');
+    throw new SyncError(['unknown', 'deleted', 'full', 'big', 'token', 'keys'].includes(out?.error) ? out.error : 'offline');
   }
 }
 
-/** Asks whichever copy this device syncs with. */
-const talk = (s, body) => (s.account ? accountCopy(s.account, body) : post(s.server, { ...body, code: s.code }));
+/** Asks for an account's copy. Always on this site's own server: a sign-in is never sent anywhere else. */
+async function postAs(uid, body) {
+  try { return await post('', { ...body, token: await tokenFor(uid) }); } catch (err) {
+    if (err.kind !== 'token') throw err;
+  }
+  try { return await post('', { ...body, token: await tokenFor(uid, true) }); } catch (err) {
+    throw err.kind === 'token' ? new SyncError('signin') : err;
+  }
+}
+/** Asks for whichever copy this device syncs with. */
+const talk = (s, body) => (s.account ? postAs(s.account, body) : post(s.server, { ...body, code: s.code }));
 const sameCopy = (a, b) => Boolean(a && b) && a.code === b.code && a.account === b.account;
 
 /** Opening any API address as a page, out of sight, passes the host's check and renews the cookie. */
@@ -99,6 +113,15 @@ function follows(rev, mine) {
 
 // ---------- one sync ----------
 
+/**
+ * Whether the synced copy already says all this. An older Kinora leaves out preferences it doesn't know; putting them back
+ * would only make it leave them out again, without end. So one that's missing there counts only if it was changed here.
+ */
+function nothingToAdd(merged, remote, base) {
+  const prefs = Object.fromEntries(Object.entries(merged.prefs).filter(([k, v]) => k in remote.prefs || (base && k in base.prefs && base.prefs[k] !== v)));
+  return sameLibrary({ ...merged, prefs }, remote);
+}
+
 async function once() {
   for (let attempt = 0; attempt < 6; attempt++) {
     reload();
@@ -110,9 +133,7 @@ async function once() {
       res = await talk(s, { action: 'pull', rev: s.rev });
     } catch (err) {
       if (err.kind !== 'unknown') throw err;
-      // An account's copy only goes away when the account is deleted. Before the first sync it just isn't there yet.
-      if (s.account && s.rev) throw new SyncError('deleted');
-      // The server lost its copy (nobody deleted it, or it would say so). This device still has the library: put it back.
+      // An account's first sync, or the server lost its copy (nobody deleted it, or it would say so). This device still has the library: put it back.
       res = await talk(s, { action: 'create', data: pack(local) });
       if (res.error === 'conflict') continue;
       commit(s, local, local, res.rev);
@@ -126,7 +147,7 @@ async function once() {
       const remote = unpack(res.data);
       merged = merge(local, remote, follows(res.rev, s.rev) ? s.base : null);
       rev = res.rev;
-      if (sameLibrary(merged, remote)) { commit(s, local, merged, rev); return; }
+      if (nothingToAdd(merged, remote, s.base)) { commit(s, local, merged, rev); return; }
     }
     const put = await talk(s, { action: 'push', rev, data: pack(merged) });
     if (put.error === 'conflict') continue; // another device was first
@@ -160,7 +181,6 @@ export function syncNow() {
       failures = 0;
       notBefore = 0;
       report({ at: Date.now(), problem: '' });
-      listen();
     } catch (err) {
       if (err.kind === 'deleted') {
         const { account } = getSync() || {};
@@ -207,18 +227,18 @@ export async function join(code) {
 
 /** How many titles an account has saved: 0 for a new one. */
 export async function lookUpAccount(uid) {
-  try { return Object.keys(unpack((await accountCopy(uid, { action: 'pull', rev: '' })).data).entries).length; } catch (err) {
+  try { return Object.keys(unpack((await postAs(uid, { action: 'pull', rev: '' })).data).entries).length; } catch (err) {
     if (err.kind === 'unknown') return 0;
     throw err;
   }
 }
 
 /** Sync with an account from now on. As with a code, the two libraries are combined. */
-export async function joinAccount({ uid, email }) {
+export async function joinAccount({ uid, email, name = '' }) {
   const s = getSync();
   if (s?.account !== uid) {
     if (s?.code) await syncNow(); // first, whatever the devices that share the code have changed
-    setSync({ account: uid, email, rev: '', base: null });
+    setSync({ account: uid, email, name, rev: '', base: null });
   }
   await syncNow();
 }
@@ -240,6 +260,11 @@ export async function leaveNothing() {
   return true;
 }
 
+/** Deletes what the server keeps for an account; the account itself is deleted after this (account.js). */
+export async function deleteAccountCopy(uid) {
+  try { await postAs(uid, { action: 'delete' }); } catch (err) { if (err.kind !== 'unknown' && err.kind !== 'deleted') throw err; }
+}
+
 /** Delete the server's copy, which stops sync everywhere. Every device keeps its own library. */
 export async function deleteCopy() {
   const s = getSync();
@@ -258,17 +283,6 @@ function changed() {
   timer = setTimeout(() => { timer = null; if (pending()) syncNow(); }, AFTER_CHANGE);
 }
 
-/** With an account, Firebase says when another device has saved, so there's no need to keep asking. */
-function listen() {
-  const { account } = getSync() || {};
-  if (account) watchAccount(account, (rev) => {
-    const s = getSync();
-    if (s?.account !== account) unwatch(); // signed out, maybe in another tab
-    else if (rev !== s.rev) syncNow();
-  });
-}
-const toldOfChanges = () => isWatching(getSync()?.account) && !status.problem && !pending();
-
 let started = false;
 export function startSync() {
   if (started) return;
@@ -279,7 +293,7 @@ export function startSync() {
     if (!document.hidden) syncNow();
     else if (timer) { clearTimeout(timer); timer = null; if (pending()) syncNow(); } // leaving: don't wait
   });
-  setInterval(() => { if (!document.hidden && Date.now() >= notBefore && !toldOfChanges()) syncNow(); }, POLL);
+  setInterval(() => { if (!document.hidden && Date.now() >= notBefore) syncNow(); }, POLL);
   syncNow();
 }
 
