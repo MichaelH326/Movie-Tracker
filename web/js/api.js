@@ -8,6 +8,7 @@
 import { getSettings } from './store.js';
 import { SEED } from './seed.js';
 import { titleDoc, personDoc, searchDocs } from './match.js';
+import { hostFetch } from './host.js';
 import { readSaved, writeSaved, clearSaved } from './saved.js';
 
 let active = 'demo';
@@ -87,7 +88,7 @@ async function request(url, timeout, headers) {
     // The page's first requests start in boot.js, before this module has even arrived.
     const early = globalThis.kinoraEarly?.[url];
     if (early) delete globalThis.kinoraEarly[url];
-    const res = await (early || fetch(url, { headers: { accept: 'application/json', ...headers }, signal: AbortSignal.timeout(timeout) }));
+    const res = await hostFetch(url, { headers: { accept: 'application/json', ...headers }, signal: AbortSignal.timeout(timeout) }, early);
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       const err = new Error(body.status_message || body.error || `Request failed (${res.status})`);
@@ -129,14 +130,14 @@ const KEEP_MS = 5 * 60 * 1000;
 const FRESH_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * FRESH_MS;
 const remember = (url, data) => { writeSaved(url, data); return data; };
-async function answer(url) {
+async function answer(url, timeout) {
   const saved = await readSaved(url);
   const age = saved ? Date.now() - saved.at : Infinity;
   if (age < DAY_MS) {
-    if (age > FRESH_MS) fetchJSON(url).then((d) => remember(url, d)).catch(() => {});
+    if (age > FRESH_MS) fetchJSON(url, timeout).then((d) => remember(url, d)).catch(() => {});
     return saved.data;
   }
-  return fetchJSON(url).then((d) => remember(url, d)).catch((err) => { if (saved && err.unreachable) return saved.data; throw err; });
+  return fetchJSON(url, timeout).then((d) => remember(url, d)).catch((err) => { if (saved && err.unreachable) return saved.data; throw err; });
 }
 const rt = (path, params = {}) => {
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== ''));
@@ -491,7 +492,7 @@ export async function search(query, { types = ['movie'] } = {}) {
 let trendingList;
 export async function trending(type = 'movie', min = 8) {
   if (trendingList === undefined) {
-    trendingList = await fetchJSON(new URL('../data/trending.json' + new URL(import.meta.url).search, import.meta.url).href, 8000).catch(() => null);
+    trendingList = await answer(new URL('../data/trending.json' + new URL(import.meta.url).search, import.meta.url).href, 8000).catch(() => null);
   }
   const ids = (trendingList?.[type] || []).map((x) => x.id);
   if (ids.length < min) return null;
