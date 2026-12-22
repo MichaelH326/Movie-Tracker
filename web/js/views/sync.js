@@ -120,7 +120,7 @@ function on(draw) {
           h('div.row',
             h('button.btn-ghost.small', { type: 'button', onclick: () => copy(showCode(code), 'Code copied') }, 'Copy code'),
             link && h('button.btn-ghost.small', { type: 'button', onclick: () => copy(link, 'Link copied') }, 'Copy link')))),
-      h('p.muted.small', 'Keep the code private: anyone who has it can see and change this library.',
+      h('p.muted.small', 'Save the code: it brings your library back if a browser loses its data. Keep it private, since anyone who has it can see and change this library.',
         window.isSecureContext ? '' : ' This site’s connection isn’t encrypted yet, so avoid syncing private notes on public Wi-Fi.'),
       h('div.setting',
         h('div', h('div.setting-label', 'Delete the synced copy'), h('div.muted.small', 'Removes it from Kinora’s server and stops sync everywhere. Each device keeps its own library.')),

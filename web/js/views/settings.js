@@ -16,7 +16,7 @@ const importStatus = h('div.import-status', { 'aria-live': 'polite' });
 export default async function settings() {
   const s = getSettings();
 
-  const keyInput = h('input', { type: 'password', value: s.tmdbKey, placeholder: 'TMDB API key or read access token', autocomplete: 'off', spellcheck: false });
+  const keyInput = h('input', { type: 'password', value: s.tmdbKey, placeholder: 'TMDB API key or read access token', 'aria-label': 'TMDB API key or read access token', autocomplete: 'off', spellcheck: false });
   const keyStatus = h('span.muted.small', s.tmdbKey ? 'Key saved.' : 'No key saved.');
 
   const fileInput = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: async (e) => {
@@ -138,7 +138,7 @@ const PROVIDER_LABEL = {
 function catalogPanel(s, covers) {
   const meta = catalogMeta() || snapshotInfo();
   const [label, color] = PROVIDER_LABEL[provider()];
-  const urlInput = h('input', { type: 'url', value: s.serverUrl, placeholder: 'Same site (default), e.g. https://kinora.example.com', spellcheck: false });
+  const urlInput = h('input', { type: 'url', value: s.serverUrl, 'aria-label': 'Catalog server address', placeholder: 'Same site (default), e.g. https://kinora.example.com', spellcheck: false });
   const counts = meta?.counts ? [meta.counts.movie && `${meta.counts.movie.toLocaleString()} movies`, meta.counts.tv && `${meta.counts.tv.toLocaleString()} shows`].filter(Boolean).join(' ⋅ ') : '';
 
   return h('section.panel',
