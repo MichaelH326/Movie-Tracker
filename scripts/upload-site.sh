@@ -8,8 +8,10 @@
 #      stay on the previous version meanwhile.
 #   2. Every file is checked by its size in the server's own listing. That is the only way to see the PHP files: over
 #      the web an empty one is a normal-looking empty page. Scripts and stylesheets are also fetched from the live
-#      site, as visitors get them. Whatever doesn't match is sent again.
+#      site, as visitors get them. Whatever doesn't match is sent again. Images wait: a broken app icon mustn't
+#      keep a working version from going out.
 #   3. Only then do index.html and sw.js, which switch visitors to the new version, go up and get the same check.
+#   4. Images are checked last. One that still isn't right gives a warning, not a failure.
 # If step 2 never succeeds the run fails and the previous version stays up.
 set -uo pipefail
 : "${FTP_USERNAME:?}" "${FTP_PASSWORD:?}" "${REMOTE_DIR:?}" "${SITE:?}"
@@ -19,7 +21,8 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 (cd "$BUILT" && find . -type f | sed 's|^\./||' | sort) > "$WORK/all"
-grep -vxE 'index\.html|sw\.js' "$WORK/all" > "$WORK/first"
+grep -vxE 'index\.html|sw\.js|.*\.(png|svg)' "$WORK/all" > "$WORK/first"
+grep -E '\.(png|svg)$' "$WORK/all" > "$WORK/images"
 grep -xE 'index\.html|sw\.js' "$WORK/all" > "$WORK/last"
 [ -s "$WORK/first" ] && [ -s "$WORK/last" ] || { echo "::error::$BUILT is incomplete; build the site first."; exit 1; }
 
@@ -73,27 +76,32 @@ send() {
   done < "$1"
 }
 
-# settle <list>: check, and re-send what didn't arrive, up to five times.
+# settle <list> <rounds>: check, and re-send what didn't arrive. Later rounds check only what was sent again.
 settle() {
   local attempt
-  for attempt in 1 2 3 4 5; do
-    verify "$1" && return 0
+  cp "$1" "$WORK/check"
+  for attempt in $(seq "$2"); do
+    verify "$WORK/check" && return 0
     echo "== re-send, round $attempt"
-    send "$WORK/mismatch"
+    cp "$WORK/mismatch" "$WORK/check"
+    send "$WORK/check"
     sleep $((attempt * 4))
   done
-  verify "$1"
+  verify "$WORK/check"
 }
 
 echo "== upload"
 ftp 300 "mirror --reverse --verbose --no-perms --parallel=2 --exclude ^index\\.html\$ --exclude ^sw\\.js\$ $BUILT $REMOTE_DIR" ||
   echo "lftp reported an error; checking what arrived"
 sleep 5
-if ! settle "$WORK/first"; then
+if ! settle "$WORK/first" 5; then
   echo "::error::Some files still don't match after five rounds of re-sending (see the mismatches above). Visitors stay on the previous version."
   exit 1
 fi
 echo "== switch visitors to the new version"
 send "$WORK/last"
-if ! settle "$WORK/last"; then echo "::error::index.html or sw.js didn't arrive correctly after five rounds of re-sending."; exit 1; fi
-echo "All $(wc -l < "$WORK/all") files on the server match the build."
+if ! settle "$WORK/last" 5; then echo "::error::index.html or sw.js didn't arrive correctly after five rounds of re-sending."; exit 1; fi
+echo "The new version is live."
+if settle "$WORK/images" 2; then echo "All $(wc -l < "$WORK/all") files on the server match the build."
+else echo "::warning::These images on the server are still damaged: $(paste -sd ' ' "$WORK/mismatch")"; fi
+exit 0
