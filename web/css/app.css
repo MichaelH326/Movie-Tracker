@@ -677,10 +677,21 @@ a.col:hover .col-bar { filter: brightness(1.3); }
 .import-summary { margin: 0 0 6px; color: var(--heading); }
 .import-missing summary { padding: 6px 0; color: var(--muted); font-weight: 600; cursor: pointer; }
 .import-missing ul { max-height: 240px; overflow-y: auto; margin: 6px 0 0; padding-left: 18px; font-size: var(--t-s); }
-#import, #backup { scroll-margin-top: var(--s2); }
-.backup-status strong { color: var(--heading); }
-.backup-move { margin-top: var(--s5); }
-.backup-steps { margin: var(--s2) 0 var(--s3); padding-left: 20px; }
+#import, #backup, #sync { scroll-margin-top: var(--s2); }
+#backup strong { color: var(--heading); }
+.sync, .library-part { margin-top: var(--s4); padding-top: var(--s4); border-top: 1px solid var(--line); }
+.sync h3, .library-part h3 { margin-bottom: var(--s2); }
+.sync > p.small { margin: var(--s2) 0 0; }
+.sync > p.small:empty { display: none; }
+.sync-state { display: flex; align-items: baseline; gap: var(--s2); color: var(--heading); font-weight: 600; }
+.sync-state::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--st-completed); }
+.sync-state.waiting::before { background: var(--st-paused); }
+.sync-join { flex-wrap: wrap; }
+.sync-join input { min-width: 0; flex: 1 1 240px; }
+.sync-add { display: flex; gap: var(--s5); margin: var(--s2) 0 var(--s4); }
+.sync-add .qr, .sync-scan { display: none; } /* a phone's own screen can't be scanned by it, and a computer won't */
+.sync-code { color: var(--heading); font-size: var(--t-l); font-weight: 600; letter-spacing: 0.04em; user-select: all; overflow-wrap: anywhere; }
+.text-btn { padding: 0; border: 0; background: none; color: var(--heading); font-weight: 600; text-decoration: underline; cursor: pointer; }
 .clear-row { margin-top: var(--s4); padding-bottom: 0; }
 .panel .clear-row { border-top: 1px solid var(--line); }
 .btn-ghost:disabled { opacity: 0.5; cursor: default; }
@@ -690,6 +701,8 @@ a.col:hover .col-bar { filter: brightness(1.3); }
 @media (min-width: 600px) {
   .page-head .filters { grid-template-columns: minmax(0, 1fr) 150px 150px auto; }
   .page-head .filters > :is(input, select, .icons) { grid-area: auto; }
+  .sync-scan { display: inline; }
+  .sync-add .qr { display: block; flex: none; width: 164px; height: 164px; border-radius: var(--r-1); }
   .filter-chips { display: flex; }
   .filter-chips select { width: auto; }
   :root { --gutter: max(24px, var(--notch)); --card-w: calc((100vw - 2 * var(--gutter) - 4 * 12px) / 4.6); --rail-gap: 12px; --t-2xl: 30px; --t-3xl: 36px; --t-hero: 44px; --section: 40px; }
@@ -736,7 +749,7 @@ a.col:hover .col-bar { filter: brightness(1.3); }
   .topbar { gap: var(--s6); padding: 0 max(var(--gutter), calc((100vw - var(--page)) / 2 + var(--gutter))); } /* the bar lines up with the page under it */
   .brand { margin-right: 0; font-size: 22px; }
   .nav { display: flex; gap: var(--s5); }
-  .nav a { position: relative; padding: 8px 0; color: var(--text); font-weight: 600; font-size: var(--t-m); }
+  .nav a { white-space: nowrap; position: relative; padding: 8px 0; color: var(--text); font-weight: 600; font-size: var(--t-m); }
   .nav a:hover, .nav a.active { color: var(--heading); }
   .nav a.active::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent); }
   .search, body.searching .search { display: flex; flex: 0 1 340px; margin-left: auto; }
@@ -749,6 +762,7 @@ a.col:hover .col-bar { filter: brightness(1.3); }
   .stats .feed-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s6); }
   .page-head .filters { width: auto; grid-template-columns: 200px 150px 150px auto; }
   .page-head .lib-stats { margin-left: 0; }
+  .page-head > .segmented:not(:last-child) { margin-right: var(--s4); } /* or two groups of tabs read as one */
   .card:hover .card-art .poster { box-shadow: 0 0 0 2px color-mix(in srgb, var(--heading) 60%, transparent); }
   .card-title { font-size: var(--t-m); }
   .rail-btn { position: absolute; top: 4px; z-index: 6; display: grid; place-items: center; width: var(--gutter); min-width: 44px; height: calc(var(--card-w) * 1.5); padding: 0; border: 0; color: #fff; opacity: 0; cursor: pointer; transition: opacity 0.2s; }

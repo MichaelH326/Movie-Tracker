@@ -56,12 +56,15 @@ export async function init() {
   return (active = 'demo');
 }
 
+/** Whether there is a server to talk to at all: a static build has none, unless Settings points at one. */
+export const hasServer = () => active === 'kinora' || Boolean(getSettings().serverUrl) || !document.querySelector('meta[name="kinora-static"]');
 export const provider = () => active;
 export const catalogMeta = () => meta;
 export const isLive = () => active !== 'demo';
 export const snapshotInfo = () => snap && { builtAt: snap.builtAt, counts: snap.counts, sources: Object.values(snap.licenses) };
 
-function serverBase() {
+/** Address of the Kinora server, '' for the site the app came from. */
+export function serverBase() {
   const url = (getSettings().serverUrl || '').trim().replace(/\/+$/, '');
   if (url) return url;
   return location.protocol.startsWith('http') ? '' : 'http://localhost:8787';

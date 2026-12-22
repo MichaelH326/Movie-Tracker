@@ -1,6 +1,7 @@
 import { subscribe, getSettings } from './store.js';
 import { h, icon, loading, errorBox } from './ui.js';
 import { findByImdb, provider, init as initCatalog } from './api.js';
+import { startSync, readCode, setInvitation } from './sync.js';
 import home from './views/home.js';
 import browse from './views/browse.js';
 import search from './views/search.js';
@@ -105,6 +106,12 @@ history.scrollRestoration = 'manual'; // pages are drawn after the browser would
 // Each history entry gets a key. Leaving a page remembers its scroll (and each sideways row's), and Back/Forward
 // to it puts you exactly where you were; a new navigation starts at the top. Five tabs are always one tap away,
 // genres are on Browse, and any title, person or genre is linked from the pages around it: three taps at most.
+// A sync link from another device (?sync=CODE): keep the code out of the address and history, and open Settings to confirm.
+const invited = readCode(new URLSearchParams(location.search).get('sync') || '');
+if (invited) {
+  setInvitation(invited);
+  history.replaceState(null, '', `${location.pathname}#/settings?at=sync`);
+}
 const places = new Map();
 const newKey = () => Math.random().toString(36).slice(2, 10);
 let entryKey = history.state?.k || newKey();
@@ -268,6 +275,7 @@ subscribe(debounce(async () => {
   render({ keepScroll: true });
 }, 30));
 render();
+startSync();
 
 // After an error: from its button, or by itself once the phone is back online.
 async function retry() {

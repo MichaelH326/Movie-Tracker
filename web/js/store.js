@@ -34,7 +34,10 @@ const DEFAULT_DEVICE = {
   welcomeClosed: false,
   backupAt: 0,        // when a backup was last downloaded here
   backupNoteAt: 0,    // when the backup note on Home was last put off
+  syncEnded: false,   // the synced copy was deleted from another device, and Settings should say so
 };
+// Preferences that belong to the library and travel with it when syncing. The rest are about this device.
+const SYNCED_PREFS = ['showsEnabled', 'scoreFormat'];
 
 function load() {
   try {
@@ -48,22 +51,26 @@ function load() {
         activity: data.activity || [],
         settings,
         device: { ...DEFAULT_DEVICE, ...(data.device || {}) },
+        // Kept in the same value as the library: what was last synced and the library it describes can't come apart.
+        sync: data.sync || null,
       };
     }
   } catch (e) {
     console.warn('Kinora: could not read saved data', e);
   }
-  return { entries: {}, activity: [], settings: { ...DEFAULT_SETTINGS }, device: { ...DEFAULT_DEVICE } };
+  return { entries: {}, activity: [], settings: { ...DEFAULT_SETTINGS }, device: { ...DEFAULT_DEVICE }, sync: null };
 }
 
 let state = load();
 const listeners = new Set();
 
-let batching = 0, dirty = false;
-function persist() {
+let batching = 0, dirty = false, unsaved = false;
+function persist({ quiet = false } = {}) {
   if (batching) { dirty = true; return; }
+  unsaved = true;
   localStorage.setItem(KEY, JSON.stringify(state));
-  listeners.forEach((fn) => fn(state));
+  unsaved = false;
+  if (!quiet) listeners.forEach((fn) => fn(state));
 }
 /** Run many changes and write the library once at the end (imports of hundreds of titles). */
 export function batch(fn) {
@@ -247,14 +254,44 @@ export function importData(json, { merge = true } = {}) {
     activity: merge ? [...(data.activity || []), ...state.activity].sort((a, b) => b.ts - a.ts).slice(0, 300) : data.activity || [],
     settings: { ...state.settings, ...(data.settings || {}), tmdbKey: state.settings.tmdbKey || data.settings?.tmdbKey || '' },
     device,
+    sync: state.sync,
   };
   persist();
   return Object.keys(data.entries).length;
 }
 
+/** Empties this browser. Sync stops here first, so clearing one device never clears the others. */
 export function clearAll() {
-  state = { entries: {}, activity: [], settings: state.settings, device: { ...state.device, backupAt: 0, backupNoteAt: 0 } };
+  state = { entries: {}, activity: [], settings: state.settings, device: { ...state.device, backupAt: 0, backupNoteAt: 0 }, sync: null };
   persist();
+}
+
+// ---------- sync (sync.js does the talking, merge.js the merging) ----------
+
+/** { code, server, rev, base }, or null while sync is off. */
+export const getSync = () => state.sync;
+export function setSync(sync) {
+  state.sync = sync;
+  if (sync) state.device = { ...state.device, syncEnded: false };
+  persist({ quiet: true });
+}
+
+/** The part of the saved data that is shared between devices. */
+export const syncedLibrary = () => ({
+  entries: state.entries, activity: state.activity,
+  prefs: Object.fromEntries(SYNCED_PREFS.map((k) => [k, state.settings[k]])),
+});
+
+/** Read what's saved again: another tab may have written it while this one was asleep. */
+export function reload() {
+  if (!batching && !unsaved) state = load();
+}
+
+/** Take over a merged library together with the sync state that describes it. */
+export function applySynced({ entries, activity, prefs }, sync, { changed = true } = {}) {
+  const known = Object.fromEntries(SYNCED_PREFS.filter((k) => prefs[k] !== undefined).map((k) => [k, prefs[k]]));
+  state = { ...state, entries, activity, settings: { ...state.settings, ...known }, sync };
+  persist({ quiet: !changed });
 }
 
 // ---------- first visit and backups ----------
@@ -271,6 +308,7 @@ export function updateDevice(patch) {
 const MONTH = 30 * 24 * 60 * 60 * 1000;
 /** Whether Home should mention backing up: a library worth keeping that isn't backed up, or has moved on since. */
 export function backupDue(now = Date.now()) {
+  if (state.sync) return false; // it's already kept somewhere besides this browser
   const { backupAt, backupNoteAt } = state.device;
   if (now - backupNoteAt < MONTH) return false;
   if (!backupAt) return librarySize() >= 5;
