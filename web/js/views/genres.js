@@ -1,7 +1,7 @@
 // Genres: an index of every genre and subgenre as poster tiles (plus decades), and a page per genre with rows of
 // its most popular, highest-rated and newest titles and links to related subgenres.
 import { getSettings } from '../store.js';
-import { h, icon, shelf } from '../ui.js';
+import { h, icon, shelf, onImageFail } from '../ui.js';
 import { genres, discover, provider } from '../api.js';
 import { typeSwitch } from './browse.js';
 
@@ -11,9 +11,20 @@ const DECADES = [2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950, 1940, 1930, 192
 
 /** A tile: the genre's three best-known posters fanned on the right, name and count on the left. */
 export function genreTile(g, type, size = '') {
+  const spares = [...(g.spares || [])]; // most popular first, so probably loaded already by another tile
   return h(`a.genre-tile${size ? '.' + size : ''}`, { href: genreHref(g.name, type) },
-    h('span.gt-fan', { 'aria-hidden': 'true' }, (g.posters || []).slice(0, 3).reverse().map((src) => h('img', { src, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }))),
+    h('span.gt-fan', { 'aria-hidden': 'true' }, (g.posters || []).slice(0, 3).reverse().map((src) => { const img = h('img', { src, alt: '', loading: 'lazy' }); onImageFail(img, () => { const spare = spares.shift(); if (!spare) { img.remove(); return; } img.addEventListener('error', () => img.remove(), { once: true }); img.src = spare; }); return img; })),
     h('span.gt-text', h('span.gt-name', g.name), g.count ? h('span.gt-count', plural(g.count, type)) : null));
+}
+
+/** Big films belong to many genres, so a page of tiles would repeat them: each tile shows posters not used yet if it can. */
+export function varied(list) {
+  const used = new Map();
+  return list.map((g) => {
+    const posters = [...(g.posters || [])].map((src, i) => [src, (used.get(src) || 0) * 10 + i]).sort((a, b) => a[1] - b[1]).slice(0, 2).map(([src]) => src);
+    for (const src of posters) used.set(src, (used.get(src) || 0) + 1);
+    return { ...g, posters, spares: (g.posters || []).filter((src) => !posters.includes(src)) };
+  });
 }
 
 export default async function genresView({ query }) {
@@ -24,7 +35,7 @@ export default async function genresView({ query }) {
   const subs = all.filter((g) => g.kind === 'subgenre' && g.count >= 3).sort((a, b) => b.count - a.count);
   const page = h('div.page.genres-page',
     h('header.page-head', h('h1', 'Genres'), typeSwitch(type, (t) => `#/genres${t === 'tv' ? '?type=tv' : ''}`)),
-    h('section.shelf', h('div.genre-grid', broad.map((g) => genreTile(g, type)))));
+    h('section.shelf', h('div.genre-grid', varied(broad).map((g) => genreTile(g, type)))));
   if (subs.length) page.append(h('section.shelf', h('header.shelf-head', h('h2', 'Subgenres')), h('div.genre-grid.small', subs.map((g) => genreTile(g, type, 'small')))));
   if (provider() !== 'tmdb') {
     page.append(h('section.shelf', h('header.shelf-head', h('h2', 'By decade')),

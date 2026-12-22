@@ -513,7 +513,7 @@ export function personCard(p, sub) {
     onImageFail(img, () => img.remove());
     face.append(img);
   }
-  return h('a.person-card', { href: `#/person/${p.id}` }, face,
+  return h(p.id ? 'a.person-card' : 'div.person-card', p.id ? { href: `#/person/${p.id}` } : null, face,
     h('div.person-name', p.name),
     h('div.person-sub', sub ?? [p.department, p.credits ? `${p.credits} ${p.credits === 1 ? 'credit' : 'credits'}` : ''].filter(Boolean).join(' ⋅ ')));
 }

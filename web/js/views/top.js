@@ -1,7 +1,7 @@
 // Ranked lists in the spirit of MyAnimeList's "Top" pages and AniList's Top 100: big rank numbers,
 // cover, title with genre chips, score, format and year.
 import { getSettings } from '../store.js';
-import { h, poster, titleHref, runtime, planButton } from '../ui.js';
+import { h, poster, titleHref, runtime, metaLine, planButton } from '../ui.js';
 import { top } from '../api.js';
 
 export default async function topView({ query }) {
@@ -37,6 +37,7 @@ function rankRow(m, rank) {
     h('a.rank-cover', { href: titleHref(m), tabIndex: -1 }, poster(m, 'sm')),
     h('div.rank-main',
       h('a.rank-title', { href: titleHref(m) }, m.title),
+      h('div.rank-meta', metaLine(m)),
       m.genres?.length ? h('div.rank-genres', m.genres.slice(0, 4).map((g) => h('span', g))) : null),
     h('div.rank-col.rank-score', m.rating ? [h('strong', m.ratingSource === 'Metacritic' ? String(m.rating) : `${m.rating}%`), h('span.muted.small', isTv ? 'TVmaze' : m.ratingSource || 'critics')] : h('span.muted', '–')),
     h('div.rank-col', h('span', isTv ? (m.episodes ? `${m.episodes} episodes` : '') : m.runtime ? runtime(m.runtime) : '')),

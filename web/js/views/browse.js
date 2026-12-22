@@ -2,7 +2,7 @@
 // chips, then either section rows or a results grid. Finding something by name is the search box's job (search.js).
 import { getSettings } from '../store.js';
 import { h, icon, shelf, cardGrid } from '../ui.js';
-import { genreTile } from './genres.js';
+import { genreTile, varied } from './genres.js';
 import { sectionsFor, sortsFor, section, genres, discover, provider } from '../api.js';
 
 /** Movies | Shows switch, shown only when shows are enabled. */
@@ -57,7 +57,6 @@ export default async function browse({ query }) {
     h('optgroup', { label: 'Years' }, years.map((y) => h('option', { value: y, selected: String(y) === yearValue }, y))));
 
   const bar = h('div.filter-bar',
-    // Grouped so phones can show them as one swipeable row of chips (on desktop the group is display: contents).
     h('div.filter-chips',
       field('Genres', genreSelect()),
       field('Year', yearSelect()),
@@ -82,7 +81,7 @@ export default async function browse({ query }) {
     const broad = gs.filter((g) => g.kind !== 'subgenre' && (g.count ?? 1)).sort((a, b) => (b.count || 0) - (a.count || 0));
     if (broad.length) root.append(h('section.shelf',
       h('header.shelf-head', h('h2', 'Genres'), h('a.more', { href: `#/genres${tq}` }, 'View all', icon('chevron'))),
-      h('div.rail-body', h('div.rail-track.genre-track', broad.map((g) => genreTile(g, type))))));
+      h('div.rail-body', h('div.rail-track.genre-track', varied(broad).map((g) => genreTile(g, type))))));
   } // h() skips null children
 
   const pager = (totalPages) => totalPages > 1 && h('nav.pager', { 'aria-label': 'Pages' },

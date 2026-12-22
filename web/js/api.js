@@ -330,13 +330,13 @@ const snapshot = {
     return { ...res, items: res.items.map(snapMedia), people: res.people.map(snapCard) };
   },
   async genres(type) {
-    // Counts and the posters of each genre's three most popular titles, as the catalog servers return them.
+    // Counts and the posters of each genre's most popular titles; a few spares, so neighbouring tiles can differ.
     const subs = new Set(snap.subgenres || []), stats = new Map();
     for (const t of [...snapList(type)].sort(byPop)) {
       for (const g of [...t.genres, ...(t.subgenres || [])]) {
         const s = stats.get(g) || stats.set(g, { count: 0, posters: [] }).get(g);
         s.count++;
-        if (t.poster && s.posters.length < 3) s.posters.push(t.poster);
+        if (t.poster && s.posters.length < 8) s.posters.push(t.poster);
       }
     }
     return [...stats].sort(([a], [b]) => a.localeCompare(b))

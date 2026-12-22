@@ -1,7 +1,7 @@
 // Person page: who they are, what they're known for, everything they've been in (by role), and who they
 // work with most. Layout after AniList's staff pages, with Kitsu-style sections.
-import { getEntry, getSettings, statusLabel, STATUSES } from '../store.js';
-import { h, icon, poster, titleHref, card, personCard, shelf, onImageFail } from '../ui.js';
+import { getSettings } from '../store.js';
+import { h, icon, poster, titleHref, personCard, shelf, planButton, onImageFail } from '../ui.js';
 import { person } from '../api.js';
 
 const GROUP_ORDER = ['Acting', 'Voice', 'Directing', 'Creating', 'Writing', 'Production', 'Music', 'Camera', 'Editing', 'Crew'];
@@ -80,17 +80,15 @@ export default async function personView({ params: [id], query }) {
       h('h3.credit-group-title', GROUP_LABEL[g] || g, h('span.count', rows.length)),
       h('ol.credit-list', rows.map(creditRow)))) : h('p.empty', 'No credits to show.')));
 
-  const side = h('div.p-extra');
   if (p.collaborators?.length) {
-    side.append(h('section.panel', h('h2', 'Frequent collaborators'),
-      h('div.people-grid.compact', p.collaborators.slice(0, 8).map((c) => personCard(c, `${c.shared} titles together`)))));
+    page.append(h('section.shelf', h('header.shelf-head', h('h2', 'Frequent collaborators')),
+      h('div.people-grid.row-scroll', p.collaborators.slice(0, 12).map((c) => personCard(c, `${c.shared} titles together`)))));
   }
   if (p.stats?.genres?.length) {
     const max = p.stats.genres[0].count;
-    side.append(h('section.panel', h('h2', 'Genres'), h('div.bars', p.stats.genres.map((g) => h('div.bar-row',
+    page.append(h('section.shelf', h('header.shelf-head', h('h2', 'Genres')), h('div.bars', p.stats.genres.map((g) => h('div.bar-row',
       h('span.bar-label', g.name), h('span.bar-track', h('span.bar-fill', { style: { width: `${(g.count / max) * 100}%` } })), h('span.bar-value', g.count))))));
   }
-  if (side.childNodes.length) page.append(side);
   return h('div.person-root', hero, page);
 }
 
@@ -104,12 +102,11 @@ function bio(text) {
 
 function creditRow(c) {
   const m = c.media;
-  const entry = getEntry(m.id);
   return h('li.credit-row',
     h('span.credit-year', m.year || '—'),
     h('a.credit-cover', { href: titleHref(m), tabIndex: -1 }, poster(m, 'xs')),
     h('div.credit-main',
       h('a.credit-title', { href: titleHref(m) }, m.title),
       h('div.credit-role', c.group === 'Acting' ? (c.character ? `as ${c.character}` : 'Cast') : c.group === 'Voice' ? (!c.character ? 'Voice' : /voice/i.test(c.character) ? c.character : `voice of ${c.character}`) : c.role, m.type === 'tv' ? h('span.credit-type', 'TV') : null)),
-    entry ? h('span.status-dot.small', { style: { '--c': STATUSES[entry.status].color } }, statusLabel(entry.status, m.type)) : h('span'));
+    planButton(m, { short: true }));
 }

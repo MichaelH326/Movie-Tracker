@@ -119,7 +119,7 @@ function row(e) {
 /** Your score, or the next step when there isn't one: rate it if you've seen it, mark it watched if you haven't. */
 function scoreCell(e) {
   const m = e.media;
-  if (e.score) return formatScore(e.score);
+  if (e.score) return h('span.your-score', { 'aria-label': `Your rating: ${formatScore(e.score)}` }, getSettings().scoreFormat === 'star5' ? null : icon('star'), formatScore(e.score));
   const act = (name, label, fn) => h('button.btn-ghost.small.row-act', {
     type: 'button', 'aria-label': `${label} ${m.title}`, onclick: (ev) => { ev.preventDefault(); ev.stopPropagation(); fn(); },
   }, icon(name), h('span', label));
