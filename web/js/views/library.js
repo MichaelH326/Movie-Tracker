@@ -1,5 +1,5 @@
 import { getEntries, getSettings, updateSettings, librarySize, updateDevice, backupDue, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, formatScore, openEditor, progressBar, plusOne, card, markWatched, ratePrompt, scoreBucket, longList, rowsTall, gridTall, emptyLibrary } from '../ui.js';
+import { h, icon, poster, titleHref, metaLine, formatScore, openEditor, progressBar, plusOne, card, markWatched, ratePrompt, scoreBucket, longList, rowsTall, gridTall, emptyState, emptyLibrary } from '../ui.js';
 import { downloadBackup } from '../backup.js';
 import { norm } from '../match.js';
 
@@ -7,7 +7,7 @@ const SORTS = [
   ['watched', 'Date watched'],
   ['updated', 'Last updated'],
   ['title', 'Title'],
-  ['score', 'Score'],
+  ['score', 'Your rating'],
   ['year', 'Release year'],
   ['added', 'Date added'],
 ];
@@ -45,6 +45,8 @@ export default async function library({ query }) {
     if (p.get('sort') === defaultSort(p.get('status'))) p.delete('sort');
     return '#/list' + (p.toString() ? '?' + p : '');
   };
+
+  const unfiltered = () => href({ genre: '', decade: '', score: '', month: '', fav: '' });
 
   const all = getEntries({ type: type || undefined });
   // Nothing to filter, sort or count yet.
@@ -94,10 +96,9 @@ export default async function library({ query }) {
 
     if (!items.length) {
       const narrowed = genre || decade || score || month || favOnly;
-      listHost.replaceChildren(h('div.empty-state',
-        h('p', q ? `Nothing in your library matches “${filterInput.value.trim()}”.` : all.length ? 'Nothing matches.' : 'Nothing here yet.'),
-        all.length && narrowed ? h('div.row.empty-actions', h('a.btn-ghost', { href: href({ genre: '', decade: '', score: '', month: '', fav: '' }) }, 'Clear filters')) : null,
-        q ? h('div.row.empty-actions', h('a.btn-ghost', { href: `#/search?q=${encodeURIComponent(filterInput.value.trim())}` }, 'Search the catalog')) : null));
+      listHost.replaceChildren(emptyState(q ? `Nothing in your library matches “${filterInput.value.trim()}”.` : narrowed ? 'No titles match these filters.' : 'Nothing here yet.',
+        q && h('a.btn-ghost', { href: `#/search?q=${encodeURIComponent(filterInput.value.trim())}` }, 'Search the catalog'),
+        narrowed && h('a.btn-ghost', { href: unfiltered() }, 'Clear filters')));
       return;
     }
 
@@ -126,8 +127,9 @@ export default async function library({ query }) {
     }
   });
 
-  // Filters that arrive from a chart on Stats; the genre has its own menu.
+  // What narrows the list, shown and cleared as on Browse. All but the genre arrive from a chart on Stats.
   const chips = [
+    genre && ['genre', genre],
     decade && ['decade', `${decade}s`],
     score && ['score', settings.scoreFormat === 'point100' ? `Rated ${score * 10 - 9} to ${score * 10}` : `Rated ${score}`],
     month && ['month', `Watched in ${monthName(month)}`],
@@ -154,10 +156,10 @@ export default async function library({ query }) {
       STATUS_ORDER.filter((s) => counts[s] || s !== 'paused').map((s) =>
         h(`a${status === s ? '.on' : ''}`, { href: href({ status: s }), style: { '--c': STATUSES[s].color } }, statusLabel(s, labelType), h('span.count', counts[s]))),
       h(`a.fav-tab${favOnly ? '.on' : ''}`, { href: href({ fav: favOnly ? '' : '1' }) }, icon('heart'), 'Favorites')),
-    chips.length ? h('div.active-filters', chips.map(([k, label]) => h('a.filter-chip', { href: href({ [k]: '' }), title: 'Remove filter' }, label, icon('x')))) : null,
+    chips.length ? h('div.active-filters', chips.map(([k, label]) => h('a.filter-chip', { href: href({ [k]: '' }), title: 'Remove filter' }, label, icon('x'))), h('a.clear-all', { href: unfiltered() }, 'Clear all')) : null,
     listHost);
 
-  if (backupDue() && status === 'all' && pool.length === all.length) root.insertBefore(backupNote(), listHost);
+  if (backupDue() && !query.q && status === 'all' && pool.length === all.length) root.insertBefore(backupNote(), listHost);
   draw();
   return root;
 }

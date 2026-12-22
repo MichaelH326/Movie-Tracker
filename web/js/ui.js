@@ -250,7 +250,7 @@ export function gridTall(n) {
 }
 
 export function cardGrid(items, empty = 'Nothing here yet.') {
-  if (!items.length) return h('p.empty', empty);
+  if (!items.length) return emptyState(empty);
   return h('div.grid', items.map(card));
 }
 
@@ -307,20 +307,23 @@ export function loading() {
   return h('div.loading', { role: 'status' }, h('span.spinner'), 'Loading');
 }
 
+/** Every page or list with nothing to show looks the same: one sentence, then what to do next. */
+export function emptyState(text, ...actions) {
+  const buttons = actions.flat().filter(Boolean);
+  return h('div.empty-state', h('p', text), buttons.length ? h('div.row', buttons) : null);
+}
+
 export function errorBox(err) {
-  return h('div.error-box', { role: 'alert' }, h('strong', 'Couldn’t load this.'), h('p', err.message || String(err)),
-    h('div.row', err.unreachable && h('button.btn-ghost.small', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:retry')) }, 'Try again'),
-      h('a.btn-ghost.small', { href: '#/settings' }, 'Settings')));
+  return h('div.error-box', { role: 'alert' }, h('header.page-head', h('h1', 'Couldn’t load this')),
+    emptyState(err.message || String(err),
+      err.unreachable && h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:retry')) }, 'Try again'),
+      h('a.btn-ghost', { href: '#/settings' }, 'Settings')));
 }
 
 /** Library and Stats before anything is saved: what the page will hold, and the ways to fill it. */
-export function emptyLibrary(text) {
-  return h('div.empty-state.first',
-    h('p', text),
-    h('div.row.empty-actions',
-      h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:search')) }, 'Add a movie'),
-      h('a.btn-ghost', { href: '#/settings?at=import' }, 'Import from Letterboxd or IMDb')));
-}
+export const emptyLibrary = (text) => emptyState(text,
+  h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:search')) }, 'Add a movie'),
+  h('a.btn-ghost', { href: '#/settings?at=import' }, 'Import from Letterboxd or IMDb'));
 
 // ---------- toast ----------
 
@@ -463,7 +466,7 @@ export function plusOne(entry) {
     onclick: (e) => { e.preventDefault(); e.stopPropagation();
       const { episodes } = entry.media, n = entry.progress + 1;
       if (episodes && n > episodes) return;
-      change(entry.media, () => bumpProgress(entry.id, 1), n === episodes ? `Finished “${entry.media.title}”` : `${entry.media.title}: episode ${n} watched`);
+      change(entry.media, () => bumpProgress(entry.id, 1), n === episodes ? `${entry.media.title}: ${statusLabel('completed', 'tv')}` : `${entry.media.title}: episode ${n}`);
     },
   }, `${entry.progress}/${entry.media.episodes || '?'}`, h('span.plus', '+'));
 }
@@ -563,7 +566,7 @@ export function markWatched(media) {
   const restore = undoable(media.id, () => saveEntry(media, { status: 'completed' }));
   const entry = getEntry(media.id);
   const undo = () => { restore(); toast('Undone'); };
-  const done = `Marked “${media.title}” as ${statusLabel('completed', media.type).toLowerCase()}`;
+  const done = `${media.title}: ${statusLabel('completed', media.type)}`;
   if (entry.score || location.hash.startsWith(`#/title/${media.id}`)) toast(done, { action: 'Undo', onAction: undo, about: media.id });
   else ratePrompt(media, { undo });
 }

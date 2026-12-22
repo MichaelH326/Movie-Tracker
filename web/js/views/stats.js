@@ -64,7 +64,7 @@ export default async function stats() {
   const page = h('div.page.stats', h('header.page-head', h('h1', 'Stats')));
 
   if (!entries.length) {
-    page.append(emptyLibrary('Your numbers start with the first title you add: time watched, genres, scores and what you finished each month.'));
+    page.append(emptyLibrary('Your numbers start with the first title you add: time watched, genres, ratings and what you watched each month.'));
     return page;
   }
 
@@ -75,7 +75,7 @@ export default async function stats() {
     ['Movies watched', movies.filter((e) => e.status === 'completed').length],
     showsEnabled && ['Episodes watched', st.episodes],
     ['Time watched', [days >= 1 ? days.toFixed(1) : st.hours.toFixed(1), h('span.stat-unit', days >= 1 ? 'days' : 'hours')]],
-    ['Mean score', formatMean(st.mean)],
+    ['Average rating', formatMean(st.mean)],
     ['Favorites', entries.filter((e) => e.favorite).length],
   ].filter(Boolean);
   page.append(h('section.summary', tiles.map(([l, v]) => h('div.stat', h('div.stat-value', v), h('div.stat-label', l)))));
@@ -93,7 +93,7 @@ export default async function stats() {
   const buckets = scoreFormat === 'point100' ? 10 : f.max;
   const dist = Array.from({ length: buckets }, (_, i) => ({ label: scoreFormat === 'point100' ? `${(i + 1) * 10}` : String(i + 1), name: `Rated ${scoreFormat === 'point100' ? `up to ${(i + 1) * 10}` : i + 1}`, value: 0, href: inLibrary({ score: i + 1 }) }));
   for (const e of entries) if (e.score) dist[scoreBucket(e.score) - 1].value++;
-  const scores = h('section.panel', h('h2', 'Score distribution'), st.scored ? columns(dist) : h('p.empty', 'No scores yet.'));
+  const scores = h('section.panel', h('h2', 'Your ratings'), st.scored ? columns(dist) : h('p.empty', 'No ratings yet.'));
 
   // Genres by count, with mean score.
   const genreMap = {};
@@ -135,7 +135,7 @@ export default async function stats() {
   }
   const finished = months.reduce((n, m) => n + m.value, 0);
   page.append(
-    h('section.panel', h('header.panel-head', h('h2', 'Finished per month'), h('span.muted.small', `${finished} in the last 12 months`)), finished ? columns(months, { main: true }) : h('p.empty', 'Mark a movie as watched to start this chart.')),
+    h('section.panel', h('header.panel-head', h('h2', showsEnabled ? 'Finished per month' : 'Watched per month'), h('span.muted.small', `${finished} in the last 12 months`)), finished ? columns(months, { main: true }) : h('p.empty', 'Mark a movie as watched to start this chart.')),
     h('div.stats-grid', genrePanel, scores, decadePanel));
 
   const top = entries.filter((e) => e.score).sort((a, b) => b.score - a.score).slice(0, 12);

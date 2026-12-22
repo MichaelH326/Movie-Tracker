@@ -103,14 +103,14 @@ function entryBar(media) {
   const st = entry && STATUSES[entry.status];
   const isTv = media.type === 'tv';
   const statusBtn = !entry ? h('button.status-btn', {
-    type: 'button', onclick: () => { change(media, () => saveEntry(media, { status: 'planning' }), `Added to ${statusLabel('planning', media.type)}`); },
+    type: 'button', onclick: () => { change(media, () => saveEntry(media, { status: 'planning' }), `${media.title}: ${statusLabel('planning', media.type)}`); },
   }, icon('plus'), statusLabel('planning', media.type)) : h('button.status-btn.has-entry', {
     type: 'button', 'aria-haspopup': 'menu', style: { '--c': st.color },
     onclick: (e) => statusPicker(media, e.currentTarget),
   }, h('span.status-btn-dot'), statusLabel(entry.status, media.type), icon('chevron'));
   // The likely next step: a film gets watched, a show gets started. Not offered before a film is out.
   const next = isTv
-    ? (!entry || entry.status === 'planning') && h('button.next-btn', { type: 'button', onclick: () => { change(media, () => saveEntry(media, { status: 'watching' }), 'Added to Watching'); } }, icon('play'), 'Start watching')
+    ? (!entry || entry.status === 'planning') && h('button.next-btn', { type: 'button', onclick: () => { change(media, () => saveEntry(media, { status: 'watching' }), `${media.title}: ${statusLabel('watching', media.type)}`); } }, icon('play'), 'Start watching')
     : (!entry || ['planning', 'watching', 'paused'].includes(entry.status)) && !unreleased(media) && h('button.next-btn', { type: 'button', onclick: () => markWatched(media) }, icon('check'), 'Watched');
   const fav = h(`button.fav-btn${entry?.favorite ? '.on' : ''}`, {
     type: 'button', 'aria-pressed': String(Boolean(entry?.favorite)), 'aria-label': entry?.favorite ? 'Remove from favorites' : 'Add to favorites', title: 'Favorite',
@@ -263,7 +263,7 @@ function episodes(media) {
     const status = !entry || entry.status === 'planning' || (entry.status === 'completed' && n < progress) ? 'watching' : entry.status;
     const reopened = entry?.status === 'completed' && status === 'watching';
     change(media, () => saveEntry(media, { progress: n, status, ...(reopened ? { finishedAt: '' } : {}) }),
-      done || (reopened ? 'Moved back to Watching' : n === media.episodes ? `Finished “${media.title}”` : `Now at episode ${n}`));
+      done || `${media.title}: ${reopened ? statusLabel('watching', 'tv') : n === media.episodes ? statusLabel('completed', 'tv') : `episode ${n}`}`);
   };
   let index = 0;
   const seasons = [...bySeason].map(([s, eps]) => { const from = index; index += eps.length; return { s, eps, from, to: index }; });
