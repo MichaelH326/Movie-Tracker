@@ -28,7 +28,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35 # the host is sometimes several times slower than usual
     env:
       SITE: http://kinora.xo.je
       REMOTE_DIR: /kinora.xo.je/htdocs
@@ -74,7 +74,7 @@ jobs:
       - name: Install lftp
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp >/dev/null
       - name: Upload and verify
-        timeout-minutes: 12
+        timeout-minutes: 22
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
