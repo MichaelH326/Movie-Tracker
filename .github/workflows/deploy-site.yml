@@ -8,15 +8,14 @@
 #                    bundled one. Host, user and database name are set below (they aren't secret).
 # Passwords stay in GitHub's encrypted secrets; they're never written to the repository or the logs.
 #
-# Why lftp and a verify loop: FTP uploads to free hosts sometimes end as empty files when a connection drops. lftp's
-# mirror compares against the server's real listing (not a record of past uploads), so a broken file is sent again,
-# and the verify step fetches every script and stylesheet back from the live site and compares sizes.
+# The upload checks that every file on the server is the one that was built (scripts/upload-site.sh), and the last step
+# checks that the catalog API answers from the full database (scripts/check-live.cjs). Either one failing fails the run.
 name: Deploy site
 
 on:
   push:
     branches: [main, claude/funny-hopper-oom1wi]
-    paths: ['web/**', 'catalog/**', 'scripts/build-site.mjs', 'scripts/run-install.cjs', 'scripts/trending.mjs', '.github/workflows/deploy-site.yml']
+    paths: ['web/**', 'catalog/**', 'scripts/build-site.mjs', 'scripts/run-install.cjs', 'scripts/upload-site.sh', 'scripts/check-live.cjs', 'scripts/trending.mjs', '.github/workflows/deploy-site.yml']
   workflow_dispatch:
   # Daily, to refresh "Trending now" (GitHub runs schedules from the default branch).
   schedule:
@@ -78,44 +77,7 @@ jobs:
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-        run: |
-          upload() {
-            lftp -c "set ftp:ssl-allow no; set cache:enable no; set xfer:use-temp-file yes; set net:max-retries 4; set net:timeout 40; set net:reconnect-interval-base 5;
-              open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" ftp://ftpupload.net;
-              mirror --reverse --verbose --no-perms --parallel=2 dist/site $REMOTE_DIR"
-          }
-          verify() {
-            : > /tmp/mismatch
-            cd dist/site
-            for f in $(find . -name '*.js' -o -name '*.css' | sed 's|^\./||'); do
-              want=$(wc -c < "$f")
-              got=$(curl -sS -m 30 -A 'Mozilla/5.0 Chrome/130' "$SITE/$f?verify=$RANDOM$RANDOM" | wc -c)
-              if [ "$want" != "$got" ]; then echo "  mismatch: $f (built $want bytes, live $got)"; echo "$f" >> /tmp/mismatch; fi
-            done
-            cd - >/dev/null
-            [ ! -s /tmp/mismatch ]
-          }
-          # Re-send only the files that didn't arrive, one at a time with curl (a different client and connection
-          # pattern from lftp's parallel mirror, which sometimes leaves the same small file empty every time).
-          resend() {
-            while read -r f; do
-              echo "  re-sending $f"
-              curl -sS --retry 3 --retry-delay 3 -m 120 --ftp-create-dirs -T "dist/site/$f" \
-                --user "$FTP_USERNAME:$FTP_PASSWORD" "ftp://ftpupload.net$REMOTE_DIR/$f" || echo "  curl couldn't send $f"
-            done < /tmp/mismatch
-          }
-          echo "== upload"
-          upload || echo "lftp reported an error; checking what arrived"
-          sleep 5
-          for attempt in 1 2 3 4 5; do
-            if verify; then echo "All scripts and stylesheets on the live site match the build."; exit 0; fi
-            echo "== re-send, round $attempt"
-            resend
-            sleep $((attempt * 4))
-          done
-          verify && { echo "All scripts and stylesheets on the live site match the build."; exit 0; }
-          echo "::error::Some files still don't match after five rounds of re-sending (see the mismatches above)."
-          exit 1
+        run: bash scripts/upload-site.sh
       - name: Remove old build folders
         timeout-minutes: 5
         continue-on-error: true
@@ -163,3 +125,6 @@ jobs:
           echo "::add-mask::$TOKEN"
           npm i --no-save --no-audit --no-fund playwright@1.49.1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
           TOKEN=$TOKEN node scripts/run-install.cjs
+      - name: Check the live catalog API
+        if: env.HAS_DB == 'true'
+        run: node scripts/check-live.cjs
