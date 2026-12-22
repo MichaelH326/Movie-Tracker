@@ -1,5 +1,5 @@
 import { getEntries, getActivity, getSettings, STATUS_ORDER, STATUSES, statusLabel, SCORE_FORMATS } from '../store.js';
-import { h, poster, shelf, scoreBucket } from '../ui.js';
+import { h, poster, shelf, scoreBucket, emptyLibrary } from '../ui.js';
 
 /** Minutes watched for one entry, counting rewatches. */
 function minutesWatched(e) {
@@ -64,7 +64,7 @@ export default async function stats() {
   const page = h('div.page.stats', h('header.page-head', h('h1', 'Stats')));
 
   if (!entries.length) {
-    page.append(h('p.empty', 'Add a few titles to your library to see stats.'));
+    page.append(emptyLibrary('Your numbers start with the first title you add: time watched, genres, scores and what you finished each month.'));
     return page;
   }
 

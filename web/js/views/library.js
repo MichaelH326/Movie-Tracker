@@ -1,6 +1,7 @@
 import { getEntries, getSettings, updateSettings, librarySize, updateDevice, backupDue, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, formatScore, openEditor, progressBar, plusOne, card, markWatched, ratePrompt, scoreBucket, longList, rowsTall, gridTall } from '../ui.js';
+import { h, icon, poster, titleHref, metaLine, formatScore, openEditor, progressBar, plusOne, card, markWatched, ratePrompt, scoreBucket, longList, rowsTall, gridTall, emptyLibrary } from '../ui.js';
 import { downloadBackup } from '../backup.js';
+import { norm } from '../match.js';
 
 const SORTS = [
   ['watched', 'Date watched'],
@@ -46,6 +47,8 @@ export default async function library({ query }) {
   };
 
   const all = getEntries({ type: type || undefined });
+  // Nothing to filter, sort or count yet.
+  if (!librarySize()) return h('div.page', h('header.page-head', h('h1', 'Library')), emptyLibrary('Every movie you plan, watch or rate is kept here.'));
   const pool = all.filter((e) => (!favOnly || e.favorite)
     && (!genre || e.media.genres?.includes(genre))
     && (!decade || Math.floor(e.media.year / 10) * 10 === Number(decade))
@@ -55,7 +58,7 @@ export default async function library({ query }) {
   const labelType = type || 'tv'; // generic labels when mixing movies and shows
   const genres = [...new Set([...all.flatMap((e) => e.media.genres || []), ...(genre ? [genre] : [])])].sort();
 
-  const filterInput = h('input', { type: 'search', placeholder: 'Find in library', 'aria-label': 'Filter library', value: query.q || '' });
+  const filterInput = h('input', { type: 'search', placeholder: 'Find in library', 'aria-label': 'Find in library by title, director or note', value: query.q || '', dataset: { focusKey: 'find' } });
   const listHost = h('div');
 
   /** The list in parts: by status for everything, by month for the diary of watched titles, otherwise as one. */
@@ -78,31 +81,50 @@ export default async function library({ query }) {
     return [...months].map(([key, group]) => ({ title: key ? monthName(key) : 'No date', count: group.length, items: group }));
   }
 
+  // Titles, directors and notes, spelled as they'd be typed: "amelie" and "spider man" match too.
+  const words = new Map();
+  const textOf = (e) => words.get(e) ?? words.set(e, norm(`${e.media.title} ${e.media.director} ${e.notes}`)).get(e);
+
   function draw() {
-    const q = filterInput.value.trim().toLowerCase();
+    const q = norm(filterInput.value);
     const items = pool
       .filter((e) => status === 'all' || e.status === status)
-      .filter((e) => !q || e.media.title.toLowerCase().includes(q) || e.notes?.toLowerCase().includes(q))
+      .filter((e) => !q || textOf(e).includes(q))
       .sort(sorters[sort]);
 
     if (!items.length) {
       const narrowed = genre || decade || score || month || favOnly;
       listHost.replaceChildren(h('div.empty-state',
-        h('p', all.length ? 'Nothing matches.' : 'Your library is empty.'),
+        h('p', q ? `Nothing in your library matches “${filterInput.value.trim()}”.` : all.length ? 'Nothing matches.' : 'Nothing here yet.'),
         all.length && narrowed ? h('div.row.empty-actions', h('a.btn-ghost', { href: href({ genre: '', decade: '', score: '', month: '', fav: '' }) }, 'Clear filters')) : null,
-        !all.length && h('div.row.empty-actions', h('a.btn', { href: '#/browse' }, 'Find something to watch'),
-          h('a.btn-ghost', { href: '#/settings?at=import' }, 'Import from Letterboxd or IMDb'))));
+        q ? h('div.row.empty-actions', h('a.btn-ghost', { href: `#/search?q=${encodeURIComponent(filterInput.value.trim())}` }, 'Search the catalog')) : null));
       return;
     }
 
+    let before = 0;
+    const part = (g) => {
+      const at = { before, name: g.title };
+      before += g.items.length;
+      return view === 'grid' ? longList('div.grid', g.items, (e) => card(e.media), gridTall, at) : longList('div.table', g.items, row, rowsTall, at);
+    };
     listHost.replaceChildren(...groupsOf(items, Boolean(q)).map((g) => h('section.list-group',
       g.title && h('header.list-group-head',
         h(`h2.list-group-title${g.color ? '.dotted' : ''}`, { style: { '--c': g.color || '' } }, g.title, h('span.count', g.count)),
         g.more && h('a.more', { href: g.more, 'aria-label': `View all: ${g.title}` }, 'View all', icon('chevron'))),
-      view === 'grid' ? longList('div.grid', g.items, (e) => card(e.media), gridTall) : longList('div.table', g.items, row, rowsTall))));
+      part(g))));
   }
 
-  filterInput.addEventListener('input', draw);
+  filterInput.addEventListener('input', () => {
+    draw();
+    // In the address too, so it's still there after opening a title and coming back, or marking one watched from the list.
+    query.q = filterInput.value.trim();
+    history.replaceState(history.state, '', href({}));
+    for (const a of root.querySelectorAll('.page-head a[role=tab], .status-tabs a, .active-filters a')) {
+      const p = new URLSearchParams(a.hash.split('?')[1]);
+      if (query.q) p.set('q', query.q); else p.delete('q');
+      a.href = `#/list${p.size ? `?${p}` : ''}`;
+    }
+  });
 
   // Filters that arrive from a chart on Stats; the genre has its own menu.
   const chips = [

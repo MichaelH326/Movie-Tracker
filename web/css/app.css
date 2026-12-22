@@ -124,6 +124,9 @@ button, a, select, summary, label { touch-action: manipulation; } /* quick taps 
 @keyframes spin { to { transform: rotate(360deg); } }
 .empty { padding: var(--s3) 0; color: var(--muted); }
 .empty-state { display: grid; justify-items: center; gap: var(--s3); padding: var(--s7) 0; text-align: center; color: var(--muted); }
+.empty-state.first { justify-items: start; padding: var(--s3) 0; text-align: left; }
+.empty-state.first .empty-actions { justify-content: flex-start; }
+.empty-state.first p { max-width: 46ch; margin: 0 0 var(--s2); }
 .empty-actions { justify-content: center; }
 .notice, .error-box { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s3); margin-bottom: var(--s5); padding: var(--s4); border-radius: var(--r-3); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
 .error-box p { margin: 0; color: var(--muted); }

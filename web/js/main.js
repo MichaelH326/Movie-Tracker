@@ -208,7 +208,11 @@ async function render({ keepScroll = false, restore = null } = {}) {
   // The link that brought you here is gone, so screen readers and the keyboard continue from the new page's start.
   if (shownPath && shownPath !== path && document.activeElement === document.body) main.focus({ preventScroll: true });
   shownPath = path;
-  if (focusKey) main.querySelector(`[data-focus-key="${focusKey}"]`)?.focus({ preventScroll: true });
+  if (focusKey) {
+    const el = main.querySelector(`[data-focus-key="${focusKey}"]`);
+    el?.focus({ preventScroll: true });
+    if (el?.matches('input[type=search]')) el.setSelectionRange(el.value.length, el.value.length);
+  }
   document.body.classList.toggle('deep', !TOP_LEVEL.has(path) && path !== '/search');
   if (restore) {
     window.scrollTo({ top: restore.y, behavior: 'instant' });

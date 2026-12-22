@@ -213,31 +213,32 @@ export function card(media) {
  * near the screen, so opening a big library on a phone doesn't wait for rows nobody is looking at. `tall` guesses the
  * height of a batch of n items, which keeps the scroll position right when you come back to the page. Once a batch has
  * been drawn its real height is used, so changing a title far down a list doesn't move the ones around it.
+ * A list in several parts passes how many items come `before` this one, and what tells its parts apart (`name`).
  */
 const drawnHeights = new Map();
-export function longList(cls, items, draw, tall, batch = 48) {
-  if (items.length <= batch * 2 || !('IntersectionObserver' in window)) return h(cls, items.map(draw));
+export function longList(cls, items, draw, tall, { before = 0, name = '', batch = 48 } = {}) {
+  if (before + items.length <= batch * 2 || !('IntersectionObserver' in window)) return h(cls, items.map(draw));
   const near = new IntersectionObserver((seen) => {
     for (const { isIntersecting, target } of seen) {
       if (!isIntersecting) continue;
       near.unobserve(target);
       target.append(...target._items.map(draw));
       target.style.minHeight = '';
-      if (target._items.length === batch) drawnHeights.set(target._key, target.offsetHeight);
+      drawnHeights.set(target._key, target.offsetHeight);
     }
   }, { rootMargin: '1500px 0px' });
   const parts = [];
   for (let i = 0; i < items.length; i += batch) {
     const part = items.slice(i, i + batch);
-    if (!i) { parts.push(h(cls, part.map(draw))); continue; }
-    const key = `${cls} ${i} ${window.innerWidth}`;
-    const later = h(cls, { style: { minHeight: `${(part.length === batch && drawnHeights.get(key)) || tall(part.length)}px` } });
+    if (before + i < batch) { parts.push(h(cls, part.map(draw))); continue; }
+    const key = [cls, name, i, part.length, window.innerWidth].join();
+    const later = h(cls, { style: { minHeight: `${drawnHeights.get(key) || tall(part.length)}px` } });
     later._key = key;
     later._items = part;
     near.observe(later);
     parts.push(later);
   }
-  return h('div.long-list', parts);
+  return parts.length > 1 ? h('div.long-list', parts) : parts[0];
 }
 const ROW = 89; // a library row with its line
 export const rowsTall = (n) => n * ROW;
@@ -312,17 +313,33 @@ export function errorBox(err) {
       h('a.btn-ghost.small', { href: '#/settings' }, 'Settings')));
 }
 
+/** Library and Stats before anything is saved: what the page will hold, and the ways to fill it. */
+export function emptyLibrary(text) {
+  return h('div.empty-state.first',
+    h('p', text),
+    h('div.row.empty-actions',
+      h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:search')) }, 'Add a movie'),
+      h('a.btn-ghost', { href: '#/settings?at=import' }, 'Import from Letterboxd or IMDb')));
+}
+
 // ---------- toast ----------
 
-export function toast(msg, { action, onAction } = {}) {
+export function toast(msg, { action, onAction, about = '' } = {}) {
   let host = document.querySelector('.toasts');
   if (!host) document.body.append((host = h('div.toasts', { role: 'status', 'aria-live': 'polite' })));
-  const t = h('div.toast', msg, action && h('button.toast-action', { type: 'button', onclick: () => { t.remove(); onAction(); } }, action));
+  if (about) [...host.children].find((x) => x.dataset.about === about)?.remove(); // one Undo per title: the latest
+  const t = h('div.toast', { dataset: { about } }, msg, action && h('button.toast-action', { type: 'button', onclick: () => { t.remove(); onAction(); } }, action));
   host.append(t);
   while (host.children.length > 2) host.firstChild.remove();
   const stay = action ? 6000 : 2600; // long enough to reach the button
   setTimeout(() => t.classList.add('out'), stay);
   setTimeout(() => t.remove(), stay + 400);
+}
+
+/** Every one-tap change to a title goes through here: make it, say what happened, and offer to take it back. */
+export function change(media, make, message) {
+  const undo = undoable(media.id, make);
+  toast(message, { action: 'Undo', onAction: undo, about: media.id });
 }
 
 /** Which bar of the score chart a score belongs to, counted from 1 (tens on the 100-point scale). */
@@ -434,16 +451,6 @@ export function openEditor(media) {
   dlg.showModal();
 }
 
-/** Compact status chip-row used on the detail page for one-click status changes. */
-export function quickStatus(media) {
-  const entry = getEntry(media.id);
-  return h('div.quick-status', STATUS_ORDER.filter((s) => media.type === 'tv' || s !== 'paused').map((s) =>
-    h(`button.chip${entry?.status === s ? '.on' : ''}`, {
-      type: 'button', style: { '--c': STATUSES[s].color },
-      onclick: () => { saveEntry(media, { status: s }); toast(statusLabel(s, media.type)); },
-    }, statusLabel(s, media.type))));
-}
-
 export function progressBar(entry) {
   const total = entry.media.episodes;
   const pct = total ? Math.round((entry.progress / total) * 100) : 0;
@@ -453,7 +460,11 @@ export function progressBar(entry) {
 export function plusOne(entry) {
   return h('button.plus-one', {
     type: 'button', title: 'Watched next episode', 'aria-label': `Mark next episode of ${entry.media.title} watched`,
-    onclick: (e) => { e.preventDefault(); e.stopPropagation(); bumpProgress(entry.id, 1); },
+    onclick: (e) => { e.preventDefault(); e.stopPropagation();
+      const { episodes } = entry.media, n = entry.progress + 1;
+      if (episodes && n > episodes) return;
+      change(entry.media, () => bumpProgress(entry.id, 1), n === episodes ? `Finished “${entry.media.title}”` : `${entry.media.title}: episode ${n} watched`);
+    },
   }, `${entry.progress}/${entry.media.episodes || '?'}`, h('span.plus', '+'));
 }
 
@@ -461,8 +472,7 @@ export { formatScore, statusLabel };
 
 /** Removing a title also takes its rating, dates and notes, so it can always be undone. */
 function remove(media) {
-  const undo = undoable(media.id, () => removeEntry(media.id));
-  toast(`Removed “${media.title}”`, { action: 'Undo', onAction: undo });
+  change(media, () => removeEntry(media.id), `Removed “${media.title}”`);
 }
 
 // ---------- status picker & quick rating ----------
@@ -476,8 +486,7 @@ export function statusPicker(media, anchor, { onDone } = {}) {
     close();
     if (status === 'completed' && entry?.status !== 'completed') { markWatched(media); return; }
     if (status === entry?.status) return;
-    const undo = undoable(media.id, () => saveEntry(media, { status }));
-    toast(`${media.title}: ${statusLabel(status, media.type)}`, { action: 'Undo', onAction: undo });
+    change(media, () => saveEntry(media, { status }), `${media.title}: ${statusLabel(status, media.type)}`);
   };
   const menu = h('div.picker', { role: 'menu', 'aria-label': `List status for ${media.title}` },
     h('div.picker-title', entry ? 'Move to' : 'Add to'),
@@ -534,7 +543,7 @@ export function planButton(media, { short = false, onAdd } = {}) {
       h('span.status-dot', { style: { '--c': STATUSES[entry.status].color } }, label));
   }
   return h('button.btn-ghost.small.plan-btn', { type: 'button', 'aria-label': `Add ${media.title} to ${plan}`,
-    onclick: () => { onAdd?.(); saveEntry(media, { status: 'planning' }); toast(`${media.title}: ${plan}`); } }, icon('plus'), short ? 'Plan' : plan);
+    onclick: () => { onAdd?.(); change(media, () => saveEntry(media, { status: 'planning' }), `${media.title}: ${plan}`); } }, icon('plus'), short ? 'Plan' : plan);
 }
 
 // ---------- one-tap watched & rating ----------
@@ -543,8 +552,8 @@ export function planButton(media, { short = false, onAdd } = {}) {
 export function rate(media, score) {
   const status = getEntry(media.id)?.status;
   const nowWatched = score && media.type === 'movie' && (!status || status === 'planning');
-  saveEntry(media, { score, ...(nowWatched ? { status: 'completed' } : {}) });
-  toast(score ? `Rated ${formatScore(score)}${nowWatched ? ' and marked as watched' : ''}` : 'Rating cleared');
+  change(media, () => saveEntry(media, { score, ...(nowWatched ? { status: 'completed' } : {}) }),
+    score ? `Rated ${formatScore(score)}${nowWatched ? ' and marked as watched' : ''}` : 'Rating cleared');
 }
 
 export const quickRating = (media) => ratingScale(getEntry(media.id)?.score || 0, (v) => rate(media, v));
@@ -555,15 +564,14 @@ export function markWatched(media) {
   const entry = getEntry(media.id);
   const undo = () => { restore(); toast('Undone'); };
   const done = `Marked “${media.title}” as ${statusLabel('completed', media.type).toLowerCase()}`;
-  if (entry.score || location.hash.startsWith(`#/title/${media.id}`)) toast(done, { action: 'Undo', onAction: undo });
+  if (entry.score || location.hash.startsWith(`#/title/${media.id}`)) toast(done, { action: 'Undo', onAction: undo, about: media.id });
   else ratePrompt(media, { undo });
 }
 
 /** Another viewing: count it and move the date to today. */
 function watchedAgain(media) {
   const rewatches = (getEntry(media.id).rewatches || 0) + 1;
-  const undo = undoable(media.id, () => saveEntry(media, { rewatches, finishedAt: today() }));
-  toast(`Seen ${rewatches + 1} times`, { action: 'Undo', onAction: undo });
+  change(media, () => saveEntry(media, { rewatches, finishedAt: today() }), `Seen ${rewatches + 1} times`);
 }
 
 let closePrompt = null;
