@@ -2,7 +2,7 @@
 // script sets a cookie that lasts six hours. Opening the site passes it, but once the cookie runs out while Kinora is
 // open (or was opened from the offline cache), requests get that page instead of an answer.
 
-const isCheck = (res) => (res.headers.get('content-type') || '').includes('text/html');
+const isCheck = (res) => res.ok && (res.headers.get('content-type') || '').includes('text/html');
 
 let passing = null;
 /** Passes the check the way a visit does: a hidden frame opens an address it guards (it lets icons through), and its page runs. */
