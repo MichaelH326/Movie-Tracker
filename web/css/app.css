@@ -414,6 +414,7 @@ body.searching .search-cancel { display: block; }
 .rp-done .icon { width: 15px; height: 15px; color: var(--st-completed); }
 .rp-title { overflow: hidden; color: var(--heading); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .rp-undo { height: 44px; margin-bottom: calc(-1 * var(--s2)); padding: 0; border: 0; background: none; color: var(--muted); font-weight: 600; font-size: var(--t-s); cursor: pointer; }
+.rp-actions { display: flex; justify-content: space-between; }
 .rp-undo:hover { color: var(--heading); }
 
 /* ============================== people ============================== */

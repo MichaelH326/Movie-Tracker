@@ -93,3 +93,14 @@ test('a backup leaves out what belongs to this browser, and restoring into an em
   assert.equal(store.getDevice().backupAt, Date.parse(JSON.parse(json).exportedAt));
   assert.equal(store.getDevice().welcomeClosed, true);
 });
+
+test('today is the local date, also on a US evening', () => {
+  const before = process.env.TZ;
+  process.env.TZ = 'America/Los_Angeles';
+  try {
+    assert.equal(store.today(new Date('2026-12-01T04:30:00Z')), '2026-11-30'); // 8:30 PM in Los Angeles
+    assert.equal(store.today(new Date('2026-12-01T20:00:00Z')), '2026-12-01');
+  } finally {
+    if (before === undefined) delete process.env.TZ; else process.env.TZ = before;
+  }
+});
