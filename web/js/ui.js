@@ -403,12 +403,26 @@ export function entryEditor(media, { onDone } = {}) {
     : { status: media.type === 'tv' ? 'watching' : 'completed', score: 0, progress: 0, rewatches: 0, startedAt: '', finishedAt: '', notes: '', favorite: false };
   const total = media.type === 'tv' ? media.episodes : 0;
 
-  const statusSel = h('select', { onchange: () => { draft.status = statusSel.value; } },
-    STATUS_ORDER.map((s) => h('option', { value: s, selected: draft.status === s }, statusLabel(s, media.type))));
+  const isTv = media.type === 'tv';
+  const statusSel = h('select', { onchange: () => setStatus(statusSel.value) },
+    STATUS_ORDER.filter((s) => isTv || s !== 'paused' || draft.status === s).map((s) => h('option', { value: s, selected: draft.status === s }, statusLabel(s, media.type))));
 
   const progressInput = h('input', { type: 'number', min: 0, max: total || undefined, value: draft.progress || 0, oninput: () => { draft.progress = Number(progressInput.value) || 0; } });
   const field = (label, control, cls = '') => h(`label.field${cls}`, h('span.field-label', label), control);
   const dateInput = (key) => h('input', { type: 'date', value: draft[key] || '', oninput: (e) => { draft[key] = e.target.value; } });
+  const started = field(!isTv && draft.rewatches ? 'First watched' : 'Started', dateInput('startedAt'));
+  const finished = field(isTv ? 'Finished' : 'Watched on', dateInput('finishedAt'));
+  const again = field(isTv ? 'Rewatches' : 'Times rewatched', h('input', { type: 'number', min: 0, value: draft.rewatches || 0, oninput: (e) => { draft.rewatches = Number(e.target.value) || 0; } }));
+  /** Only the fields this status needs, and any that already hold something: a planned film has no dates to fill in. */
+  function setStatus(status) {
+    draft.status = statusSel.value = status;
+    const done = status === 'completed', date = finished.querySelector('input');
+    if (done && !draft.finishedAt) date.value = draft.finishedAt = today();
+    else if (!done && !existing?.finishedAt) date.value = draft.finishedAt = '';
+    started.hidden = !(status === 'watching' || status === 'paused' || (isTv && status !== 'planning') || (draft.startedAt && draft.startedAt !== draft.finishedAt));
+    finished.hidden = !(done || draft.finishedAt);
+    again.hidden = !(done || draft.rewatches);
+  }
 
   const fav = h(`button.fav${draft.favorite ? '.on' : ''}`, {
     type: 'button', 'aria-pressed': String(draft.favorite), title: 'Favorite',
@@ -423,21 +437,21 @@ export function entryEditor(media, { onDone } = {}) {
       onDone?.('saved');
     },
   },
-    ratingScale(draft.score, (v) => { draft.score = v; }),
+    // As on the title page: a rating for a film you'd only planned means you've seen it.
+    ratingScale(draft.score, (v) => { draft.score = v; if (v && !isTv && draft.status === 'planning') setStatus('completed'); }),
     h('div.editor-grid',
       field('Status', statusSel),
-      media.type === 'tv' && field('Episodes', h('div.progress-wrap', progressInput, h('span.score-max', total ? `/ ${total}` : ''),
+      isTv && field('Episodes', h('div.progress-wrap', progressInput, h('span.score-max', total ? `/ ${total}` : ''),
         h('button.btn-ghost.small', { type: 'button', onclick: () => { progressInput.value = Math.min(total || Infinity, Number(progressInput.value || 0) + 1); draft.progress = Number(progressInput.value); } }, '+1'))),
-      field('Started', dateInput('startedAt')),
-      field('Finished', dateInput('finishedAt')),
-      field(media.type === 'tv' ? 'Rewatches' : 'Rewatch count', h('input', { type: 'number', min: 0, value: draft.rewatches || 0, oninput: (e) => { draft.rewatches = Number(e.target.value) || 0; } })),
+      started, finished, again,
       field('Notes', h('textarea', { rows: 3, value: draft.notes || '', placeholder: 'Private notes', oninput: (e) => { draft.notes = e.target.value; } }), '.wide'),
     ),
     h('div.editor-actions',
       fav,
       h('span.spacer'),
       existing && h('button.btn-ghost.danger', { type: 'button', onclick: () => { onDone?.('removed'); remove(media); } }, 'Remove'),
-      h('button.btn', { type: 'submit' }, existing ? 'Save' : 'Add to list')));
+      h('button.btn', { type: 'submit' }, existing ? 'Save' : 'Add to library')));
+  setStatus(draft.status);
   return form;
 }
 
@@ -549,6 +563,16 @@ export function planButton(media, { short = false, onAdd } = {}) {
     onclick: () => { onAdd?.(); change(media, () => saveEntry(media, { status: 'planning' }), `${media.title}: ${plan}`); } }, icon('plus'), short ? 'Plan' : plan);
 }
 
+/** For a title you haven't got yet, the same second choice as on its page: seen it already, or for a show, starting it. */
+export function seenButton(media, { onAdd } = {}) {
+  if (getEntry(media.id) || (media.date || String(media.year || '')) > today()) return null;
+  const isTv = media.type === 'tv';
+  const label = isTv ? 'Start watching' : 'Watched';
+  return h('button.btn-ghost.small.seen-btn', { type: 'button', title: label, 'aria-label': isTv ? `Start watching ${media.title}` : `Mark ${media.title} as watched`,
+    onclick: () => { onAdd?.(); if (isTv) change(media, () => saveEntry(media, { status: 'watching' }), `${media.title}: ${statusLabel('watching', 'tv')}`); else markWatched(media); },
+  }, icon(isTv ? 'play' : 'check'), h('span.seen-label', label));
+}
+
 // ---------- one-tap watched & rating ----------
 
 /** Rating a film you hadn't logged, or had only planned, means you've seen it. */
@@ -578,18 +602,25 @@ function watchedAgain(media) {
 }
 
 let closePrompt = null;
-/** A small card at the bottom of the screen: rate this film, or carry on. It never blocks the page. */
+/** A small card at the bottom of the screen: when you watched it and how it was, or carry on. It never blocks the page. */
 export function ratePrompt(media, { undo } = {}) {
   closePrompt?.();
   document.querySelector('.toasts')?.replaceChildren(); // they'd sit on top of the card
+  const isTv = media.type === 'tv';
+  const first = getEntry(media.id)?.status === 'completed' ? getEntry(media.id).finishedAt : '';
+  const setDate = (finishedAt) => { if (getEntry(media.id) && getEntry(media.id).finishedAt !== finishedAt) saveEntry(media, { finishedAt }); };
   const el = h('section.rate-prompt', { 'aria-label': `Rate ${media.title}` },
     h('header.rp-head', poster(media, 'xs'),
       h('div.rp-copy', undo && h('div.rp-done', icon('check'), 'Marked as ', statusLabel('completed', media.type).toLowerCase()), h('div.rp-title', media.title)),
       h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: () => close() }, icon('x'))),
+    first && h('label.rp-date', isTv ? 'Finished on' : 'Watched on', h('input', { type: 'date', value: first, max: today(), onchange: (e) => {
+      if (!e.target.value) e.target.value = first; // cleared: back to the day it had
+      setDate(e.target.value);
+    } })),
     ratingScale(getEntry(media.id)?.score || 0, (v) => { close(); rate(media, v); }, { label: 'How was it?' }),
     undo && h('div.rp-actions',
-      h('button.rp-undo', { type: 'button', onclick: () => { close(); openEditor(media); } }, 'Change the date'),
-      h('button.rp-undo', { type: 'button', onclick: () => { close(); undo(); } }, 'Undo')));
+      h('button.rp-undo', { type: 'button', onclick: () => { close(); openEditor(media); } }, 'Add a note'),
+      h('button.rp-undo', { type: 'button', onclick: () => { close(); setDate(first); undo(); } }, 'Undo')));
   const esc = (e) => { if (e.key === 'Escape') close(); };
   function close() { el.remove(); closePrompt = null; document.removeEventListener('keydown', esc); window.removeEventListener('hashchange', close); }
   document.addEventListener('keydown', esc);

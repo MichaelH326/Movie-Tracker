@@ -157,3 +157,12 @@ test('saved data that can’t be read is set aside before anything replaces it',
   assert.equal(mem.get('kinora:v1:damaged'), '{"entries":{"movie:1":');
   mem.set('kinora:v1', kept);
 });
+
+test('moving the day a film was watched moves both dates, and a rewatch keeps the first one', () => {
+  const film = { id: 'movie:Q9', type: 'movie', title: 'Heat', year: 1995 };
+  store.saveEntry(film, { status: 'completed' });
+  store.saveEntry(film, { finishedAt: '2026-05-01' });
+  assert.equal(store.getEntry(film.id).startedAt, '2026-05-01');
+  store.saveEntry(film, { rewatches: 1, finishedAt: '2026-06-01' });
+  assert.deepEqual([store.getEntry(film.id).startedAt, store.getEntry(film.id).finishedAt], ['2026-05-01', '2026-06-01']);
+});
