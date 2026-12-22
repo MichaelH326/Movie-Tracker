@@ -62,7 +62,7 @@ export default async function browse({ query }) {
     status && ['status', STATUS[type].find(([v]) => v === status)?.[1] || status],
     sort && ['sort', sortsFor(type).find(([v]) => v === sort)?.[1] || sort],
   ].filter(Boolean);
-  const bar = h(`div.filter-bar${filtersOpen || active.length ? '.open' : ''}`,
+  const bar = h(`div.filter-bar${filtersOpen ? '.open' : ''}`,
     h('div.filter-chips',
       field('Genres', genreSelect()),
       field('Year', yearSelect()),
@@ -73,7 +73,7 @@ export default async function browse({ query }) {
     h('a.clear-all', { href: href({ genre: '', year: '', decade: '', status: '', sort: '', page: '' }) }, 'Clear all')) : null;
 
   const root = h('div.page.browse', h('header.page-head', h('h1', 'Browse'), typeSwitch(type, (t) => href({ type: t, genre: '', page: '' })),
-    h('button.btn-ghost.small.filter-toggle', { type: 'button', hidden: active.length > 0, 'aria-expanded': String(filtersOpen), onclick: (e) => {
+    h('button.btn-ghost.small.filter-toggle', { type: 'button', 'aria-expanded': String(filtersOpen), onclick: (e) => {
       filtersOpen = bar.classList.toggle('open');
       e.currentTarget.setAttribute('aria-expanded', String(filtersOpen));
     } }, icon('filter'), 'Filters')),

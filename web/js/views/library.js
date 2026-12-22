@@ -151,9 +151,9 @@ export default async function library({ query }) {
       STATUS_ORDER.filter((s) => counts[s] || s !== 'paused').map((s) =>
         h(`a${status === s ? '.on' : ''}`, { href: href({ status: s }), style: { '--c': STATUSES[s].color } }, h('span.figure', counts[s]), statusLabel(s, labelType))),
       h(`a.fav-tab${favOnly ? '.on' : ''}`, { href: href({ fav: favOnly ? '' : '1' }) }, h('span.figure', icon('heart')), 'Favorites')),
-    h(`div.filters${filtersOpen || genre ? '.open' : ''}`,
+    h(`div.filters${filtersOpen ? '.open' : ''}`,
         filterInput,
-        h('button.icon-btn.filter-toggle', { type: 'button', 'aria-label': 'Filter and sort', 'aria-expanded': String(Boolean(filtersOpen || genre)), onclick: (e) => {
+        h('button.icon-btn.filter-toggle', { type: 'button', 'aria-label': 'Filter and sort', 'aria-expanded': String(filtersOpen), onclick: (e) => {
           filtersOpen = e.currentTarget.parentElement.classList.toggle('open');
           e.currentTarget.setAttribute('aria-expanded', String(filtersOpen));
         } }, icon('filter')),
