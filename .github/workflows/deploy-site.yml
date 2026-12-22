@@ -9,7 +9,7 @@
 # Passwords stay in GitHub's encrypted secrets; they're never written to the repository or the logs.
 #
 # The upload checks that every file on the server is the one that was built (scripts/upload-site.sh), and the last step
-# checks that the catalog API answers from the full database (scripts/check-live.cjs). Either one failing fails the run.
+# checks that the app starts and the API answers from the full database (scripts/check-live.cjs). Either can fail the run.
 name: Deploy site
 
 on:
@@ -74,6 +74,7 @@ jobs:
       - name: Install lftp
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp >/dev/null
       - name: Upload and verify
+        timeout-minutes: 12
         env:
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
@@ -125,6 +126,6 @@ jobs:
           echo "::add-mask::$TOKEN"
           npm i --no-save --no-audit --no-fund playwright@1.49.1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
           TOKEN=$TOKEN node scripts/run-install.cjs
-      - name: Check the live catalog API
+      - name: Check the live app and catalog API
         if: env.HAS_DB == 'true'
         run: node scripts/check-live.cjs
