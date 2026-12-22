@@ -155,8 +155,12 @@ The build uses one development dependency, esbuild, which `npm run build:site` i
 Upload the **contents** of `dist/site/` (or the zip, extracted) into the host's public folder. On InfinityFree that is
 `htdocs`: delete the placeholder files there first, then upload with the control panel's Online File Manager or an FTP
 client (host `ftpupload.net`, your `if0_...` account name and FTP password, folder `<your domain>/htdocs`, e.g. `kinora.xo.je/htdocs`). The included
-`.htaccess` sets file types, compresses text and keeps the offline cache fresh. Turn on the host's free SSL
-certificate so the site can be installed as an app, then enable the HTTPS redirect at the top of `web/.htaccess`.
+`.htaccess` sets file types, compresses text and keeps the offline cache fresh. InfinityFree's free subdomains have HTTPS
+from the start; your own domain needs the host's free SSL certificate first.
+
+Browsers keep `http://` and `https://` data apart, so the app moves visitors to HTTPS itself and takes their library along
+(`web/js/move.js`). It only does so when HTTPS answers with a valid certificate, and leaves the old copy in place. Don't use a
+server redirect on a site that already has visitors on `http://`: their libraries would stay behind.
 
 **Automatic deploys.** `.github/workflows/deploy-site.yml` builds the site and uploads it to `htdocs` over FTP whenever
 the web app changes on `main` (or on demand from the Actions tab). Add two repository secrets first, under Settings →
@@ -199,6 +203,7 @@ web/
   css/app.css                               all styling (dark and light themes)
   js/store.js                               library, settings, activity, scores, import/export
   js/api.js                                 catalog providers: Kinora server, TMDB, demo
+  js/move.js                                takes a library along from the http address to https
   js/sync.js, js/merge.js                   library sync: when and how, and merging two copies
   js/saved.js                               catalog answers kept on the device, for repeat visits and offline
   js/boot.js                                runs first: theme, first requests, recovery when a file arrives empty
