@@ -1,6 +1,6 @@
 // Drives web/api/install.php on the live site from the deploy workflow. A real (headless) browser is used because
 // InfinityFree answers scripted clients with a JavaScript check first; once the page has passed it, same-origin
-// fetch() calls go straight through. Runs only when the uploaded data version differs from the live one.
+// fetch() calls go straight through. ?stay keeps the app from moving to https meanwhile. Runs only when the uploaded data version differs from the live one.
 //   SITE=http://kinora.xo.je TOKEN=… node scripts/run-install.cjs
 const { chromium } = require('playwright');
 
@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
   if (!site || !token) throw new Error('SITE and TOKEN are required');
   const browser = await chromium.launch();
   const page = await browser.newPage();
-  await page.goto(site + '/', { waitUntil: 'load', timeout: 60000 });
+  await page.goto(site + '/?stay', { waitUntil: 'load', timeout: 60000 });
   await page.waitForTimeout(3000);
   const call = (step) => page.evaluate(async ([t, s]) => {
     const r = await fetch(`api/install.php?token=${encodeURIComponent(t)}&step=${s}`, { cache: 'no-store' });
@@ -21,7 +21,7 @@ const { chromium } = require('playwright');
       const res = await call(s).catch((e) => ({ status: 0, body: { error: e.message } }));
       if (res.status === 200 && res.body.ok) return res.body;
       console.log(`  step ${s}, attempt ${attempt}: ${res.status} ${String(res.body.error || '').slice(0, 160)}`);
-      await page.goto(site + '/', { waitUntil: 'load', timeout: 60000 }).catch(() => {}); // pass the host's check again
+      await page.goto(site + '/?stay', { waitUntil: 'load', timeout: 60000 }).catch(() => {}); // pass the host's check again
       await page.waitForTimeout(3000 * attempt);
     }
     throw new Error(`Install step ${s} failed three times; the live catalog is unchanged.`);
@@ -34,7 +34,7 @@ const { chromium } = require('playwright');
     status = await call('status').catch((e) => ({ status: 0, body: { error: e.message } }));
     if (status.status === 200 && typeof status.body.uploaded === 'string') break;
     console.log(`  status, attempt ${attempt}: ${status.status} ${String(status.body.error || JSON.stringify(status.body)).slice(0, 160)}`);
-    await page.goto(site + '/', { waitUntil: 'load', timeout: 60000 }).catch(() => {});
+    await page.goto(site + '/?stay', { waitUntil: 'load', timeout: 60000 }).catch(() => {});
     await page.waitForTimeout(4000 * attempt);
   }
   if (status.status !== 200 || typeof status.body.uploaded !== 'string') throw new Error('install.php never gave a usable status; the live catalog is unchanged.');
