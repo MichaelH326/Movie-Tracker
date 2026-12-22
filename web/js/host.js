@@ -5,7 +5,7 @@
 const isCheck = (res) => (res.headers.get('content-type') || '').includes('text/html');
 
 let passing = null;
-/** Passes the check the way a visit does: a hidden frame opens a small file, and the page in front of it runs. */
+/** Passes the check the way a visit does: a hidden frame opens an address it guards (it lets icons through), and its page runs. */
 function passCheck() {
   passing ||= new Promise((resolve) => {
     const frame = document.createElement('iframe');
@@ -13,9 +13,9 @@ function passCheck() {
     frame.title = '';
     const finish = () => { clearTimeout(limit); frame.remove(); passing = null; resolve(); };
     const limit = setTimeout(finish, 8000);
-    // The check loads first and then moves on to the file itself.
+    // The check loads first and then moves on to the answer itself.
     frame.addEventListener('load', () => { if (frame.contentDocument?.contentType !== 'text/html') finish(); });
-    frame.src = `/icons/icon.svg?check=${Date.now()}`;
+    frame.src = `/api/meta?check=${Date.now()}`;
     document.body.append(frame);
   });
   return passing;
