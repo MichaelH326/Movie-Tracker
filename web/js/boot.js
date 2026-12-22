@@ -1,0 +1,56 @@
+// Runs before anything else, while the stylesheet and the app are still on their way. `npm run build:site` places it
+// inside index.html, so it costs no request there. Plain script, no imports.
+(() => {
+  const root = document.documentElement;
+  const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+
+  // The chosen theme from the first frame, instead of a dark flash before a light page.
+  const theme = read('kinora:theme');
+  if (theme) root.dataset.theme = theme;
+
+  // First visit: ask for what Home needs now, instead of after the app has arrived. api.js picks these up by address.
+  // On later visits the answers are already on the device.
+  const hosted = location.protocol.startsWith('http') && !document.querySelector('meta[name="kinora-static"]');
+  if (hosted && !read('kinora:catalog-meta')) {
+    const urls = ['/api/meta'];
+    if (/^#?\/?$/.test(location.hash)) urls.push('/api/section/movie/popular?page=1', '/api/section/movie/recent?page=1', '/api/top/movie?by=rated&page=1');
+    window.kinoraEarly = {};
+    for (const url of urls) {
+      const answer = fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout?.(10000) });
+      answer.catch(() => {}); // api.js deals with a failure when it gets there
+      window.kinoraEarly[url] = answer;
+    }
+  }
+
+  // The host has sent empty files with a normal "OK", which left a blank page. If the app or its styles didn't arrive,
+  // fetch them again under an address no cache has seen, and if that fails too, say so.
+  const styled = () => getComputedStyle(root).getPropertyValue('--bg').trim();
+  const started = () => document.getElementById('app').children.length;
+  const again = (url, n) => `${url.split('?')[0]}?retry=${n}-${Date.now()}`;
+  function check(n) {
+    if (styled() && started()) return;
+    if (n > 3) {
+      if (started()) return; // without styles, but usable
+      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Try again', onclick: () => location.reload() });
+      const text = Object.assign(document.createElement('p'), { textContent: 'Kinora didn’t finish loading. Your library is safe.' });
+      Object.assign(document.body.style, { font: '17px/1.5 system-ui', padding: '40px 24px' });
+      document.getElementById('app').append(text, button);
+      return;
+    }
+    if (!styled()) {
+      const link = document.querySelector('link[rel="stylesheet"]');
+      const fresh = link.cloneNode();
+      fresh.href = again(link.href, n);
+      link.replaceWith(fresh);
+    }
+    if (!started()) {
+      const app = document.querySelector('script[type="module"]');
+      const fresh = document.createElement('script');
+      fresh.type = 'module';
+      fresh.src = again(app.src, n);
+      app.replaceWith(fresh);
+    }
+    setTimeout(check, 2500 * n, n + 1);
+  }
+  addEventListener('load', () => setTimeout(check, 50, 1));
+})();

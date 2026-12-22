@@ -126,7 +126,7 @@ function posterArt(media, wrap) {
   wrap.style.setProperty('--ac', accent);
   wrap.style.setProperty('--ink', ink);
   wrap.style.setProperty('--k', k);
-  wrap.style.setProperty('--fit', `${80 / (longest * 0.64)}cqw`); // the text column is 80cqw wide
+  wrap.style.setProperty('--fit', `${80 / (longest * 0.7)}cqw`); // the text column is 80cqw wide
   wrap.style.setProperty('--r', `${(n >> 4) % 60 - 30}deg`);
   wrap.style.setProperty('--x', `${38 + ((n >> 8) % 34)}%`);
   // Layout lives on an inner element: the poster is the size container, and a container's own
@@ -183,7 +183,10 @@ export function metaLine(media) {
 
 export const runtime = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`);
 
-/** Poster card used in browse grids and rows. Shows list status and a quick-add button. */
+/**
+ * Poster card used in browse grids and rows. Shows list status and a quick-add button. The title's link covers the card
+ * (.cover-link) and the button sits on top: a button inside a link can't be reached with VoiceOver.
+ */
 export function card(media) {
   const entry = getEntry(media.id);
   // "+" opens a small status picker instead of silently choosing a list.
@@ -195,33 +198,49 @@ export function card(media) {
   }, icon(entry ? 'edit' : 'plus'));
 
   const [, accent] = paletteFor(media);
-  const el = h('a.card', { href: titleHref(media), style: { '--card-ac': accent } },
+  return h('div.card', { style: { '--card-ac': accent } },
     h('div.card-art', poster(media), quick,
       entry && (entry.status === 'completed' && entry.score
-        ? h('span.card-status.scored', { 'aria-label': `Your rating: ${formatScore(entry.score)}` }, getSettings().scoreFormat === 'star5' ? null : icon('star'), formatScore(entry.score))
+        ? h('span.card-status.scored', { role: 'img', 'aria-label': `Your rating: ${formatScore(entry.score)}` }, getSettings().scoreFormat === 'star5' ? null : icon('star'), formatScore(entry.score))
         : h('span.card-status', { style: { '--c': STATUSES[entry.status].color } }, statusLabel(entry.status, media.type))),
       entry && media.type === 'tv' && media.episodes ? h('span.card-progress', h('span', { style: { width: `${Math.min(100, (entry.progress / media.episodes) * 100)}%` } })) : null),
-    h('div.card-title', media.title),
-    h('div.card-meta', metaLine(media)),
-    cardPopover(media));
-  // Open the popover on whichever side has room.
-  el.addEventListener('mouseenter', () => {
-    const r = el.getBoundingClientRect();
-    el.classList.toggle('pop-left', window.innerWidth - r.right < 300);
-  });
-  return el;
+    h('a.card-title.cover-link', { href: titleHref(media) }, media.title),
+    h('div.card-meta', metaLine(media)));
 }
 
-/** AniList-style hover card: date and score up top, then format, length, credit and genre chips. */
-function cardPopover(media) {
-  const isTv = media.type === 'tv';
-  const when = media.date ? new Date(`${media.date}T00:00:00Z`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', timeZone: 'UTC' }) : media.year || '';
-  const length = isTv ? (media.episodes ? `${media.episodes} episodes` : '') : media.runtime ? runtime(media.runtime) : '';
-  return h('div.card-pop', { 'aria-hidden': 'true' },
-    h('div.pop-head', h('span.pop-date', when), media.rating ? h('span.pop-score', icon('star'), `${media.rating}%`) : null),
-    media.director && h('div.pop-credit', media.director.split(', ')[0]),
-    h('div.pop-format', [isTv ? 'TV Show' : 'Movie', length].filter(Boolean).join(' ⋅ ')),
-    media.genres?.length ? h('div.pop-genres', media.genres.slice(0, 3).map((g) => h('span', g))) : null);
+/**
+ * A list that may hold a thousand titles. Past the first screens, each batch keeps its space and is drawn as it comes
+ * near the screen, so opening a big library on a phone doesn't wait for rows nobody is looking at. `tall` guesses the
+ * height of a batch of n items, which keeps the scroll position right when you come back to the page.
+ */
+export function longList(cls, items, draw, tall, batch = 48) {
+  if (items.length <= batch * 2 || !('IntersectionObserver' in window)) return h(cls, items.map(draw));
+  const near = new IntersectionObserver((seen) => {
+    for (const { isIntersecting, target } of seen) {
+      if (!isIntersecting) continue;
+      near.unobserve(target);
+      target.append(...target._items.map(draw));
+      target.style.minHeight = '';
+    }
+  }, { rootMargin: '1500px 0px' });
+  const parts = [];
+  for (let i = 0; i < items.length; i += batch) {
+    const part = items.slice(i, i + batch);
+    if (!i) { parts.push(h(cls, part.map(draw))); continue; }
+    const later = h(cls, { style: { minHeight: `${tall(part.length)}px` } });
+    later._items = part;
+    near.observe(later);
+    parts.push(later);
+  }
+  return h('div.long-list', parts);
+}
+const ROW = 89; // a library row with its line
+export const rowsTall = (n) => n * ROW;
+/** As the .grid rules in app.css lay cards out. */
+export function gridTall(n) {
+  const wide = Math.min(window.innerWidth, 1400), side = window.innerWidth < 600 ? 32 : window.innerWidth < 900 ? 48 : 80;
+  const [cols, gap] = window.innerWidth < 600 ? [3, 12] : [Math.floor((wide - side + 16) / ((window.innerWidth < 1200 ? 140 : 160) + 16)), 16];
+  return Math.ceil(n / cols) * (((wide - side - gap * (cols - 1)) / cols) * 1.5 + 76);
 }
 
 export function cardGrid(items, empty = 'Nothing here yet.') {
@@ -283,7 +302,9 @@ export function loading() {
 }
 
 export function errorBox(err) {
-  return h('div.error-box', h('strong', 'Couldn’t load this.'), h('p', err.message || String(err)), h('a', { href: '#/settings' }, 'Check settings'));
+  return h('div.error-box', { role: 'alert' }, h('strong', 'Couldn’t load this.'), h('p', err.message || String(err)),
+    h('div.row', err.unreachable && h('button.btn-ghost.small', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:retry')) }, 'Try again'),
+      h('a.btn-ghost.small', { href: '#/settings' }, 'Settings')));
 }
 
 // ---------- toast ----------

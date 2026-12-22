@@ -4,7 +4,7 @@ A clean, local-first tracker for movies, and for TV shows if you want them. It's
 
 It ships as three things from one codebase:
 
-- **Website**: a static app in `web/`, with no build step.
+- **Website**: a static app in `web/`. It runs as it is, without a build step; the published site is bundled into one script.
 - **Installable app (PWA)**: install it from the browser; it works offline.
 - **Browser extension** (Chrome/Edge/Brave, Manifest V3): a popup for quick adding and +1 episode, a right-click "Search Kinora", and a "Track" button on IMDb title pages.
 
@@ -138,6 +138,8 @@ npm run snapshot      # optional: refresh the bundled catalog from your database
 npm run build:site    # → dist/site/ and dist/kinora-site.zip
 ```
 
+The build uses one development dependency, esbuild, which `npm run build:site` installs by itself.
+
 Upload the **contents** of `dist/site/` (or the zip, extracted) into the host's public folder. On InfinityFree that is
 `htdocs`: delete the placeholder files there first, then upload with the control panel's Online File Manager or an FTP
 client (host `ftpupload.net`, your `if0_...` account name and FTP password, folder `<your domain>/htdocs`, e.g. `kinora.xo.je/htdocs`). The included
@@ -163,7 +165,8 @@ Hosts like InfinityFree can't run Node, but they do run PHP with MySQL. `web/api
 4. asks the live API for its totals and fails the run if they don't match the catalog.
 
 The site then searches and browses all titles and people; the bundled catalog remains the fallback if the API is
-unreachable. The database takes about 200 MB. To test locally: copy `web/api/config.sample.php` to `config.php`, then
+unreachable. Answers are kept on the device: a page seen in the last day opens from the saved copy and is refreshed in
+the background, and older copies are used when there's no connection. The database takes about 200 MB. To test locally: copy `web/api/config.sample.php` to `config.php`, then
 `php -S 127.0.0.1:8788 -t web tests/php-router.php`.
 
 ## Browser extension
@@ -184,6 +187,9 @@ web/
   css/app.css                               all styling (dark and light themes)
   js/store.js                               library, settings, activity, scores, import/export
   js/api.js                                 catalog providers: Kinora server, TMDB, demo
+  js/saved.js                               catalog answers kept on the device, for repeat visits and offline
+  js/boot.js                                runs first: theme, first requests, recovery when a file arrives empty
+  fonts/                                    Archivo (SIL Open Font License), served by the site itself
   js/match.js                               search matching: spacing, years, typos, ranking
   js/seed.js                                demo catalog
   js/ui.js                                  DOM helper, cards, entry editor, toasts

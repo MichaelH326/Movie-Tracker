@@ -102,7 +102,7 @@ function continueItem(e) {
   const m = e.media;
   const toRate = e.status === 'completed';
   return h('div.continue-item',
-    h('a.continue-art', { href: titleHref(m), tabIndex: -1 }, poster(m, 'sm')),
+    h('a.continue-art', { href: titleHref(m), tabIndex: -1, 'aria-hidden': 'true' }, poster(m, 'sm')),
     h('div.continue-body',
       h('a.continue-title', { href: titleHref(m) }, m.title),
       h('div.muted.small', toRate ? 'Watched, not rated yet' : metaLine(m)),
@@ -117,7 +117,7 @@ function featuredRow(items) {
   return h('section.shelf',
     h('header.shelf-head', h('h2', 'Something new')),
     h('div.feature-track', items.map(([m, why]) => h('article.feature',
-      h('a.feature-poster', { href: titleHref(m), tabIndex: -1 }, art(m)),
+      h('a.feature-poster', { href: titleHref(m), tabIndex: -1, 'aria-hidden': 'true' }, art(m)),
       h('div.feature-copy',
         h('div.feature-why', why),
         h('a.feature-title', { href: titleHref(m) }, m.title),

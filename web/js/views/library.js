@@ -1,5 +1,5 @@
 import { getEntries, getSettings, updateSettings, librarySize, updateDevice, backupDue, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, formatScore, openEditor, progressBar, plusOne, card, markWatched, ratePrompt, scoreBucket } from '../ui.js';
+import { h, icon, poster, titleHref, metaLine, formatScore, openEditor, progressBar, plusOne, card, markWatched, ratePrompt, scoreBucket, longList, rowsTall, gridTall } from '../ui.js';
 import { downloadBackup } from '../backup.js';
 
 const SORTS = [
@@ -11,12 +11,13 @@ const SORTS = [
   ['added', 'Date added'],
 ];
 
+const byName = new Intl.Collator();
 const sorters = {
   watched: (a, b) => (b.finishedAt || '').localeCompare(a.finishedAt || '') || b.updatedAt - a.updatedAt,
   updated: (a, b) => b.updatedAt - a.updatedAt,
   added: (a, b) => b.createdAt - a.createdAt,
-  title: (a, b) => a.media.title.localeCompare(b.media.title),
-  score: (a, b) => b.score - a.score || a.media.title.localeCompare(b.media.title),
+  title: (a, b) => byName.compare(a.media.title, b.media.title),
+  score: (a, b) => b.score - a.score || byName.compare(a.media.title, b.media.title),
   year: (a, b) => (b.media.year || 0) - (a.media.year || 0),
 };
 // Watched titles read as a diary, newest first; everything else starts with what changed last.
@@ -98,7 +99,7 @@ export default async function library({ query }) {
       g.title && h('header.list-group-head',
         h(`h2.list-group-title${g.color ? '.dotted' : ''}`, { style: { '--c': g.color || '' } }, g.title, h('span.count', g.count)),
         g.more && h('a.more', { href: g.more, 'aria-label': `View all: ${g.title}` }, 'View all', icon('chevron'))),
-      view === 'grid' ? h('div.grid', g.items.map((e) => card(e.media))) : h('div.table', g.items.map(row)))));
+      view === 'grid' ? longList('div.grid', g.items, (e) => card(e.media), gridTall) : longList('div.table', g.items, row, rowsTall))));
   }
 
   filterInput.addEventListener('input', draw);
@@ -141,10 +142,10 @@ export default async function library({ query }) {
 
 function row(e) {
   const m = e.media;
-  return h('a.tr', { href: titleHref(m), role: 'row' },
+  return h('div.tr', // the title's link covers the row; its buttons sit on top
     h('span', poster(m, 'xs')),
     h('span.cell-title',
-      h('span.t', m.title, e.favorite && h('span.fav-dot', { title: 'Favorite' }, icon('heart'))),
+      h('span.t', h('a.cover-link', { href: titleHref(m) }, m.title), e.favorite && h('span.fav-dot', { role: 'img', 'aria-label': 'Favorite', title: 'Favorite' }, icon('heart'))),
       h('span.muted.small', metaLine(m)),
       e.notes && h('span.note', e.notes)),
     h('span.c.score', scoreCell(e)),
@@ -160,7 +161,7 @@ function row(e) {
 /** Your score, or the next step when there isn't one: rate it if you've seen it, mark it watched if you haven't. */
 function scoreCell(e) {
   const m = e.media;
-  if (e.score) return h('span.your-score', { 'aria-label': `Your rating: ${formatScore(e.score)}` }, icon('star'), getSettings().scoreFormat === 'star5' ? toDisplayScore(e.score) : formatScore(e.score)); // one star and a number fits a row on any phone
+  if (e.score) return h('span.your-score', { role: 'img', 'aria-label': `Your rating: ${formatScore(e.score)}` }, icon('star'), getSettings().scoreFormat === 'star5' ? toDisplayScore(e.score) : formatScore(e.score)); // one star and a number fits a row on any phone
   const act = (name, label, fn) => h('button.btn-ghost.small.row-act', {
     type: 'button', 'aria-label': `${label} ${m.title}`, onclick: (ev) => { ev.preventDefault(); ev.stopPropagation(); fn(); },
   }, icon(name), h('span', label));
@@ -171,10 +172,13 @@ function scoreCell(e) {
   return '–';
 }
 
+// One formatter for all rows: making a new one per date is slow in Safari, and a library can have over a thousand.
+const DAY = { day: 'numeric', month: 'short', year: 'numeric' };
+const finishedDay = new Intl.DateTimeFormat(undefined, { ...DAY, timeZone: 'UTC' });
+const addedDay = new Intl.DateTimeFormat(undefined, DAY);
 function dateCell(e) {
-  const day = (d, opts) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', ...opts });
-  if (e.status === 'completed' && e.finishedAt) return day(new Date(`${e.finishedAt}T00:00:00Z`), { timeZone: 'UTC' });
-  return `Added ${day(new Date(e.createdAt))}`;
+  if (e.status === 'completed' && e.finishedAt) return finishedDay.format(new Date(`${e.finishedAt}T00:00:00Z`));
+  return `Added ${addedDay.format(new Date(e.createdAt))}`;
 }
 
 /** Shown now and then under a library worth keeping (see backupDue). */

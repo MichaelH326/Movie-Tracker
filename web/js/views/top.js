@@ -39,7 +39,7 @@ function rankRow(m, rank) {
   const isTv = m.type === 'tv';
   return h('li.rank-row',
     h('span.rank-num', { class: rank <= 3 ? `rank-num top${rank}` : 'rank-num' }, `#${rank}`),
-    h('a.rank-cover', { href: titleHref(m), tabIndex: -1 }, poster(m, 'sm')),
+    h('a.rank-cover', { href: titleHref(m), tabIndex: -1, 'aria-hidden': 'true' }, poster(m, 'sm')),
     h('div.rank-main',
       h('a.rank-title', { href: titleHref(m) }, m.title),
       h('div.rank-meta', metaLine(m)),
