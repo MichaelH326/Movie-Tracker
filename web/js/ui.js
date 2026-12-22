@@ -60,6 +60,7 @@ export const icon = (name) => {
     star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z',
     chevron: 'M6 9l6 6 6-6',
     info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16v-5M12 8h.01',
+    filter: 'M4 7h16M7 12h10M10 17h4',
     trophy: 'M8 4h8v5a4 4 0 0 1-8 0V4zM5 5h3v3a3 3 0 0 1-3-3zM19 5h-3v3a3 3 0 0 0 3-3zM12 13v4M8 20h8',
     gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
   };
@@ -474,15 +475,20 @@ export function progressBar(entry) {
   return h('div.bar', { title: `${entry.progress}/${total || '?'}` }, h('span', { style: { width: pct + '%' } }));
 }
 
+/** How far into a show: "12 of 73 episodes". */
+export const episodesSeen = (e) => (e.media.episodes ? `${e.progress} of ${e.media.episodes} episodes` : `${e.progress} episodes watched`);
+
+/** Marks the next episode watched, and says which one that is. */
 export function plusOne(entry) {
+  const next = Math.min(entry.progress + 1, entry.media.episodes || Infinity);
   return h('button.plus-one', {
-    type: 'button', title: 'Watched next episode', 'aria-label': `Mark next episode of ${entry.media.title} watched`,
+    type: 'button', title: `Mark episode ${next} watched`, 'aria-label': `Mark episode ${next} of ${entry.media.title} watched`,
     onclick: (e) => { e.preventDefault(); e.stopPropagation();
       const { episodes } = entry.media, n = entry.progress + 1;
       if (episodes && n > episodes) return;
       change(entry.media, () => bumpProgress(entry.id, 1), n === episodes ? `${entry.media.title}: ${statusLabel('completed', 'tv')}` : `${entry.media.title}: episode ${n}`);
     },
-  }, `${entry.progress}/${entry.media.episodes || '?'}`, h('span.plus', '+'));
+  }, icon('check'), `Ep ${next}`);
 }
 
 export { formatScore, statusLabel };

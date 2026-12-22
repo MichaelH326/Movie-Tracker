@@ -1,7 +1,8 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
 import { getEntry, getSettings, saveEntry, statusLabel, STATUSES } from '../store.js';
-import { h, icon, poster, runtime, shelf, personCard, progressBar, plusOne, change, statusPicker, quickRating, markWatched, openEditor } from '../ui.js';
+import { h, icon, poster, runtime, shelf, personCard, progressBar, plusOne, episodesSeen, change, statusPicker, quickRating, markWatched, openEditor } from '../ui.js';
+import { tint } from '../tint.js';
 import { details, coverSource, personSlug, peopleAvailable } from '../api.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
@@ -38,11 +39,11 @@ export default async function detail({ params: [id], query }) {
   const tab = tabs.some(([k]) => k === query.tab) ? query.tab : 'overview';
   const directors = staff.filter((s) => s.role === 'Director' || s.role === 'Creator').map((s) => s.name);
 
-  const head = h('section.t-head',
+  const head = tint(h('section.t-head.film',
     h('div.container.t-head-grid',
       h('figure.t-cover', poster(media, 'lg'), media.posterCredit && h('figcaption.small.muted', media.posterCredit.replace(/ · /g, ' ⋅ '))),
       h('div.t-info',
-        h('h1.t-title', media.title),
+        h(`h1.t-title${media.title.length > 24 ? '.long' : ''}`, media.title),
         media.originalTitle && media.originalTitle !== media.title && h('div.t-native', media.originalTitle),
         factLine(media),
         media.genres?.length ? h('div.t-genres', media.genres.map((g) => h('a.genre-chip', { href: genreLink(g, media.type) }, g)),
@@ -52,7 +53,7 @@ export default async function detail({ params: [id], query }) {
         description(media.overview || media.description || 'No description yet.'),
         watchLine(media))),
     h('div.container', h('nav.media-tabs', { 'aria-label': 'Sections' }, tabs.map(([k, label]) =>
-      h(`a${k === tab ? '.on' : ''}`, { href: `#/title/${id}${k === 'overview' ? '' : `?tab=${k}`}`, 'aria-current': k === tab ? 'page' : null }, label)))));
+      h(`a${k === tab ? '.on' : ''}`, { href: `#/title/${id}${k === 'overview' ? '' : `?tab=${k}`}`, 'aria-current': k === tab ? 'page' : null }, label))))), media.poster);
 
   return h('div.media', head, h('div.container.t-body.single', h('div.t-main', ...mainFor(tab, media, staff), tab === 'overview' ? linksFooter(media) : null)));
 }
@@ -70,18 +71,18 @@ function names(list) {
     : list.join(', ');
 }
 
-/** The facts people check first, as one line. */
+/** The facts people check first, as figures with their meaning under them, like the numbers on Stats. */
 function factLine(m) {
   const isTv = m.type === 'tv';
   const popular = m.rankings?.find((r) => r.kind === 'popular' && r.scope === 'all');
   const rated = m.rankings?.find((r) => r.kind === 'rated' && r.scope === 'all');
   const facts = [
-    isTv ? yearSpan(m) : m.year,
-    isTv ? (m.seasons ? `${m.seasons} season${m.seasons > 1 ? 's' : ''}` : m.episodes && `${m.episodes} episodes`) : m.runtime && runtime(m.runtime),
-    m.rating && (m.ratingSource === 'Metacritic' ? `Metacritic ${m.rating}` : `${m.rating}% ${isTv ? 'on TVmaze' : 'critics'}`),
-    rated ? `#${rated.rank} highest rated` : popular && `#${popular.rank} most popular`,
-  ].filter(Boolean);
-  return facts.length ? h('div.t-facts', facts.map((f) => h('span', f))) : null;
+    [isTv ? yearSpan(m) : m.year, isTv ? 'Aired' : unreleased(m) ? 'Coming' : 'Released'],
+    isTv ? (m.seasons ? [m.seasons, m.seasons > 1 ? 'Seasons' : 'Season'] : [m.episodes, 'Episodes']) : [m.runtime && runtime(m.runtime), 'Length'],
+    [m.rating && (m.ratingSource === 'Metacritic' ? m.rating : `${m.rating}%`), m.ratingSource === 'Metacritic' ? 'Metacritic' : isTv ? 'On TVmaze' : 'Critics'],
+    rated ? [`#${rated.rank}`, 'Highest rated'] : [popular && `#${popular.rank}`, 'Most popular'],
+  ].filter(([value]) => value);
+  return facts.length ? h('dl.t-facts', facts.map(([value, label]) => h('div', h('dt', label), h('dd', value)))) : null;
 }
 
 function description(text) {
@@ -119,7 +120,7 @@ function entryBar(media) {
   return h('div.entry-bar',
     h(`div.entry-main${next ? '.two' : ''}`, statusBtn, next, fav),
     entry && entry.status !== 'planning' && quickRating(media),
-    entry && media.type === 'tv' && h('div.entry-progress', h('span.quick-rate-label', 'Episodes'), h('div.entry-progress-row', progressBar(entry), plusOne(entry))),
+    entry && media.type === 'tv' && h('div.entry-progress', h('span.quick-rate-label', episodesSeen(entry)), h('div.entry-progress-row', progressBar(entry), plusOne(entry))),
     entry && logLine(media, entry));
 }
 
