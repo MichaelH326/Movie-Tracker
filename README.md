@@ -147,7 +147,8 @@ certificate so the site can be installed as an app, then enable the HTTPS redire
 **Automatic deploys.** `.github/workflows/deploy-site.yml` builds the site and uploads it to `htdocs` over FTP whenever
 the web app changes on `main` (or on demand from the Actions tab). Add two repository secrets first, under Settings →
 Secrets and variables → Actions: `FTP_USERNAME` (your `if0_...` account) and `FTP_PASSWORD` (the FTP password from the
-InfinityFree control panel). After uploading, it reads every file back and re-sends any that arrived empty or damaged.
+InfinityFree control panel). It checks every file's size on the server and re-sends any that arrived empty, and
+switches visitors to the new version only once everything else is in place.
 
 ### The full catalog on PHP + MySQL hosting
 
