@@ -749,7 +749,7 @@ a.col:hover .col-bar { filter: brightness(1.3); }
   .topbar { gap: var(--s6); padding: 0 max(var(--gutter), calc((100vw - var(--page)) / 2 + var(--gutter))); } /* the bar lines up with the page under it */
   .brand { margin-right: 0; font-size: 22px; }
   .nav { display: flex; gap: var(--s5); }
-  .nav a { position: relative; padding: 8px 0; color: var(--text); font-weight: 600; font-size: var(--t-m); }
+  .nav a { white-space: nowrap; position: relative; padding: 8px 0; color: var(--text); font-weight: 600; font-size: var(--t-m); }
   .nav a:hover, .nav a.active { color: var(--heading); }
   .nav a.active::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent); }
   .search, body.searching .search { display: flex; flex: 0 1 340px; margin-left: auto; }
@@ -762,6 +762,7 @@ a.col:hover .col-bar { filter: brightness(1.3); }
   .stats .feed-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s6); }
   .page-head .filters { width: auto; grid-template-columns: 200px 150px 150px auto; }
   .page-head .lib-stats { margin-left: 0; }
+  .page-head > .segmented:not(:last-child) { margin-right: var(--s4); } /* or two groups of tabs read as one */
   .card:hover .card-art .poster { box-shadow: 0 0 0 2px color-mix(in srgb, var(--heading) 60%, transparent); }
   .card-title { font-size: var(--t-m); }
   .rail-btn { position: absolute; top: 4px; z-index: 6; display: grid; place-items: center; width: var(--gutter); min-width: 44px; height: calc(var(--card-w) * 1.5); padding: 0; border: 0; color: #fff; opacity: 0; cursor: pointer; transition: opacity 0.2s; }
