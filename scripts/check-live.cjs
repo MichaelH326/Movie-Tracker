@@ -13,8 +13,9 @@ const { counts } = require('../catalog/mysql/manifest.json');
   const page = await browser.newPage();
   let problem = '';
   for (let attempt = 1; attempt <= 4; attempt++) {
-    // Loading the page passes the host's check; same-origin requests then go straight through.
-    await page.goto(site + '/', { waitUntil: 'load', timeout: 60000 }).catch(() => {});
+    // Loading the page passes the host's check; same-origin requests then go straight through. ?stay keeps the app from
+    // moving to https in between (js/move.js).
+    await page.goto(site + '/?stay', { waitUntil: 'load', timeout: 60000 }).catch(() => {});
     await page.waitForTimeout(3000 * attempt);
     const started = await page.evaluate(() => document.body.innerText.trim().length > 0 && !!document.getElementById('app')?.children.length).catch(() => false);
     if (!started) {
