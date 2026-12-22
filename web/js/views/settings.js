@@ -40,7 +40,7 @@ export default async function settings() {
   async function runImport(files) {
     importStatus.replaceChildren(h('p.muted', 'Reading your files…'));
     try {
-      const res = await importHistory(files, (done, total) => importStatus.replaceChildren(h('p.muted', `Matching titles: ${done} of ${total}`, total > 100 ? '. You can keep using Kinora, as long as this page stays open.' : '')));
+      const res = await importHistory(files, (done, total) => importStatus.replaceChildren(h('p.muted', `Matching titles: ${done} of ${total}`, total > 100 ? '. You can keep using Kinora in this tab meanwhile.' : '')));
       const lines = [
         h('p.import-summary', h('strong', `${res.added} added`), res.updated ? `, ${res.updated} updated` : '',
           ` from ${res.total} titles.`, res.unmatched.length ? ` ${res.unmatched.length} ${res.unmatched.length === 1 ? 'isn’t' : 'aren’t'} in this catalog.` : ''),
