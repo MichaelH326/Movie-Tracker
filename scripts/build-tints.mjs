@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Reads the color of the best-known posters and portraits ahead of time, into web/js/tints.js, so their pages have
 // it at once and don't depend on the image host. Everything else is read in the browser (web/js/tint.js).
-// Run by hand after the catalog changes; it needs Playwright and takes up to an hour, to stay gentle on the host.
+// Run by hand after the catalog changes; it needs Playwright and takes about 15 minutes, to stay gentle on the host.
 //   python3 -m http.server 5002 -d web &   node scripts/build-tints.mjs [http://localhost:5002] [how many]
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -27,15 +27,26 @@ const found = new Map(existsSync(out) ? await page.evaluate(async () => [...(awa
 const save = () => writeFileSync(out, `// Made by scripts/build-tints.mjs: a poster's short key (tint.js), its hue and its chroma in thousandths.\nexport default new Map('${
   [...found].map(([k, [h, c]]) => `${k}.${h.toString(36)}.${Math.round(c * 1000).toString(36)}`).join(' ')
 }'.split(' ').map((x) => { const [k, h, c] = x.split('.'); return [k, [parseInt(h, 36), parseInt(c, 36) / 1000]]; }));\n`);
-let wait = 500, misses = 0;
-for (const url of wanted) {
-  if (found.has(await page.evaluate(async (u) => (await import('./js/tint.js')).keyOf(u), url))) continue;
-  const res = await page.evaluate(async (u) => { const t = await import('./js/tint.js'); return { key: t.keyOf(u), tint: await t.read(u) }; }, url).catch(() => null);
-  if (!res) continue;
-  if (res.tint) { found.set(res.key, res.tint); wait = Math.max(400, wait - 50); } else { misses++; wait = Math.min(8000, wait * 2); }
-  if (found.size % 25 === 0) { save(); console.log(found.size, 'read,', misses, 'refused'); }
-  await new Promise((r) => setTimeout(r, wait));
+const queue = wanted.map((url) => ({ url, tries: 0 }));
+let missed = 0;
+for (const item of queue) { // a refused one goes to the back of the queue
+  const res = await page.evaluate(async ({ url, have }) => {
+    const { keyOf, tintOf } = await import('./js/tint.js');
+    const key = keyOf(url);
+    if (have.includes(key)) return { key, known: true };
+    const answer = await fetch(url).catch(() => null);
+    if (!answer?.ok) return { key };
+    const ctx = Object.assign(document.createElement('canvas'), { width: 30, height: 45 }).getContext('2d');
+    ctx.drawImage(await createImageBitmap(await answer.blob()), 0, 0, 30, 45);
+    return { key, tint: tintOf(ctx.getImageData(0, 0, 30, 45).data) };
+  }, { url: item.url, have: [...found.keys()] }).catch(() => ({}));
+  if (res.known) continue;
+  if (res.tint) {
+    found.set(res.key, res.tint);
+    if (found.size % 25 === 0) { save(); console.log(found.size, 'read'); }
+  } else if (++item.tries < 4) queue.push(item); else missed++;
+  await new Promise((done) => setTimeout(done, res.tint ? 700 : 3000));
 }
 save();
-console.log(`${found.size} colors, ${misses} refused`);
+console.log(`${found.size} colors, ${missed} missed`);
 await browser.close();
