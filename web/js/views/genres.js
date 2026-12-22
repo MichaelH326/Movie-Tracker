@@ -4,6 +4,7 @@ import { getSettings, getEntries } from '../store.js';
 import { h, icon, shelf, onImageFail, emptyState } from '../ui.js';
 import { genres, discover, provider } from '../api.js';
 import { typeSwitch } from './browse.js';
+import { tint } from '../tint.js';
 
 const genreHref = (name, type) => `#/genre/${encodeURIComponent(name)}${type === 'tv' ? '?type=tv' : ''}`;
 const plural = (n, type) => `${n.toLocaleString()} ${type === 'tv' ? (n === 1 ? 'show' : 'shows') : (n === 1 ? 'movie' : 'movies')}`;
@@ -66,7 +67,7 @@ export async function genreView({ params: [raw], query }) {
   const related = [...freq].sort((a, b) => b[1] - a[1]).map(([x]) => all.find((y) => y.name === x)).filter(Boolean).slice(0, 10);
   const browseHref = (extra = '') => `#/browse?${type === 'tv' ? 'type=tv&' : ''}genre=${encodeURIComponent(name)}${extra}`;
 
-  const hero = h('section.genre-hero',
+  const hero = tint(h('section.genre-hero.film',
     h('div.container.genre-hero-inner',
       h('div.gh-text',
         h('a.gh-back', { href: `#/genres${type === 'tv' ? '?type=tv' : ''}` }, icon('chevron'), 'All genres'),
@@ -75,7 +76,7 @@ export async function genreView({ params: [raw], query }) {
           mine > 0 && h('a', { href: `#/list?${type === 'tv' ? 'type=tv&' : ''}genre=${encodeURIComponent(name)}` }, `${mine} in your library`)),
         related.length ? h('div.gh-related', h('span.muted', 'Often with'), related.map((r) => h('a', { href: genreHref(r.name, type) }, r.name))) : null,
         h('div.gh-actions', h('a.btn', { href: browseHref() }, 'Browse all'), typeSwitch(type, (t) => genreHref(name, t)))),
-      h('div.gh-fan', { 'aria-hidden': 'true' }, (g.posters || []).slice(0, 3).reverse().map((src) => h('img', { src, alt: '', onerror: (e) => e.target.remove() })))));
+      h('div.gh-fan', { 'aria-hidden': 'true' }, (g.posters || []).slice(0, 3).reverse().map((src) => h('img', { src, alt: '', onerror: (e) => e.target.remove() }))))), g.posters?.[0]);
 
   const page = h('div.page.genre-page');
   page.append(shelf('Most popular', popular.items, browseHref()));

@@ -4,15 +4,21 @@ import { h, icon, poster, titleHref } from './ui.js';
 import { tint } from './tint.js';
 
 const BEHIND = 4; // cards showing behind the top one
-let at = { id: '', index: 0 }; // where you were, kept while Kinora is open
+let at = { id: '', index: 0, left: '' }; // where you were, and the film that last left the list from the top; kept while Kinora is open
 
 /**
  * items: [{ media, line, action }]: what's under the title, and a function that makes the button for it.
  * title and href name the list the cards come from.
  */
 export function deck({ title, href, items }) {
-  const found = items.findIndex((x) => x.media.id === at.id);
-  let index = found >= 0 ? found : Math.min(at.index, items.length - 1); // the top card has just left the list: the next one takes its place
+  const find = (id) => (id ? items.findIndex((x) => x.media.id === id) : -1);
+  let index = find(at.left); // back in the list, after Undo: it's on top again
+  if (index >= 0) at.left = '';
+  else index = find(at.id);
+  if (index < 0) { // the top card has just left the list: the next one takes its place
+    at.left = at.id;
+    index = Math.min(at.index, items.length - 1);
+  }
   const stage = h('div.deck-stage');
   const copy = h('div.deck-copy', { 'aria-live': 'polite' });
   const count = h('span.deck-count');
@@ -48,7 +54,7 @@ export function deck({ title, href, items }) {
       if (i < index || i > index + BEHIND) { cards.delete(i); setTimeout(() => el.remove(), 350); }
     }
     const { media, line, action } = items[index];
-    at = { id: media.id, index };
+    at = { ...at, id: media.id, index };
     copy.replaceChildren(h(`h3.t-title${media.title.length > 24 ? '.long' : ''}`, h('a', { href: titleHref(media) }, media.title)), h('p.deck-line', line), action(media));
     count.textContent = `${index + 1} of ${items.length}`;
     back.disabled = index === 0;
@@ -59,6 +65,7 @@ export function deck({ title, href, items }) {
   function flick(step) {
     if (!items[index + step]) return;
     index += step;
+    at.left = '';
     show(step);
   }
 
@@ -81,7 +88,9 @@ export function deck({ title, href, items }) {
   stage.addEventListener('dragstart', (e) => e.preventDefault()); // or the browser drags the picture instead
   stage.addEventListener('pointerup', release);
   stage.addEventListener('pointercancel', release);
-  stage.addEventListener('click', (e) => { if (moved) { e.preventDefault(); moved = false; } }, true);
+  stage.addEventListener('click', (e) => {
+    if (moved) { e.preventDefault(); moved = false; } else if (e.target === stage) flick(1); // a tap on the cards behind
+  }, true);
 
   show();
   return root;

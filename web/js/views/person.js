@@ -3,6 +3,7 @@
 import { getSettings, getEntry } from '../store.js';
 import { h, icon, poster, titleHref, personCard, shelf, planButton, onImageFail, emptyState } from '../ui.js';
 import { person } from '../api.js';
+import { tint } from '../tint.js';
 
 const GROUP_ORDER = ['Acting', 'Voice', 'Directing', 'Creating', 'Writing', 'Production', 'Music', 'Camera', 'Editing', 'Crew'];
 const GROUP_LABEL = { Acting: 'Acting', Voice: 'Voice acting', Directing: 'Directing', Creating: 'Created', Writing: 'Writing', Production: 'Production', Music: 'Music', Camera: 'Cinematography', Editing: 'Editing', Crew: 'Crew' };
@@ -38,16 +39,20 @@ export default async function personView({ params: [id], query }) {
   const titles = new Set(credits.map((c) => c.media.id)).size;
   const seen = new Set(credits.map((c) => c.media.id).filter((x) => getEntry(x)?.status === 'completed')).size;
   const st = p.stats;
-  // One line of facts, the same as a title page.
+  // The dates in words, the numbers as figures, the same as a title page.
   const facts = [
     p.born && `Born ${fmtDate(p.born)}${p.birthplace ? ` in ${p.birthplace}` : ''}${!p.died && a != null ? ` (age ${a})` : ''}`,
     p.died && `Died ${fmtDate(p.died)}${a != null ? ` (aged ${a})` : ''}`,
     !p.born && p.birthplace && `Born in ${p.birthplace}`,
-    titles > 0 && `${titles} title${titles === 1 ? '' : 's'}${st?.firstYear ? `, ${st.firstYear === st.lastYear ? st.firstYear : `${st.firstYear}–${st.lastYear}`}` : ''}`,
-    seen > 0 && `You’ve seen ${seen}`,
+  ].filter(Boolean);
+  const figures = [
+    titles > 0 && [titles, titles === 1 ? 'Title' : 'Titles'],
+    seen > 0 && [seen, 'You’ve seen'],
+    st?.firstYear && [st.firstYear === st.lastYear ? st.firstYear : `${st.firstYear}–${st.lastYear}`, 'Years'],
   ].filter(Boolean);
   const role = p.department === 'Acting' ? 'Actor' : p.department === 'Voice' ? 'Voice actor' : p.department === 'Directing' ? 'Director' : p.department;
-  const about = p.description || p.occupations?.join(', ') || role;
+  // The dates have a line of their own, so they're dropped here: "American filmmaker (born 1946)".
+  const about = p.description?.replace(/\s*\((born |\d{4}\s*[–-])[^)]*\)\s*$/, '') || p.occupations?.join(', ') || role;
 
   const initials = p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
   const photo = h('figure.p-photo', h('div.person-face.large', h('span', initials),
@@ -60,11 +65,12 @@ export default async function personView({ params: [id], query }) {
     h('div.p-body',
       h('h1.p-name', p.name),
       about ? h('p.p-desc', about) : null,
-      facts.length ? h('div.t-facts.p-facts', facts.map((f) => h('span', f))) : null,
+      facts.length ? h('p.p-dates', facts.map((f) => h('span', f))) : null,
+      figures.length ? h('dl.t-facts.p-facts', figures.map(([value, label]) => h('div', h('dt', label), h('dd', value)))) : null,
       p.bio && bio(p.bio),
       links.length ? h('div.t-links.p-links', links.map(([k, u]) => h('a', { href: u, target: '_blank', rel: 'noopener' }, k === 'wikipedia' ? 'Wikipedia' : 'Wikidata', icon('ext')))) : null));
 
-  const hero = h('div.p-hero', h('div.container', header));
+  const hero = tint(h('div.p-hero.film', h('div.container', header)), p.photo);
   const page = h('div.page.person');
   if (knownFor.length) page.append(shelf('Known for', knownFor));
 
