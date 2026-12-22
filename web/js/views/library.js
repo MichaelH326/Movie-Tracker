@@ -1,4 +1,4 @@
-import { getEntries, getSettings, updateSettings, librarySize, updateDevice, backupDue, STATUS_ORDER, STATUSES, statusLabel } from '../store.js';
+import { getEntries, getSettings, updateSettings, librarySize, updateDevice, backupDue, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore } from '../store.js';
 import { h, icon, poster, titleHref, metaLine, formatScore, openEditor, progressBar, plusOne, card, markWatched, ratePrompt, scoreBucket } from '../ui.js';
 import { downloadBackup } from '../backup.js';
 
@@ -60,9 +60,10 @@ export default async function library({ query }) {
   /** The list in parts: by status for everything, by month for the diary of watched titles, otherwise as one. */
   function groupsOf(items, searching) {
     if (status === 'all') {
+      const alone = STATUS_ORDER.filter((s) => counts[s]).length === 1;
       return STATUS_ORDER.map((s) => {
         const group = items.filter((e) => e.status === s);
-        const cut = !searching && group.length > LONG_GROUP;
+        const cut = !searching && !alone && group.length > LONG_GROUP;
         return { title: statusLabel(s, labelType), color: STATUSES[s].color, count: group.length, items: cut ? group.slice(0, PREVIEW) : group, more: cut && href({ status: s }) };
       }).filter((g) => g.count);
     }
@@ -159,12 +160,14 @@ function row(e) {
 /** Your score, or the next step when there isn't one: rate it if you've seen it, mark it watched if you haven't. */
 function scoreCell(e) {
   const m = e.media;
-  if (e.score) return h('span.your-score', { 'aria-label': `Your rating: ${formatScore(e.score)}` }, getSettings().scoreFormat === 'star5' ? null : icon('star'), formatScore(e.score));
+  if (e.score) return h('span.your-score', { 'aria-label': `Your rating: ${formatScore(e.score)}` }, icon('star'), getSettings().scoreFormat === 'star5' ? toDisplayScore(e.score) : formatScore(e.score)); // one star and a number fits a row on any phone
   const act = (name, label, fn) => h('button.btn-ghost.small.row-act', {
     type: 'button', 'aria-label': `${label} ${m.title}`, onclick: (ev) => { ev.preventDefault(); ev.stopPropagation(); fn(); },
   }, icon(name), h('span', label));
   if (e.status === 'completed') return act('star', 'Rate', () => ratePrompt(m));
   if (m.type === 'movie' && e.status !== 'dropped') return act('check', 'Watched', () => markWatched(m));
+  // Shows: the next episode. Wider screens have it in the progress column.
+  if (e.status === 'watching') return [h('span.only-sm', plusOne(e)), h('span.hide-sm', '–')];
   return '–';
 }
 
