@@ -62,12 +62,14 @@ export default async function search({ query }) {
 /** For words that say what kind of film: a link to all of those, and the first of them when the words can't well be a name. */
 async function filmsOfKind(q) {
   const kind = kindOf(q, (await genres('movie').catch(() => [])).map((g) => g.name));
-  if (!kind) return null;
+  if (!kind || (kind.tv && !getSettings().showsEnabled)) return null;
+  const type = kind.tv ? 'tv' : 'movie';
   const { genre, decade, best, fresh } = kind, year = kind.year || (fresh && genre && !decade ? String(new Date().getFullYear()) : '');
   const asked = Object.entries({ genre, year, decade: year ? '' : decade, sort: best ? 'rating' : '' }).filter(([, v]) => v);
   const plain = !genre && !year && !decade; // "best films", "new movies"
-  const href = plain ? (best ? '#/top' : '#/browse?section=recent') : asked.length === 1 && genre ? `#/genre/${encodeURIComponent(genre)}` : `#/browse?${new URLSearchParams(asked)}`;
-  const load = () => (plain ? (best ? top('movie') : section('movie', 'recent')) : discover('movie', Object.fromEntries(asked))).then((r) => (r.items.length ? r.items.slice(0, 20) : null)).catch(() => null);
+  const ofType = (path) => (kind.tv ? `${path}${path.includes('?') ? '&' : '?'}type=tv` : path);
+  const href = ofType(plain ? (best ? '#/top' : '#/browse?section=recent') : asked.length === 1 && genre ? `#/genre/${encodeURIComponent(genre)}` : `#/browse?${new URLSearchParams(asked)}`);
+  const load = () => (plain ? (best ? top(type) : section(type, 'recent')) : discover(type, Object.fromEntries(asked))).then((r) => (r.items.length ? r.items.slice(0, 20) : null)).catch(() => null);
   return { ...kind, href, load, films: kind.sure ? await load() : null };
 }
 

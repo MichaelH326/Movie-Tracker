@@ -14,10 +14,12 @@ test('words for a kind of film are understood', () => {
   assert.equal(name('new horror films'), 'New Horror films');
   assert.equal(name('westerns'), 'Western films');
   assert.equal(name('new movies'), 'New films');
+  assert.equal(name('best tv shows'), 'Best shows');
+  assert.equal(name('crime series from the 80s'), 'Crime shows from the 1980s');
 });
 
 test('a name stays a name', () => {
-  for (const q of ['the horror of dracula', 'movie 43', 'love actually', 'new york', 'the best man', 'new', 'classic', 'tom hanks movies', 'scary movie 2', '', 'all of us']) assert.equal(name(q), null, q);
+  for (const q of ['the horror of dracula', 'movie 43', 'love actually', 'new york', 'the best man', 'new', 'classic', 'tom hanks movies', 'scary movie 2', '', 'all of us', 'the show', 'series 7']) assert.equal(name(q), null, q);
   // These could be either, so the title comes first and the kind is only a link.
   for (const q of ['war', '2012', 'horror', 'a christmas']) assert.equal(kindOf(q, GENRES).sure, false, q);
 });
