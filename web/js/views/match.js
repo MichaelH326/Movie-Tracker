@@ -1,9 +1,9 @@
 // Taste match: your ratings in a link, compared with a friend's on the friend's own device. Nothing is stored on the
 // server. Someone who hasn't rated enough of the same films answers a few quick questions first.
 import { getEntries, getEntry, formatScore } from '../store.js';
-import { h, icon, poster, emptyState } from '../ui.js';
+import { h, icon, poster, emptyState, openDialog } from '../ui.js';
 import { titles } from '../api.js';
-import { shareLink, matchLink, readMatch, openSheet } from '../share.js';
+import { shareLink, matchLink, readMatch } from '../share.js';
 import { captioned } from './series.js';
 
 const ENOUGH = 5; // films both have rated, before a match says anything
@@ -23,7 +23,7 @@ export function compare(a, b) {
 
 function send(ratings) {
   const name = h('input', { type: 'text', maxLength: 30, required: true, autocomplete: 'given-name', placeholder: 'So your friend knows who it’s from' });
-  const close = openSheet('Send my ratings', h('form.sheet-form', { onsubmit: (e) => {
+  const close = openDialog({ label: 'Send my ratings' }, h('form.sheet-form', { onsubmit: (e) => {
     e.preventDefault();
     const who = name.value.trim();
     shareLink(`Do you and ${who} like the same films?`, matchLink(who, ratings)); // before closing: phones only share from inside the tap
@@ -37,7 +37,7 @@ function send(ratings) {
 
 export default async function match({ query }) {
   const { name, ratings } = readMatch(query);
-  if (!ratings.size) return invite();
+  if (!ratings.size) return invite(Boolean(query.r));
   const them = name || 'your friend', They = name || 'Your friend';
   const box = h('div.match');
   const own = mine();
@@ -75,7 +75,8 @@ export default async function match({ query }) {
       shared.length >= ENOUGH
         ? h('section.match-score', h('p.y-big', `${percent}%`), h('p.muted', `match, from ${shared.length} films you’ve both rated`))
         : h('p.muted', `You haven’t rated enough of the same films yet to say how well you match.`),
-      h('div.actions.match-actions', mine().size > 0 && h('button.btn', { type: 'button', onclick: () => send(mine()) }, icon('share'), 'Send mine back')),
+      h('div.actions.match-actions', mine().size > 0 && h('button.btn', { type: 'button', onclick: () => send(mine()) }, icon('share'), 'Send mine back'),
+        !mine().size && h('a.btn', { href: '#/start' }, 'Add films you’ve seen')),
       row('You both love', both, (a, b, m) => m.year),
       row('You disagree', apart, (a, b) => `You ${formatScore(a)}, ${name || 'they'} ${formatScore(b)}`),
       row(`${They} loves, and you haven’t seen`, tips, (a, b, m) => m.year),
@@ -86,10 +87,11 @@ export default async function match({ query }) {
   return h('div.page', h('header.page-head', title), box);
 }
 
-function invite() {
+function invite(broken = false) {
   const ratings = mine();
+  if (broken) return h('div.page', h('header.page-head', h('h1', 'Taste match')), emptyState('This link isn’t complete. Ask your friend to send it again.', h('a.btn-ghost', { href: '#/match' }, 'Compare your own taste')));
   return h('div.page', h('header.page-head', h('h1', 'Taste match')),
     ratings.size >= ENOUGH
       ? emptyState('Send a friend your film ratings. They see which films you both love and where you disagree, and can send theirs back.', h('button.btn', { type: 'button', onclick: () => send(ratings) }, icon('share'), 'Send my ratings'))
-      : emptyState(`Rate at least ${ENOUGH} films, and you can compare your taste with a friend’s.`, h('a.btn', { href: ratings.size || getEntries({ type: 'movie' }).some((e) => e.status === 'completed') ? '#/list?status=completed' : '#/start' }, 'Rate films you’ve seen')));
+      : emptyState(`Rate at least ${ENOUGH} films, and you can compare your taste with a friend’s.`, h('a.btn', { href: ratings.size || getEntries({ type: 'movie' }).some((e) => e.status === 'completed') ? '#/rate' : '#/start' }, 'Rate films you’ve seen')));
 }

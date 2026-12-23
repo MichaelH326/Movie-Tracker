@@ -3,6 +3,7 @@
 // (summaries, genres, cast, recommendations) with no server: static hosting, the extension offline, previews.
 //   npm run snapshot -- --movies 400 --shows 150
 import { SUBGENRE_NAMES } from './ingest/genres.mjs';
+import { img as imgUrl } from './mysql-rows.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { openDb, LICENSES, getMeta } from '../server/db.mjs';
 import { PEOPLE_SCHEMA, personId } from '../server/people.mjs';
@@ -21,8 +22,7 @@ const recentFilms = db.prepare(`SELECT * FROM titles WHERE type = 'movie' AND ov
 const shows = db.prepare(`SELECT * FROM titles WHERE type = 'tv' AND overview IS NOT NULL AND ${SERIES} ORDER BY popularity DESC, rating DESC LIMIT ?`).all(opt('shows', 150));
 
 const srcStmt = db.prepare('SELECT source, url FROM sources WHERE title_id = ?');
-// Wikimedia serves the same thumbnails from upload.wikimedia.org; use that one host everywhere.
-const img = (u) => (u ? u.replace('//thumb.wikimedia.org/', '//upload.wikimedia.org/') : undefined);
+const img = (u) => imgUrl(u) ?? undefined;
 const trim = (text, n) => (text && text.length > n ? text.slice(0, text.lastIndexOf(' ', n)) + '…' : text || '');
 
 // The best-known people always make it in, with their six best-known titles so their pages have a filmography
@@ -37,7 +37,7 @@ const starTitles = db.prepare(`SELECT t.* FROM credits c JOIN titles t ON t.id =
 const extraTitles = [];
 for (const id of stars) for (const r of starTitles.all(id, today)) if (!picked.has(r.id)) { picked.add(r.id); extraTitles.push(r); }
 // Leads plus any stars; voice casts of animated films are kept whole (up to 14), they're the whole cast.
-const castOf = (r) => JSON.parse(r.cast_json || '[]').filter((c, i) => i < 8 || (c.voice && i < 14) || starSet.has(personId(c.name))).slice(0, 14);
+const castOf = (r) => JSON.parse(r.cast_json || '[]').filter((c, i) => i < 8 || (c.voice && i < 14) || starSet.has(personId(c.name, JSON.parse(r.extra || '{}').who))).slice(0, 14);
 
 const titles = [...movies, ...upcoming, ...recent, ...shows, ...extraTitles].map((r) => ({
   id: r.id, type: r.type, title: r.title, originalTitle: r.original_title || undefined, year: r.year, date: r.date || undefined,
@@ -55,21 +55,21 @@ const titles = [...movies, ...upcoming, ...recent, ...shows, ...extraTitles].map
     // Title-page facts from the extended pass, kept compact (lists capped, empty fields left out).
     const ext = Object.fromEntries(Object.entries({
       reviews: x.reviews && (x.reviews.rottenTomatoes != null || x.reviews.metacritic != null) ? x.reviews : undefined,
-      studios: list(x.studios, 4), distributors: list(x.distributors, 3), source: list(x.source, 2), countries: list(x.countries, 3),
+      studios: list(x.studios, 4), settings: list(x.settings, 4), source: list(x.source, 2), countries: list(x.countries, 3),
       languages: list(x.languages, 3), staff: list(x.staff, 10), series: x.series || undefined, prequel: x.prequel || undefined,
       sequel: x.sequel || undefined, rating: x.rating || undefined, budget: x.budget || undefined, boxOffice: x.boxOffice || undefined,
-      website: x.website || undefined, tags: list(x.tags, 12), nominations: x.nominations || undefined,
+      website: x.website || undefined, nominations: x.nominations || undefined, who: x.who,
     }).filter(([, v]) => v !== undefined));
     return {
-      trailer: x.trailer || undefined, watch: x.watch?.length ? x.watch : undefined, freeVideo: x.freeVideo || undefined,
+      also: list(x.altTitles, 5), trailer: x.trailer || undefined, watch: x.watch?.length ? x.watch : undefined, freeVideo: x.freeVideo || undefined,
       ext: Object.keys(ext).length ? ext : undefined,
-      ratingSource: r.type === 'movie' && r.rating ? (x.reviews?.metacritic != null ? 'Metacritic' : 'Rotten Tomatoes') : undefined,
+      ratingSource: r.type === 'movie' && r.rating ? (x.reviews?.metacritic != null ? 'Metacritic' : 'Critics') : undefined,
     };
   })(),
 }));
 
 // Enriched details for everyone credited in these titles (photos, dates, bios), most popular first.
-const ids = [...new Set(titles.flatMap((t) => [...(t.cast || []).map((c) => c.name), ...(t.director || '').split(', ')]).filter(Boolean).map(personId))];
+const ids = [...new Set(titles.flatMap((t) => [...(t.cast || []).map((c) => c.name), ...(t.director || '').split(', ')].filter(Boolean).map((n) => personId(n, t.ext?.who))))];
 const pstmt = db.prepare('SELECT * FROM people WHERE id = ? AND (photo IS NOT NULL OR description IS NOT NULL)');
 const people = ids.map((id) => pstmt.get(id)).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, opt('people', 5000)).map((p) => ({
   id: p.id, photo: img(p.photo), photoCredit: p.photo_credit || undefined, description: p.description || undefined,

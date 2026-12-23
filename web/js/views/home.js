@@ -1,7 +1,7 @@
 // Home answers one question, "what do I watch next?": your next films to swipe through, then rows of ideas: some picked
 // from what you liked, then what everyone is watching, what's new, what's coming and the best there is.
-import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows, today } from '../store.js';
-import { h, icon, poster, titleHref, shelf, loading, metaLine, episodesSeen } from '../ui.js';
+import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows, today, isOut, caughtUp } from '../store.js';
+import { h, icon, poster, titleHref, shelf, outline, metaLine, episodesSeen, episodeName } from '../ui.js';
 import { section, sectionsFor, provider, top, trending, details, person } from '../api.js';
 import { yearToLookBack } from './year.js';
 import { accountsHere } from '../account.js';
@@ -13,25 +13,25 @@ export default async function home() {
   const demo = provider() === 'demo';
   const entries = getEntries();
   const byUpdated = (a, b) => b.updatedAt - a.updatedAt;
-  // What you've started comes before what you've planned.
+  // What you've started comes before what you've planned. What isn't out yet can't be next.
   const next = [
-    ...entries.filter((e) => e.status === 'watching').sort(byUpdated),
-    ...entries.filter((e) => e.status === 'planning' && !(e.media.year > new Date().getFullYear())).sort((a, b) => b.createdAt - a.createdAt),
+    ...entries.filter((e) => e.status === 'watching' && !caughtUp(e)).sort(byUpdated),
+    ...entries.filter((e) => e.status === 'planning' && isOut(e.media)).sort((a, b) => b.createdAt - a.createdAt),
   ].slice(0, 20); // the whole list is in Library
 
   const page = h('div.page.home', h('h1.sr-only', 'Home'));
   if (!librarySize()) page.append(welcome());
   else {
-    if (next.length) page.append(upNext(next));
+    page.append(next.length ? upNext(next) : h('section.none-next', h('h2.title', 'What will you watch next?'), h('p.muted', 'Films you plan to watch wait for you here.')));
     const year = yearToLookBack();
     page.append(h('div.actions.home-actions', h('a.btn-ghost', { href: '#/tonight' }, 'Pick for me'), h('a.btn-ghost', { href: '#/puzzle' }, 'Puzzle'), year && h('a.btn-ghost', { href: `#/year/${year}` }, `Your ${year}`)));
     const then = onThisDay(entries);
     if (then) page.append(then);
   }
   // Your own films are on the device, so they never wait for the rows, which come from the server.
-  const box = h('div', loading());
+  const box = h('div', outline('rail'), outline('rail'));
   page.append(box);
-  const filled = rows(entries, demo, showsEnabled).then((all) => box.replaceChildren(...(all.length ? all : [h('p.muted', 'Couldn’t load ideas right now.')])));
+  const filled = rows(entries, demo, showsEnabled).then((all) => box.replaceChildren(...(all.length ? all : [h('p.muted.no-ideas', navigator.onLine === false ? 'You’re offline. Ideas for more films come back with your connection.' : 'Couldn’t load ideas right now.')])));
   await Promise.race([filled, new Promise((done) => { setTimeout(done, 800); })]); // usually in time, so nothing moves
   return page;
 }
@@ -39,8 +39,10 @@ export default async function home() {
 async function rows(entries, demo, showsEnabled) {
   const byUpdated = (a, b) => b.updatedAt - a.updatedAt;
   // Ideas follow what you rated highly most recently.
-  const loved = entries.filter((e) => e.status === 'completed' && (e.score >= 80 || e.favorite))
-    .sort((a, b) => (b.finishedAt || '').localeCompare(a.finishedAt || '') || byUpdated(a, b)).slice(0, 4);
+  // A show that's still running counts while you're in it: it's never finished.
+  const seenOn = (e) => e.finishedAt || (e.status === 'watching' ? today(new Date(e.updatedAt)) : '');
+  const loved = entries.filter((e) => (e.status === 'completed' || e.status === 'watching') && (e.score >= 80 || e.favorite))
+    .sort((a, b) => seenOn(b).localeCompare(seenOn(a)) || byUpdated(a, b)).slice(0, 4);
   const list = (type, key) => section(type, key).then((r) => r.items).catch(() => []);
   const has = new Set(sectionsFor('movie').map((s) => s.key));
   const [fromPeople, hot, recent, upcoming, best, acclaimed, shows, ...similar] = await Promise.all([
@@ -82,14 +84,19 @@ async function rows(entries, demo, showsEnabled) {
 
 /** What the people you follow have coming, soonest first, and then what came out in the last year. */
 async function followedFilms(showsEnabled) {
-  const now = new Date(), day = (d) => d.toISOString().slice(0, 10);
-  const today = day(now), since = day(new Date(now - 365 * 864e5));
+  const now = today(), since = today(new Date(Date.now() - 365 * 864e5));
   const people = await Promise.all(getFollows().slice(0, 30).map((p) => person(p.id).catch(() => null)));
   const films = new Map(people.filter(Boolean).flatMap((p) => p.credits).map((c) => c.media)
     .filter((m) => m.date >= since && (showsEnabled || m.type === 'movie') && getEntry(m.id)?.status !== 'completed').map((m) => [m.id, m]));
   const all = [...films.values()];
-  return [...all.filter((m) => m.date > today).sort((a, b) => a.date.localeCompare(b.date)), ...all.filter((m) => m.date <= today).sort((a, b) => b.date.localeCompare(a.date))];
+  return [...all.filter((m) => m.date > now).sort((a, b) => a.date.localeCompare(b.date)), ...all.filter((m) => m.date <= now).sort((a, b) => b.date.localeCompare(a.date))];
 }
+
+/** A show you're in the middle of names the episode to put on. */
+const whereYouAre = (e) => {
+  const next = episodeName(e.media, e.progress + 1);
+  return next.startsWith('S') ? `Next: ${next}` : episodesSeen(e);
+};
 
 /** Your next films side by side. The one in the middle is large, with its name under it; its own page has the rest. */
 function upNext(list) {
@@ -115,7 +122,7 @@ function upNext(list) {
     ahead.disabled = at === list.length - 1;
     about.replaceChildren(
       h('h2.title', h('a', { href: titleHref(m) }, m.title)),
-      h('p.facts', m.type === 'tv' && e.status === 'watching' ? episodesSeen(e) : metaLine(m)));
+      h('p.facts', m.type === 'tv' && e.status === 'watching' ? whereYouAre(e) : metaLine(m)));
   };
   track.addEventListener('scroll', () => {
     const near = items.reduce((best, el, i) => (Math.abs(middle(el) - track.scrollLeft) < Math.abs(middle(items[best]) - track.scrollLeft) ? i : best), 0);

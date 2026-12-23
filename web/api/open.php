@@ -30,7 +30,7 @@ function open_link(string $path): void {
     }
   } elseif ($path === 'list') {
     $name = is_string($_GET['n'] ?? null) ? mb_substr(trim($_GET['n']), 0, 60) : '';
-    $f = is_string($_GET['f'] ?? null) && preg_match('/^t?\d{1,12}(\.t?\d{1,12}){0,99}$/D', $_GET['f']) ? $_GET['f'] : '';
+    $f = is_string($_GET['f'] ?? null) ? implode('.', array_slice(preg_grep('/^t?\d{1,12}$/D', explode('.', $_GET['f'])), 0, 100)) : ''; // the whole parts, as in js/share.js
     $to = '/#/shared?' . http_build_query(['n' => $name, 'f' => $f], '', '&', PHP_QUERY_RFC3986);
     $ids = array_map(fn($x) => $x[0] === 't' ? 'tv:tvm' . substr($x, 1) : "movie:Q$x", $f === '' ? [] : explode('.', $f));
     [$names, $image] = open_titles($ids);
@@ -48,7 +48,7 @@ function open_link(string $path): void {
     }
   } elseif ($path === 'match') {
     $name = is_string($_GET['n'] ?? null) ? mb_substr(trim($_GET['n']), 0, 30) : '';
-    $r = is_string($_GET['r'] ?? null) && preg_match('/^[1-9a][0-9a-z]{1,8}(\.[1-9a][0-9a-z]{1,8}){0,249}$/D', $_GET['r']) ? $_GET['r'] : '';
+    $r = is_string($_GET['r'] ?? null) ? implode('.', array_slice(preg_grep('/^[1-9a][0-9a-z]{1,8}$/D', explode('.', $_GET['r'])), 0, 250)) : '';
     $to = '/#/match?' . http_build_query(['n' => $name, 'r' => $r], '', '&', PHP_QUERY_RFC3986);
     $title = $name === '' ? 'Do we like the same films?' : "Do you and $name like the same films?";
     $about = 'Compare your film ratings on Kinora. No account needed.';

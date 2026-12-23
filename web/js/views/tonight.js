@@ -1,6 +1,6 @@
 // "Pick for me": one film to watch now, from your own list, by how long you have and what you're in the mood for.
 // When nothing on the list fits, a well-rated one from the catalog that you haven't seen.
-import { getEntries, getEntry } from '../store.js';
+import { getEntries, getEntry, today, isOut } from '../store.js';
 import { h, icon, poster, titleHref, runtime, loading } from '../ui.js';
 import { discover, hasServer } from '../api.js';
 import { myPolls } from '../polls.js';
@@ -16,8 +16,11 @@ const MOODS = [
   ['romantic', 'Romantic', ['Romance'], ['Horror']],
   ['moving', 'Moving', ['Drama'], ['Horror', 'Action', 'Comedy']],
   ['faraway', 'Out of this world', ['Science Fiction', 'Fantasy'], []],
-  ['family', 'For the family', ['Family', 'Animation'], ['Horror', 'War']],
+  ['family', 'For the family', ['Family', 'Animation'], ['Horror', 'War', 'Thriller', 'Crime']],
 ];
+
+// Animation that isn't for children says so in its first sentence, if anywhere.
+const GROWN_UP = /\b(adult|sexual|erotic|cyberpunk|post-apocalyptic|dystopian|graphic novel|biographical)\b/i;
 
 // Kept while the app is open, so Back from a film finds the same pick.
 const now = { time: 0, mood: '', at: 0, seed: Math.random() };
@@ -25,14 +28,14 @@ const now = { time: 0, mood: '', at: 0, seed: Math.random() };
 const place = (id) => { let x = Math.floor(now.seed * 2 ** 32); for (const c of id) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0; return Math.imul(x ^ (x >>> 15), 2246822507) >>> 0; };
 const shuffled = (list) => [...list].sort((a, b) => place(a.id) - place(b.id));
 
-const today = () => new Date().toISOString().slice(0, 10);
 function fits(m) {
   const [, , any, not = []] = MOODS.find(([k]) => k === now.mood);
   const g = m.genres || [];
-  return (!now.time || (m.runtime && m.runtime <= now.time)) && (!any.length || any.some((x) => g.includes(x))) && !not.some((x) => g.includes(x));
+  return (!now.time || (m.runtime && m.runtime <= now.time)) && (!any.length || any.some((x) => g.includes(x))) && !not.some((x) => g.includes(x))
+    && !(now.mood === 'family' && !g.includes('Family') && GROWN_UP.test((m.overview || '').slice(0, 250)));
 }
 
-const mine = () => getEntries({ type: 'movie' }).filter((e) => (e.status === 'planning' || e.status === 'watching' || e.status === 'paused') && !(e.media.year > new Date().getFullYear())).map((e) => e.media);
+const mine = () => getEntries({ type: 'movie' }).filter((e) => (e.status === 'planning' || e.status === 'watching' || e.status === 'paused') && isOut(e.media)).map((e) => e.media);
 async function others() {
   const genres = MOODS.find(([k]) => k === now.mood)[2];
   const pages = await Promise.all((genres.length ? genres : ['']).flatMap((genre) => [1, 2, 3].map((page) => discover('movie', { genre, page, sort: 'popularity', status: 'released' }).catch(() => ({ items: [] })))));

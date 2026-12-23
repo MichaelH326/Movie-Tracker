@@ -1,14 +1,16 @@
 // Enrich people pages from free sources, most popular people first (resumable):
-//   1. Wikidata ids: matched through the films they're credited on (cast / director / writer statements),
+//   1. Wikidata ids: matched through the films they're credited on (cast / director / writer / voice statements),
 //      so a name is only linked to the person actually credited on that film.
 //   2. Wikidata facts (CC0): description, birth and death dates, birthplace, occupations, Wikipedia article.
 //   3. Photo: the person's Wikidata image, which lives on Wikimedia Commons (free licenses only); each
 //      file's author and license are confirmed and stored, otherwise the photo isn't used.
-//   4. Bio: the intro of their English Wikipedia article (CC BY-SA), from the REST summary endpoint.
+//   4. Bio: the intro of their English Wikipedia article (CC BY-SA).
 
 import { sparql, getJSON, chunk, log } from './http.mjs';
 import { transaction } from '../../server/db.mjs';
 import { PEOPLE_SCHEMA, personId } from '../../server/people.mjs';
+import { namesakes } from './namesakes.mjs';
+import { summariesOf } from './wikipedia.mjs';
 import { commonsThumb, credits as fileCredits } from './posters.mjs';
 
 const qidOf = (uri) => uri.slice(uri.lastIndexOf('/') + 1);
@@ -25,25 +27,35 @@ async function robust(make, ids, name) {
   }
 }
 
+const JOBS = ['P161', 'P57', 'P58', 'P162', 'P86', 'P725', 'P344', 'P1040', 'P1431'];
+
 /** Step 1: find Wikidata ids for the top people through their most popular films. */
 async function matchIds(db, people) {
-  const want = new Set(people.map((p) => p.id));
-  const films = new Map(); // film qid -> title id
-  const top = db.prepare(`SELECT t.wikidata_id FROM credits c JOIN titles t ON t.id = c.title_id
-    WHERE c.person_id = ? AND t.wikidata_id IS NOT NULL ORDER BY t.popularity DESC LIMIT 2`);
-  for (const p of people) for (const r of top.all(p.id)) films.set(r.wikidata_id, true);
-  log(`people: matching ${people.length} people through ${films.size} films`);
-  const found = new Map(); // person id -> qid
-  for (const part of chunk([...films.keys()], 80)) {
-    const rows = await robust((ids) => `SELECT ?p ?pl WHERE {
-      VALUES ?film { ${ids.map((q) => 'wd:' + q).join(' ')} }
-      VALUES ?prop { wdt:P161 wdt:P57 wdt:P58 wdt:P162 wdt:P86 }
-      ?film ?prop ?p. ${label('?p', 'pl')} FILTER(BOUND(?pl))
+  const top = db.prepare(`SELECT t.wikidata_id AS film FROM credits c JOIN titles t ON t.id = c.title_id
+    WHERE c.person_id = ? AND t.wikidata_id IS NOT NULL ORDER BY t.popularity DESC LIMIT ?`);
+  // Someone with a better known namesake has the number in the id already.
+  const found = new Map(people.filter((p) => /-q\d+$/.test(p.id)).map((p) => [p.id, p.id.slice(p.id.lastIndexOf('-') + 1).toUpperCase()]));
+  // The best known of a name comes first in the list.
+  const known = new Map([...namesakes()].map(([name, qids]) => [personId(name), qids[0]]));
+  for (const { id } of people) if (known.has(id)) found.set(id, known.get(id));
+  for (const part of chunk(people, 100)) {
+    // By name first, which the query service finds at once, and then only those who worked on the film.
+    const rows = await robust((some) => `SELECT DISTINCT ?p ?name WHERE { hint:Query hint:optimizer "None".
+      VALUES (?name ?film) { ${some.flatMap((p) => top.all(p.id, 2).flatMap(({ film }) => ['en', 'mul'].map((l) => `(${JSON.stringify(p.name)}@${l} wd:${film})`))).join(' ')} }
+      ?p rdfs:label ?name.
+      ?film ${JOBS.map((x) => 'wdt:' + x).join('|')} ?p.
     }`, part, 'ids');
-    for (const b of rows) {
-      const id = personId(val(b, 'pl'));
-      if (want.has(id) && !found.has(id)) found.set(id, qidOf(val(b, 'p')));
-    }
+    const ids = new Map(rows.map((b) => [val(b, 'name'), qidOf(val(b, 'p'))]));
+    for (const p of part) if (ids.has(p.name) && !found.has(p.id)) found.set(p.id, ids.get(p.name));
+  }
+  // The rest are written another way there ("Lee Min-ho", "Yuki Kaji"), or presented or created the show: everyone who
+  // worked on their best known titles is asked for, and compared as Kinora writes names in addresses.
+  const rest = people.filter((p) => !found.has(p.id)), about = new Map(rest.map((p) => [p.id, top.all(p.id, 5).map((x) => x.film)]));
+  for (const part of chunk([...new Set([...about.values()].flat())], 25)) {
+    const rows = await robust((some) => `SELECT DISTINCT ?film ?p ?name WHERE { VALUES ?film { ${some.map((q) => `wd:${q}`).join(' ')} }
+      ?film ${[...JOBS, 'P170', 'P371'].map((x) => `wdt:${x}`).join('|')} ?p. ?p rdfs:label ?name FILTER(LANG(?name) IN ("en", "mul")) }`, part, 'other spellings');
+    const credited = new Map(rows.map((b) => [`${qidOf(val(b, 'film'))} ${personId(val(b, 'name'))}`, qidOf(val(b, 'p'))]));
+    for (const [id, films] of about) for (const f of films) if (!found.has(id) && credited.has(`${f} ${id}`)) found.set(id, credited.get(`${f} ${id}`));
   }
   return found;
 }
@@ -87,26 +99,22 @@ async function facts(qids) {
 }
 
 /** Step 4: Wikipedia intro as the bio. */
-async function bios(db, limit) {
+export async function bios(db, limit) {
   const rows = db.prepare('SELECT id, enwiki FROM people WHERE enwiki IS NOT NULL AND bio IS NULL ORDER BY score DESC LIMIT ?').all(limit);
   log(`people: fetching ${rows.length} bios`);
-  let next = 0, done = 0;
   const upd = db.prepare('UPDATE people SET bio = ? WHERE id = ?');
-  async function worker() {
-    while (next < rows.length) {
-      const r = rows[next++];
-      const s = await getJSON(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(r.enwiki.replace(/ /g, '_'))}`,
-        { paceKey: 'en.wikipedia.org/rest', retries: 6 }).catch(() => null);
-      upd.run(s?.extract && s.type !== 'disambiguation' ? s.extract.trim() : '', r.id); // '' = checked, nothing found
-      if (++done % 250 === 0) log(`people: bios ${done}/${rows.length}`);
-    }
+  let done = 0;
+  for (const part of chunk(rows, 20)) {
+    const found = await summariesOf(part.map((r) => r.enwiki)).catch(() => null);
+    if (!found) continue; // asked again next time
+    transaction(db, () => { for (const r of part) upd.run(found.get(r.enwiki)?.overview || '', r.id); }); // '' = checked, nothing found
+    if ((done += part.length) % 500 === 0) log(`people: bios ${done}/${rows.length}`);
   }
-  await Promise.all([worker(), worker(), worker()]);
 }
 
 export async function enrichPeople(db, { limit = 3000, bioLimit = 1500 } = {}) {
   db.exec(PEOPLE_SCHEMA);
-  const all = db.prepare('SELECT id, name FROM people WHERE enriched_at IS NULL ORDER BY score DESC LIMIT ?').all(limit);
+  const all = db.prepare('SELECT id, name FROM people WHERE enriched_at IS NULL AND qid IS NULL ORDER BY score DESC LIMIT ?').all(limit);
   log(`people: ${all.length} to enrich, in groups of 500 (each group is saved as it finishes)`);
   for (const people of chunk(all, 500)) {
     const ids = await matchIds(db, people);
@@ -133,6 +141,25 @@ export async function enrichPeople(db, { limit = 3000, bioLimit = 1500 } = {}) {
   await bios(db, bioLimit);
   const s = db.prepare('SELECT COUNT(qid) q, COUNT(photo) ph, COUNT(NULLIF(bio, \'\')) b FROM people').get();
   log(`people: ${s.q} linked to Wikidata, ${s.ph} with photos, ${s.b} with bios`);
+}
+
+/** People from film and television who died in the last `days`: { qid, died, description, bio }, as their article now has it. */
+export async function diedLately(days = 60) {
+  const since = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10), now = new Date().toISOString().slice(0, 10);
+  const rows = await sparql(`SELECT ?p ?died ?desc ?article WHERE {
+    ?p wdt:P570 ?died. hint:Prior hint:rangeSafe true. FILTER(?died >= "${since}T00:00:00Z"^^xsd:dateTime && ?died <= "${now}T00:00:00Z"^^xsd:dateTime)
+    FILTER EXISTS { VALUES ?job { ${['Q33999', 'Q10800557', 'Q10798782', 'Q2405480', 'Q2526255', 'Q28389', 'Q36834', 'Q3282637', 'Q1323191'].map((q) => 'wd:' + q).join(' ')} } ?p wdt:P106 ?job }
+    ?article schema:about ?p; schema:isPartOf <https://en.wikipedia.org/>.
+    OPTIONAL { ?p schema:description ?desc FILTER(LANG(?desc) = "en") }
+  }`);
+  const people = new Map(rows.map((b) => [val(b, 'p'), { qid: qidOf(val(b, 'p')), died: val(b, 'died').slice(0, 10), description: val(b, 'desc') || null,
+    article: decodeURIComponent(val(b, 'article').replace('https://en.wikipedia.org/wiki/', '')).replace(/_/g, ' ') }]));
+  for (const part of chunk([...people.values()], 20)) {
+    const found = await summariesOf(part.map((p) => p.article));
+    for (const p of part) p.bio = found.get(p.article)?.overview || null;
+  }
+  // Only once the article says so too: a date alone may be someone's joke.
+  return [...people.values()].filter((p) => p.bio?.match(/ (is|was) /)?.[1] === 'was');
 }
 
 /**

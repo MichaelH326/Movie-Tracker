@@ -1,10 +1,10 @@
 // Party polls. Making one: tap films from your list, or search for others. The poll itself: tap what you'd watch, and
 // see how many want each film. Votes are anonymous, and guests need no account.
 import { getEntries, getSettings } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, toast, emptyState } from '../ui.js';
+import { h, icon, poster, titleHref, metaLine, toast, emptyState, openDialog } from '../ui.js';
 import { search, titles } from '../api.js';
 import { createPoll, getPoll, vote, addFilm, setOpen, deletePoll, tally, myKey, calendars, MOST_FILMS } from '../polls.js';
-import { shareLink, pollLink, openSheet, shareable } from '../share.js';
+import { shareLink, pollLink, shareable } from '../share.js';
 
 const known = new Map(); // films by id, so a refresh every few seconds doesn't ask for them again
 async function filmsOf(ids) {
@@ -35,7 +35,7 @@ function findFilm(take) {
     list.replaceChildren(...(items?.length ? items.map((m) => h('button.tr', { type: 'button', onclick: () => { known.set(m.id, m); close(); take(m); } }, poster(m, 'xs'),
       h('span.cell-title', h('span.t', m.title), h('span.muted.small', metaLine(m))))) : [h('p.muted', items ? 'Nothing found.' : 'Search didn’t answer. Try again in a moment.')]));
   }
-  const close = openSheet('Add a film', h('form.sheet-form', { onsubmit: (e) => { e.preventDefault(); look(); } }, field, list));
+  const close = openDialog({ label: 'Add a film' }, h('form.sheet-form', { onsubmit: (e) => { e.preventDefault(); look(); } }, field, list));
   field.focus();
 }
 
@@ -66,7 +66,7 @@ export async function newPoll() {
   };
   const name = h('input', { type: 'text', value: draft.name, maxLength: 60, required: true, autocomplete: 'off', oninput: () => { draft.name = name.value; } });
   const local = (d) => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
-  const when = h('input', { type: 'datetime-local', value: draft.when, min: local(new Date()), oninput: () => { draft.when = when.value; } });
+  const when = h('input', { type: 'datetime-local', value: draft.when, min: local(new Date()), max: local(new Date(Date.now() + 59 * 864e5)), oninput: () => { draft.when = when.value; } });
   draw();
   return h('form.page.poll', { onsubmit: async (e) => {
     e.preventDefault();
@@ -90,7 +90,7 @@ export async function newPoll() {
 const dayAndTime = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 function addToCalendar(poll) {
   const { google, file } = calendars(poll, pollLink(poll.code));
-  const close = openSheet('Add to calendar', h('div.sheet-form',
+  const close = openDialog({ label: 'Add to calendar' }, h('div.sheet-form',
     h('a.btn-ghost', { href: file, onclick: () => setTimeout(() => close(), 300) }, 'Apple or another calendar'),
     h('a.btn-ghost', { href: google, target: '_blank', rel: 'noopener', onclick: () => setTimeout(() => close(), 300) }, 'Google Calendar')));
 }

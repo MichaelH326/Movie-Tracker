@@ -29,7 +29,7 @@ export default async function start({ query }) {
     const films = [...picked.values()];
     const undo = batch(() => films.map((m) => undoable(m.id, () => saveEntry(m, { status: 'completed' }, { quiet: true, undated: true }))));
     picked.clear();
-    location.hash = list ? `#/checklist/${list.id}` : '#/list?status=completed';
+    location.hash = list ? `#/checklist/${list.id}` : films.length >= 3 ? '#/rate' : '#/list?status=completed'; // while they're fresh in mind
     toast(films.length === 1 ? `Added “${films[0].title}”` : `Added ${films.length} films to Watched`, { action: 'Undo', onAction: () => batch(() => undo.forEach((back) => back())), about: 'start' });
   }
 
@@ -56,5 +56,5 @@ export default async function start({ query }) {
   label();
   const head = h('header.page-head', h('h1', 'Seen any of these?'));
   if (!grid.childElementCount && list) return h('div.page', head, emptyState('You’ve seen every film on this list.', h('a.btn-ghost', { href: `#/checklist/${list.id}` }, 'Back to the list')));
-  return h('div.page.start', head, h('p.muted', 'Tap the films you’ve watched. You can rate them later.'), grid, more, h('div.stick', button));
+  return h('div.page.start', head, h('p.muted', 'Tap the films you’ve watched. You can rate them next, or later.'), grid, more, h('div.stick', button));
 }

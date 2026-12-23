@@ -1,0 +1,26 @@
+# Runs the tests on every pull request, so a change that breaks something shows before it's merged (merging publishes).
+name: Tests
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: The PHP files parse
+        run: find web/api -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: The site builds
+        run: npm run build:site

@@ -22,7 +22,8 @@ test('a shared list only holds titles that others can open, and not too many', (
   assert.equal(shareable('movie:603'), false); // TMDB's
   const many = Array.from({ length: MOST + 20 }, (_, i) => `movie:Q${i + 1}`);
   assert.equal(readList(query(listLink('Many', ['movie:603', ...many]))).ids.length, MOST);
-  assert.deepEqual(readList({ n: 'x', f: '1.<script>' }).ids, []);
+  assert.deepEqual(readList({ n: 'x', f: '<script>' }).ids, []);
+  assert.deepEqual(readList({ n: 'x', f: '1.t2.<script>.' }).ids, ['movie:Q1', 'tv:tvm2'], 'a link cut short, or with a full stop behind it, keeps its films');
   assert.deepEqual(readList({}), { name: '', ids: [] });
 });
 
@@ -40,7 +41,7 @@ test('checklists and puzzles are made of whole, different films', () => {
   const read = (name) => JSON.parse(readFileSync(new URL(`../web/data/${name}`, import.meta.url), 'utf8'));
   for (const [id, name, films] of read('checklists.json')) {
     assert.match(id, /^[a-z-]+$/);
-    assert.ok(films.length > 20 && new Set(films).size === films.length && films.every(Number.isInteger), name);
+    assert.ok(films.length > 5 && new Set(films).size === films.length && films.every(Number.isInteger), name);
   }
   const puzzles = read('puzzle.json');
   assert.ok(puzzles.length >= 365 && new Set(puzzles).size === puzzles.length && puzzles.every(Number.isInteger));

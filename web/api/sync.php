@@ -13,8 +13,11 @@
 declare(strict_types=1);
 
 const SYNC_MAX = 3 * 1024 * 1024;           // one library, as JSON: about 5,000 titles
-const SYNC_MAX_TOTAL = 100 * 1024 * 1024;   // all of them, compressed: the catalog shares this database
-const SYNC_MAX_NEW = 200;                   // new libraries a day
+// All of them, compressed: the catalog shares this database. Anyone can make up a code, so libraries under a code have a
+// share of their own: filling it doesn't stop people who signed in from saving. New libraries a day are counted apart, too.
+const SYNC_MAX_TOTAL = 100 * 1024 * 1024;
+const SYNC_MAX_CODES = 40 * 1024 * 1024;
+const SYNC_MAX_NEW = 200;
 
 function sync_api(): void {
   if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') send(405, ['error' => 'method']);
@@ -44,14 +47,22 @@ function sync_api(): void {
     data MEDIUMBLOB NULL, size INT UNSIGNED NOT NULL, created DATETIME NOT NULL, updated DATETIME NOT NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
   $now = gmdate('Y-m-d H:i:s');
+  $mine = $account ? 1 : 0;
+  // Tables from before accounts had their own space.
+  if ($blob !== null && !q("SHOW COLUMNS FROM sync_libraries LIKE 'account'")) {
+    try { db()->query('ALTER TABLE sync_libraries ADD COLUMN account TINYINT NOT NULL DEFAULT 0'); } catch (mysqli_sql_exception $e) { /* another request just did */ }
+  }
+  $fits = function (int $more) use ($mine): bool {
+    $use = q1('SELECT IFNULL(SUM(size), 0) AS total, IFNULL(SUM(IF(account = 0, size, 0)), 0) AS codes FROM sync_libraries');
+    return (int)$use['total'] + $more <= SYNC_MAX_TOTAL && ($mine || (int)$use['codes'] + $more <= SYNC_MAX_CODES);
+  };
 
   if ($action === 'create') {
-    $day = gmdate('Y-m-d H:i:s', time() - 86400);
-    $use = q1('SELECT IFNULL(SUM(size), 0) AS total, IFNULL(SUM(created > ?), 0) AS fresh FROM sync_libraries', [$day]);
-    if ((int)$use['total'] + strlen($blob) > SYNC_MAX_TOTAL || (int)$use['fresh'] >= SYNC_MAX_NEW) send(507, ['error' => 'full']);
+    $fresh = (int)q1('SELECT COUNT(*) AS n FROM sync_libraries WHERE created > ? AND account = ?', [gmdate('Y-m-d H:i:s', time() - 86400), $mine])['n'];
+    if ($fresh >= SYNC_MAX_NEW || !$fits(strlen($blob))) send(507, ['error' => 'full']);
     $line = bin2hex(random_bytes(4));
-    $made = sync_write('INSERT IGNORE INTO sync_libraries (id, line, n, data, size, created, updated) VALUES (?, ?, 1, ?, ?, ?, ?)',
-      [$id, $line, $blob, strlen($blob), $now, $now]);
+    $made = sync_write('INSERT IGNORE INTO sync_libraries (id, line, n, data, size, created, updated, account) VALUES (?, ?, 1, ?, ?, ?, ?, ?)',
+      [$id, $line, $blob, strlen($blob), $now, $now, $mine]);
     // An account can start again after its library was deleted. A code can't: it may still be in use on other devices.
     if (!$made && $account) $made = sync_write('UPDATE sync_libraries SET line = ?, n = 1, data = ?, size = ?, created = ?, updated = ? WHERE id = ? AND data IS NULL',
       [$line, $blob, strlen($blob), $now, $now, $id]);
@@ -72,14 +83,12 @@ function sync_api(): void {
 
   if ($action === 'push') {
     if (($in['rev'] ?? '') !== $rev) send(409, ['error' => 'conflict']);
-    if (strlen($blob) > strlen($row['data'])) {
-      $total = (int)q1('SELECT IFNULL(SUM(size), 0) AS total FROM sync_libraries')['total'];
-      if ($total - strlen($row['data']) + strlen($blob) > SYNC_MAX_TOTAL) send(507, ['error' => 'full']);
-    }
+    $more = strlen($blob) - strlen($row['data']);
+    if ($more > 0 && !$fits($more)) send(507, ['error' => 'full']);
     $n = (int)$row['n'];
     // The revision is checked again in the write itself, in case another device got in since the read above.
-    $wrote = sync_write('UPDATE sync_libraries SET data = ?, size = ?, n = n + 1, updated = ? WHERE id = ? AND line = ? AND n = ? AND data IS NOT NULL',
-      [$blob, strlen($blob), $now, $id, $row['line'], $n]);
+    $wrote = sync_write('UPDATE sync_libraries SET data = ?, size = ?, n = n + 1, updated = ?, account = ? WHERE id = ? AND line = ? AND n = ? AND data IS NOT NULL',
+      [$blob, strlen($blob), $now, $mine, $id, $row['line'], $n]);
     if (!$wrote) send(409, ['error' => 'conflict']);
     send(200, ['rev' => $row['line'] . '.' . ($n + 1)]);
   }

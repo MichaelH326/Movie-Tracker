@@ -22,6 +22,7 @@
 //   --wiki-posters               store poster links from Wikipedia film infoboxes (no key); --wp-limit N caps a run
 //   --remove-wiki-posters        remove all of those links again
 //   --people                     enrich people pages (Wikidata facts, Commons photos, Wikipedia bios); --people-limit N, --bio-limit N
+//   --aliases                    the other names titles go by, for search (from Wikidata)
 //   --show-links                 English Wikipedia links for shows (via Wikidata's TVmaze ids)
 //   --stale-summaries            re-fetch summaries still saying "upcoming" for titles released since
 //   --voices                     voice actors for animated films and shows already in the catalog
@@ -32,18 +33,21 @@
 
 import { readFileSync } from 'node:fs';
 import { openDb, rebuildSearch, setMeta, DB_PATH } from '../../server/db.mjs';
-import { listFilms, ingestFilmDetails, saveList, loadList } from './wikidata.mjs';
+import { listFilms, allDates, ingestFilmDetails, dropOthers, saveList, loadList } from './wikidata.mjs';
 import { dirname, join } from 'node:path';
 import { enrichFromWikipedia } from './wikipedia.mjs';
 import { listShows, ingestShows } from './tvmaze.mjs';
 import { freePosters, tmdbArtwork } from './posters.mjs';
-import { refineGenres, deriveSubgenres } from './genres.mjs';
+import { refineGenres, refineShows, deriveSubgenres } from './genres.mjs';
 import { buildPeople } from '../../server/people.mjs';
 import { enrichPeople, wikipediaPersonImages, removeWikipediaPersonImages } from './people.mjs';
+import { addAliases } from './aliases.mjs';
 import { mediaExtras } from './extras.mjs';
 import { movieVoices, showVoices } from './voices.mjs';
 import { showLinks } from './showlinks.mjs';
 import { extendedMovies } from './extended.mjs';
+import { fillFromInfoboxes } from './infobox.mjs';
+import { countReaders, countPeopleReaders, keepRead } from './views.mjs';
 import { wikipediaPosters, removeWikipediaPosters } from './wikiposters.mjs';
 import { log, USER_AGENT } from './http.mjs';
 
@@ -54,7 +58,7 @@ const opt = (name, def) => {
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? Number(args[i + 1]) : def;
 };
 
-const only = ['movies', 'shows', 'wikipedia', 'posters', 'tmdb-images', 'extended', 'wiki-posters', 'remove-wiki-posters', 'people', 'extras', 'people-images', 'remove-people-images', 'voices', 'show-links', 'stale-summaries'].filter(flag);
+const only = ['movies', 'shows', 'wikipedia', 'posters', 'tmdb-images', 'extended', 'wiki-posters', 'remove-wiki-posters', 'people', 'extras', 'people-images', 'remove-people-images', 'voices', 'show-links', 'aliases', 'stale-summaries'].filter(flag);
 const run = (step) => only.length === 0 || only.includes(step);
 const nextYear = new Date().getFullYear() + 1;
 
@@ -77,6 +81,8 @@ if (run('movies')) {
   if (films) log(`wikidata: using cached film list (${films.size}); pass --relist to refresh it`);
   else {
     films = await listFilms(listOpts);
+    if (opt('read-by', 0)) await keepRead(films, 12, opt('read-by', 0)); // with --min-sitelinks 5
+    await allDates(films);
     if (!customList) saveList(listPath, films);
   }
   await ingestFilmDetails(db, films, { refresh: flag('refresh') });
@@ -88,10 +94,15 @@ if (run('shows')) {
   await ingestShows(db, shows, { detailLimit: opt('show-details', 1500) });
 }
 
-if (run('wikipedia') || run('movies')) await enrichFromWikipedia(db, { limit: opt('wiki-limit', Infinity) });
+if (run('wikipedia') || run('movies')) {
+  await enrichFromWikipedia(db, { limit: opt('wiki-limit', Infinity) });
+  log(`wikipedia: left out ${dropOthers(db)} that aren’t films`);
+}
+if (run('movies') || run('shows')) await countReaders(db); // how many people read about each title, for its popularity
 if (run('posters') || run('movies')) await freePosters(db);
 // Opt-in: poster links from Wikipedia infoboxes (free API, no key; most posters are non-free images, see wikiposters.mjs).
 if (flag('wiki-posters')) await wikipediaPosters(db, { limit: opt('wp-limit', -1) });
+if (run('movies')) await fillFromInfoboxes(db, { posters: flag('wiki-posters') });
 if (flag('remove-wiki-posters')) removeWikipediaPosters(db);
 // Opt-in: extra title-page data (staff, studios, critic scores, streaming links) from Wikidata.
 // --ext-snapshot limits it to the movies in the bundled catalog (web/data/snapshot.json), which is what a static site shows.
@@ -107,11 +118,13 @@ else if (flag('tmdb-images')) log('tmdb: set TMDB_API_KEY to fetch TMDB artwork'
 if (flag('voices')) { await movieVoices(db); await showVoices(db); }
 // Wikipedia articles for shows (via Wikidata's TVmaze ids), and fresh summaries for titles released since.
 if (flag('show-links')) await showLinks(db);
+if (flag('aliases')) await addAliases(db);
 if (flag('stale-summaries')) await enrichFromWikipedia(db, { stale: true });
-log(`genres: refined for ${refineGenres(db)} movies; subgenres for ${deriveSubgenres(db)} titles`);
+log(`genres: refined for ${refineGenres(db)} movies and ${refineShows(db)} shows; subgenres for ${deriveSubgenres(db)} titles`);
 log('people:', buildPeople(db));
 // Photos, dates, birthplaces and bios for the most popular people (free sources; resumable).
 if (flag('people')) await enrichPeople(db, { limit: opt('people-limit', 3000), bioLimit: opt('bio-limit', 1500) });
+await countPeopleReaders(db); // after their articles are known
 // Fair-use people images from Wikipedia, for people without a free photo (private deployments; removable).
 if (flag('people-images')) await wikipediaPersonImages(db, { limit: opt('people-limit', 5000) });
 if (flag('remove-people-images')) removeWikipediaPersonImages(db);

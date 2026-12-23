@@ -33,6 +33,13 @@ export function openPolls(path = process.env.KINORA_POLLS_DB || 'data/polls.db')
       counts: list.map((f) => votes.filter((v) => v.picks.includes(f)).length), voters: votes.length, mine: votes.find((v) => v.voter === voter)?.picks ?? null };
   }
 
+  function removeOld() {
+    const old = Date.now() - DAYS * 864e5;
+    if (!db.prepare('SELECT 1 FROM polls WHERE created < ? LIMIT 1').get(old)) return;
+    for (const t of ['poll_votes', 'poll_films']) db.prepare(`DELETE FROM ${t} WHERE code IN (SELECT code FROM polls WHERE created < ?)`).run(old);
+    db.prepare('DELETE FROM polls WHERE created < ?').run(old);
+  }
+
   /** body: the request as text. Returns [status, answer]. */
   function handle(body) {
     let q;
@@ -41,13 +48,11 @@ export function openPolls(path = process.env.KINORA_POLLS_DB || 'data/polls.db')
     let voter = q.voter ?? '';
     if (voter !== '' && (typeof voter !== 'string' || !/^[a-z0-9]{16,40}$/.test(voter))) return [400, { error: 'bad' }];
     if (voter) voter = hash('voter', voter);
+    removeOld();
 
     if (q.action === 'create') {
       const name = text(q.name, 60), list = filmList(q.films), starts = time(q.starts ?? '');
       if (!name || starts === null || !list || list.length < 2 || list.length > FILMS) return [400, { error: 'bad' }];
-      const old = Date.now() - DAYS * 864e5;
-      for (const t of ['poll_votes', 'poll_films']) db.prepare(`DELETE FROM ${t} WHERE code IN (SELECT code FROM polls WHERE created < ?)`).run(old);
-      db.prepare('DELETE FROM polls WHERE created < ?').run(old);
       if (db.prepare('SELECT COUNT(*) AS n FROM polls WHERE created > ?').get(Date.now() - 864e5).n >= MAX_NEW) return [507, { error: 'busy' }];
       const code = Array.from({ length: 8 }, () => LETTERS[randomInt(32)]).join(''), key = randomBytes(16).toString('hex');
       db.prepare('INSERT INTO polls (code, secret, name, created, starts) VALUES (?, ?, ?, ?, ?)').run(code, hash('poll', key), name, Date.now(), starts);

@@ -1,7 +1,8 @@
 // All films as one wall of posters, narrowed by the filters behind one button. Finding something by name is the search
 // box's job (search.js).
-import { getSettings } from '../store.js';
+import { getSettings, getEntry } from '../store.js';
 import { h, icon, card, cardGrid, loadPages, showMore } from '../ui.js';
+import { wordsFor } from '../kinds.js';
 import { sectionsFor, sortsFor, section, genres, discover } from '../api.js';
 
 /** Movies | Shows switch, shown only when shows are enabled. */
@@ -25,7 +26,7 @@ export default async function browse({ query }) {
   const showsOn = getSettings().showsEnabled;
   const type = showsOn && query.type === 'tv' ? 'tv' : 'movie';
   let genre = query.genre || '';
-  const { sort = '', section: sectionKey = '', year = '', decade = '', status = '' } = query;
+  const { sort = '', section: sectionKey = '', year = '', decade = '', status = '', language = '', about = '' } = query, unseen = query.seen === 'no';
   const href = (patch) => {
     const p = new URLSearchParams({ ...query, ...patch });
     for (const [k, v] of [...p]) if (!v) p.delete(k);
@@ -46,9 +47,11 @@ export default async function browse({ query }) {
   // Genres first, then subgenres in their own group.
   const genreSelect = () => h('select', { 'aria-label': 'genre', onchange: (e) => go({ genre: e.target.value }) },
     h('option', { value: '' }, 'Any genre'),
-    gs.filter((g) => g.kind !== 'subgenre').map((g) => h('option', { value: g.id, selected: String(g.id) === genre }, g.name)),
+    gs.filter((g) => !['subgenre', 'language'].includes(g.kind)).map((g) => h('option', { value: g.id, selected: String(g.id) === genre }, g.name)),
     gs.some((g) => g.kind === 'subgenre') ? h('optgroup', { label: 'Subgenres' },
-      gs.filter((g) => g.kind === 'subgenre').map((g) => h('option', { value: g.id, selected: String(g.id) === genre }, g.name))) : null);
+      gs.filter((g) => g.kind === 'subgenre').map((g) => h('option', { value: g.id, selected: String(g.id) === genre }, g.name))) : null,
+    gs.some((g) => g.kind === 'language') ? h('optgroup', { label: 'Languages' },
+      gs.filter((g) => g.kind === 'language').map((g) => h('option', { value: g.id, selected: String(g.id) === genre }, g.name))) : null);
   // Year select: decades first ("1990s"), then single years.
   const yearValue = decade ? `d${decade}` : year;
   const yearSelect = () => h('select', { 'aria-label': 'year', onchange: (e) => { const v = e.target.value; go(v.startsWith('d') ? { decade: v.slice(1), year: '' } : { year: v, decade: '' }); } },
@@ -57,8 +60,9 @@ export default async function browse({ query }) {
     h('optgroup', { label: 'Years' }, years.map((y) => h('option', { value: y, selected: String(y) === yearValue }, y))));
 
   const active = [
-    genre && ['genre', genreName], year && ['year', year], decade && ['decade', `${decade}s`],
+    about && ['about', `About “${about}”`], language && ['language', language], genre && ['genre', genreName], year && ['year', year], decade && ['decade', `${decade}s`],
     status && ['status', STATUS[type].find(([v]) => v === status)?.[1] || status],
+    unseen && ['seen', 'Not watched'],
     sort && ['sort', sortsFor(type).find(([v]) => v === sort)?.[1] || sort],
   ].filter(Boolean);
   const bar = h(`div.filter-bar${filtersOpen ? '.open' : ''}`,
@@ -66,6 +70,8 @@ export default async function browse({ query }) {
       field('Genres', genreSelect()),
       field('Year', yearSelect()),
       field('Status', select('status', status, STATUS[type], 'Any status')),
+      field('Watched', h('select', { 'aria-label': 'watched', onchange: (e) => { location.hash = href({ seen: e.target.value, page: '' }); } },
+        h('option', { value: '' }, 'Watched or not'), h('option', { value: 'no', selected: unseen }, 'Not watched'))),
       field('Sort', select('sort', sort, sortsFor(type), 'Popularity'))));
 
   const chips = active.length ? h('div.active-filters', active.map(([k, label]) => h('a.filter-chip', { href: href({ [k]: '', page: '' }), title: 'Remove filter' }, label, icon('x')))) : null;
@@ -78,10 +84,15 @@ export default async function browse({ query }) {
       e.currentTarget.setAttribute('aria-expanded', String(filtersOpen));
     } }, icon('filter'))),
   bar, chips);
-  const load = (page) => (sectionKey
+  const fetchPage = (page) => (sectionKey
     ? section(type, sectionKey, page)
-    : discover(type, { genre, sort: sort || sortsFor(type)[0][0], page, year, decade, status }));
-  const res = await loadPages(load, query.page);
+    : discover(type, { genre, language, about: about && wordsFor(about), sort: sort || sortsFor(type)[0][0], page, year, decade, status }));
+  const load = async (page) => {
+    const res = await fetchPage(page);
+    return unseen ? { ...res, items: res.items.filter((m) => getEntry(m.id)?.status !== 'completed') } : res;
+  };
+  let res = await loadPages(load, query.page);
+  while (unseen && res.items.length < 18 && res.page < Math.min(res.totalPages, 10)) res = await loadPages(load, res.page + 1); // enough to fill a screen, for someone who has seen most of them
   const grid = cardGrid(res.items, 'No titles match these filters.');
   root.append(grid, showMore({ ...res, load, add: (items) => grid.append(...items.map((m) => card(m))), hrefFor: (page) => href({ page }) }) || '');
   return root;

@@ -12,8 +12,10 @@
 //   /api/find/imdb/:tt
 //   /api/sync                                   POST: synced libraries (server/sync.mjs)
 //   /api/poll                                   POST: party polls (server/polls.mjs)
+//   /api/match                                  POST: many titles looked up at once (server/find.mjs)
 //   /api/calendar/:code                         a poll's party as a calendar file
 // and /film/:id, /list and /poll/:code, the pages behind shared links (server/open.mjs)
+import { likeness, traits, weight, TONGUE } from '../web/js/similar.js';
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -23,8 +25,9 @@ import { coversEnabled, lookupCovers, storeCovers, pendingCoverRows } from './co
 import { PEOPLE_SCHEMA, personId, popularPeople, personCard, personDetail } from './people.mjs';
 import { openSync, MAX_BODY } from './sync.mjs';
 import { openPolls, MAX_POLL_BODY } from './polls.mjs';
+import { openFind, MAX_FIND_BODY } from './find.mjs';
 import { openPage, SHARED_LINK } from './open.mjs';
-import { SUBGENRE_NAMES } from '../scripts/ingest/genres.mjs';
+import { LANGUAGES, SUBGENRE_NAMES } from '../scripts/ingest/genres.mjs';
 import { titleDoc, personDoc, searchDocs } from '../web/js/match.js';
 
 const PORT = Number(process.env.PORT) || 8787;
@@ -36,12 +39,23 @@ if (!existsSync(DB_PATH)) {
   process.exit(1);
 }
 const db = openDb();
+/** Whether one of the words, with | between them, is in a text, whole. (about_words in web/api/lib.php) */
+const aboutWords = (about) => about.slice(0, 300).split(',').slice(0, 12).map((w) => w.replace(/[^\p{L}\p{N} '’-]+/gu, '').trim()).filter((w) => w.length > 2);
+const patterns = new Map();
+db.function('mentions', { deterministic: true }, (text, words) => {
+  if (!patterns.has(words)) { patterns.clear(); patterns.set(words, new RegExp(`(^|[^\\p{L}\\p{N}])(${words || 'no such word'})([^\\p{L}\\p{N}]|$)`, 'iu')); }
+  return patterns.get(words).test(text || '') ? 1 : 0;
+});
 db.exec(PEOPLE_SCHEMA);
 const sync = openSync();
 const polls = openPolls();
+const find = openFind(db, toMedia);
 const hasPeople = () => Boolean(db.prepare('SELECT 1 FROM people LIMIT 1').get());
 const photoStmt = db.prepare('SELECT photo FROM people WHERE id = ?');
 const photoOf = (id) => photoStmt.get(id)?.photo || '';
+
+/** Episodes in each season, when they count 1, 2, 3. The same as perSeason() in web/js/store.js. */
+const perSeason = (seasons) => (seasons.every((x, i) => x.n === i + 1 && x.episodes > 0) ? seasons.map((x) => x.episodes) : []);
 
 // ---------- row → API shape (matches the app's normalized media objects) ----------
 
@@ -55,13 +69,15 @@ function toMedia(r, { full = false } = {}) {
     tmdbId: r.tmdb_id || '', imdbId: r.imdb_id || '', popularity: r.popularity,
     ratingSource: ratingSourceOf(r),
   };
+  if (r.type === 'tv') Object.assign(m, { status: r.status || '', perSeason: perSeason(JSON.parse(r.season_json || '[]')), ahead: (JSON.parse(r.extra || '{}').ahead || []).filter((d) => d >= today()) }); // for a library: whether more is coming, and which episode is S2 E4
   if (!full) return m;
+  const { who } = JSON.parse(r.extra || '{}');
   return {
     ...m,
     description: r.description || '',
     director: r.director || '',
-    cast: JSON.parse(r.cast_json || '[]').map((c) => ({ ...c, personId: personId(c.name), photo: c.photo || photoOf(personId(c.name)) })),
-    crew: (r.director || '').split(', ').filter(Boolean).map((name) => ({ name, role: r.type === 'tv' ? 'Creator' : 'Director', personId: personId(name), photo: photoOf(personId(name)) })),
+    cast: JSON.parse(r.cast_json || '[]').map((c) => ({ ...c, personId: personId(c.name, who), photo: c.photo || photoOf(personId(c.name, who)) })),
+    crew: (r.director || '').split(', ').filter(Boolean).map((name) => ({ name, role: r.type === 'tv' ? 'Creator' : 'Director', personId: personId(name, who), photo: photoOf(personId(name, who)) })),
     seasonList: r.season_json ? JSON.parse(r.season_json) : [],
     episodeList: r.episode_json ? JSON.parse(r.episode_json) : [],
     extra: r.extra ? JSON.parse(r.extra) : {},
@@ -85,12 +101,12 @@ function toMedia(r, { full = false } = {}) {
   };
 }
 
-// Where a 0–100 score comes from, so the app can show "Metacritic 82" or "92% critics".
+// Where a 0–100 score comes from. Without one from Metacritic it's worked out (scripts/ingest/extended.mjs).
 function ratingSourceOf(r) {
   if (!r.rating) return '';
   if (r.type === 'tv') return 'TVmaze';
   const rv = r.extra ? JSON.parse(r.extra).reviews || {} : {};
-  return rv.metacritic != null ? 'Metacritic' : rv.rottenTomatoes != null ? 'Rotten Tomatoes' : 'Critics';
+  return rv.metacritic != null ? 'Metacritic' : 'Critics';
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -128,20 +144,23 @@ function rankings(r) {
 
 const inflight = new Map(); // title id -> pending cover lookup
 
+// Shows are rated by TVmaze's visitors, and it doesn't say how many: a few fans can put a new series above The Wire. How
+// widely known a show is counts along, and the lists of the best wait until it has been out for a year.
+const SETTLED = 'rating + popularity * 0.5 DESC, popularity DESC';
 const SECTIONS = {
   movie: {
     popular: ["type = 'movie' AND date <= ?", () => [today()], 'popularity DESC'],
-    recent: ["type = 'movie' AND date <= ? AND date >= ? AND popularity >= 35", () => [today(), shiftYears(-2)], 'date DESC'],
+    recent: ["type = 'movie' AND date <= ? AND date >= ? AND popularity >= 50", () => [today(), shiftYears(-2)], 'date DESC'],
     upcoming: ["type = 'movie' AND date > ?", () => [today()], 'popularity DESC, date ASC'],
-    acclaimed: ["type = 'movie' AND awards > 0", () => [], 'awards DESC, popularity DESC'],
+    acclaimed: ["type = 'movie' AND awards > 0 AND popularity >= 40", () => [], 'MIN(awards, 20) * popularity DESC'],
     classics: ["type = 'movie' AND year < 1980", () => [], 'popularity DESC'],
   },
   // Curated show lists leave out talk, news, game, sports and award shows (still searchable).
   tv: {
-    popular: [`type = 'tv' AND ${SERIES}`, () => [], 'popularity DESC, rating IS NULL, rating DESC'],
+    popular: [`type = 'tv' AND date <= ? AND ${SERIES}`, () => [today()], 'popularity DESC, rating IS NULL, rating DESC'],
     airing: [`type = 'tv' AND status = 'Running' AND ${SERIES}`, () => [], 'popularity DESC, rating IS NULL, rating DESC'],
-    top_rated: [`type = 'tv' AND rating IS NOT NULL AND popularity >= 85 AND ${SERIES} AND IFNULL(subtype, '') != 'Reality'`, () => [], 'rating DESC, popularity DESC'],
-    recent: [`type = 'tv' AND date >= ? AND ${SERIES}`, () => [shiftYears(-2)], 'popularity DESC'],
+    top_rated: [`type = 'tv' AND rating IS NOT NULL AND popularity >= 75 AND ${SERIES} AND IFNULL(subtype, '') != 'Reality' AND date <= ?`, () => [shiftYears(-1)], SETTLED],
+    recent: [`type = 'tv' AND date >= ? AND date <= ? AND ${SERIES}`, () => [shiftYears(-2), today()], 'popularity DESC'],
     classics: [`type = 'tv' AND year < 2000 AND ${SERIES}`, () => [], 'popularity DESC'],
   },
 };
@@ -156,7 +175,7 @@ const SORTS = {
   newest: 'date IS NULL, date DESC',
   oldest: 'date IS NULL, date ASC',
   title: 'title COLLATE NOCASE ASC',
-  rating: 'rating IS NULL, rating DESC, popularity DESC',
+  rating: 'rating IS NULL, popularity < 60, rating DESC, popularity DESC',
 };
 
 // Every title and person, ready for match.js. Read again when an ingest (another connection) has changed the catalog.
@@ -164,8 +183,8 @@ let index = null;
 function searchIndex() {
   const version = db.prepare('PRAGMA data_version').get().data_version;
   if (index?.version === version) return index;
-  const titles = db.prepare('SELECT id, type, title, original_title AS originalTitle, year, popularity, director, cast_json FROM titles').all()
-    .map(({ director, cast_json, ...t }) => titleDoc(t, [director || '', ...JSON.parse(cast_json || '[]').slice(0, 6).map((c) => c.name)]));
+  const titles = db.prepare(`SELECT id, type, title, original_title AS originalTitle, year, popularity, director, cast_json, json_extract(extra, '$.altTitles') AS also FROM titles`).all()
+    .map(({ director, cast_json, also, ...t }) => titleDoc(t, [director || '', ...JSON.parse(cast_json || '[]').slice(0, 6).map((c) => c.name)], JSON.parse(also || '[]')));
   const people = db.prepare('SELECT id, name, score FROM people').all().map((p) => personDoc(p, p.score));
   return (index = { version, titles, people });
 }
@@ -176,29 +195,23 @@ function search(q, types, typos) {
   return { items: res.items.map((t) => toMedia(title.get(t.id))), people: res.people.map((p) => personCard(person.get(p.id))), close: res.close };
 }
 
-function recommendations(r) {
-  const genres = JSON.parse(r.genres || '[]');
-  const dirs = (r.director || '').split(', ').filter((d) => d.length > 2);
-  // Candidates: best genre matches (scored in SQL, so popular titles with partial overlap still make the cut)
-  // plus everything by the same director/creator.
-  const byGenre = genres.length ? db.prepare(`
-    SELECT t.*, COUNT(g.genre) AS shared FROM title_genres g JOIN titles t ON t.id = g.title_id
-    WHERE g.genre IN (${genres.map(() => '?').join(',')}) AND t.type = ? AND t.id != ?
-    GROUP BY t.id ORDER BY COUNT(g.genre) * 8 + t.popularity * 0.5 DESC LIMIT 150`).all(...genres, r.type, r.id) : [];
-  const byPerson = dirs.flatMap((d) => db.prepare(`SELECT *, 0 AS shared FROM titles
-    WHERE type = ? AND id != ? AND director LIKE ? ORDER BY popularity DESC LIMIT 15`).all(r.type, r.id, `%${d}%`));
+/** The language each of these titles is in, unless that's English: id → language. */
+const tongues = (ids) => new Map(db.prepare(`SELECT title_id, genre FROM title_genres WHERE title_id IN (${ids.map(() => '?').join(',')}) AND genre IN (${LANGUAGES.map(() => '?').join(',')})`)
+  .all(...ids, ...LANGUAGES).map((x) => [x.title_id, x.genre]));
 
-  const seen = new Map();
-  for (const x of [...byGenre, ...byPerson]) if (!seen.has(x.id)) seen.set(x.id, x);
-  const scored = [...seen.values()].map((x) => {
-    const shared = x.shared || JSON.parse(x.genres || '[]').filter((g) => genres.includes(g)).length;
-    // Popularity matters more than it seems: obscure titles share genres with everything.
-    let s = shared * 8 + x.popularity * 0.5;
-    if (dirs.some((d) => (x.director || '').includes(d))) s += 25;
-    if (r.year && x.year) s -= Math.min(10, Math.abs(r.year - x.year) / 3);
-    return [s, x];
-  });
-  return scored.sort((a, b) => b[0] - a[0]).slice(0, 12).map(([, x]) => toMedia(x));
+function recommendations(r) {
+  const own = traits(r, tongues([r.id]).get(r.id)), kinds = [...own.kinds, ...(own.tongue ? [own.tongue] : [])];
+  // Candidates: the best of what shares a kind (scored in SQL, so popular titles with partial overlap still make the
+  // cut) plus everything by the same director/creator.
+  const byKind = kinds.length ? db.prepare(`
+    SELECT t.* FROM title_genres g JOIN titles t ON t.id = g.title_id
+    WHERE g.genre IN (${kinds.map(() => '?').join(',')}) AND t.type = ? AND t.id != ? GROUP BY t.id
+    ORDER BY SUM(CASE g.genre ${kinds.map((k) => `WHEN ? THEN ${k === own.tongue ? TONGUE : weight(k)}`).join(' ')} END) + t.popularity * 0.6 DESC LIMIT 200`).all(...kinds, r.type, r.id, ...kinds) : [];
+  const byPerson = own.directors.flatMap((d) => db.prepare(`SELECT * FROM titles
+    WHERE type = ? AND id != ? AND director LIKE ? ORDER BY popularity DESC LIMIT 15`).all(r.type, r.id, `%${d}%`));
+  const found = new Map([...byKind, ...byPerson].map((x) => [x.id, x]));
+  const spoken = own.tongue ? tongues([...found.keys()]) : new Map();
+  return [...found.values()].map((x) => [likeness(own, traits(x, spoken.get(x.id))), x]).sort((p, q) => q[0] - p[0]).slice(0, 12).map(([, x]) => toMedia(x));
 }
 
 // ---------- routing ----------
@@ -238,7 +251,7 @@ const routes = [
         FROM title_genres g JOIN titles t ON t.id = g.title_id WHERE t.type = ? AND t.poster IS NOT NULL) WHERE rn <= 3`).all(type)) (posters[r.genre] ||= []).push(r.poster);
     return db.prepare(`SELECT genre, COUNT(*) AS n FROM title_genres g JOIN titles t ON t.id = g.title_id
       WHERE t.type = ? GROUP BY genre ORDER BY genre`).all(type).map((g) => ({
-      id: g.genre, name: g.genre, count: g.n, kind: SUBGENRE_NAMES.includes(g.genre) ? 'subgenre' : 'genre', posters: posters[g.genre] || [],
+      id: g.genre, name: g.genre, count: g.n, kind: SUBGENRE_NAMES.includes(g.genre) ? 'subgenre' : LANGUAGES.includes(g.genre) ? 'language' : 'genre', posters: posters[g.genre] || [],
     }));
   }],
   [/^\/api\/section\/(movie|tv)\/(\w+)$/, ([type, key], q) => {
@@ -249,13 +262,14 @@ const routes = [
   [/^\/api\/discover\/(movie|tv)$/, ([type], q) => {
     const genre = q.get('genre'), year = Number(q.get('year')) || 0, decade = Number(q.get('decade')) || 0;
     const where = ['type = ?'], params = [type];
-    if (genre) { where.push('id IN (SELECT title_id FROM title_genres WHERE genre = ?)'); params.push(genre); }
+    for (const name of [genre, q.get('language')]) if (name) { where.push('id IN (SELECT title_id FROM title_genres WHERE genre = ?)'); params.push(name); }
+    if (q.get('about')) { where.push('mentions(overview, ?)'); params.push(aboutWords(q.get('about')).join('|')); }
     if (year) { where.push('year = ?'); params.push(year); }
     else if (decade) { where.push('year >= ? AND year < ?'); params.push(decade, decade + 10); }
     if (q.get('status') === 'upcoming') { where.push('date > ?'); params.push(today()); }
     if (q.get('status') === 'released') { where.push('date <= ?'); params.push(today()); }
     if (q.get('status') === 'airing') where.push("status = 'Running'");
-    return paged(where.join(' AND '), params, SORTS[q.get('sort')] || SORTS.popularity, q.get('page'));
+    return paged(where.join(' AND '), params, type === 'tv' && q.get('sort') === 'rating' ? `rating IS NULL, popularity < 60, ${SETTLED}` : SORTS[q.get('sort')] || SORTS.popularity, q.get('page'));
   }],
   [/^\/api\/top\/(movie|tv)$/, ([type], q) => {
     // MAL-style Top lists. "rated" needs a score; fall back to popularity when the catalog has none.
@@ -263,7 +277,7 @@ const routes = [
     const by = q.get('by') === 'rated' && hasRatings ? 'rated' : 'popular';
     const series = type === 'tv' ? ` AND ${SERIES}` : '';
     const res = by === 'rated'
-      ? paged(`type = ? AND rating IS NOT NULL AND popularity >= 60${series}`, [type], 'rating DESC, popularity DESC', q.get('page'))
+      ? paged(`type = ? AND rating IS NOT NULL AND popularity >= 60${series}${type === 'tv' ? ' AND date <= ?' : ''}`, type === 'tv' ? [type, shiftYears(-1)] : [type], type === 'tv' ? SETTLED : 'rating DESC, popularity DESC', q.get('page'))
       : paged(`type = ? AND date <= ?${series}`, [type, today()], 'popularity DESC, awards DESC', q.get('page'));
     return { ...res, by, hasRatings: Boolean(hasRatings) };
   }],
@@ -301,8 +315,9 @@ function send(res, status, body, headers = {}) {
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (req.method === 'OPTIONS') return send(res, 204, '', { 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type' });
-  if ((url.pathname === '/api/sync' || url.pathname === '/api/poll') && req.method === 'POST') {
-    const [handle, most] = url.pathname === '/api/poll' ? [polls.handle, MAX_POLL_BODY] : [sync, MAX_BODY];
+  const posted = { '/api/sync': [sync, MAX_BODY], '/api/poll': [polls.handle, MAX_POLL_BODY], '/api/match': [find, MAX_FIND_BODY] }[url.pathname];
+  if (posted && req.method === 'POST') {
+    const [handle, most] = posted;
     const parts = [];
     let size = 0;
     for await (const part of req) { if ((size += part.length) <= most) parts.push(part); }

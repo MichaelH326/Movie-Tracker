@@ -4,6 +4,7 @@ import { getSync, getDevice, librarySize } from '../store.js';
 import { h, toast } from '../ui.js';
 import { joinAccount, lookUpAccount, syncStatus } from '../sync.js';
 import { loadFirebase, withGoogle, backFromGoogle, leftForGoogle, forgetGoogle, withEmail, resetPassword, signOutHere, homeScreenApp } from '../account.js';
+import { forgetsAfterAWeek } from '../install.js';
 import { titles } from './sync.js';
 import { action, explain, messageLine } from './account.js';
 
@@ -37,8 +38,15 @@ function signIn(draw, leave, from) {
   const [message, say] = messageLine();
   const go = (next) => () => { step = next; draw(); };
   const field = (name, attrs) => {
-    const input = h('input', { name, value: typed[name], required: true, oninput: () => { typed[name] = input.value; }, ...attrs });
-    return h('label.login-field', h('span', attrs.label), input);
+    const input = h('input', { id: name, name, value: typed[name], required: true, oninput: () => { typed[name] = input.value; }, ...attrs });
+    if (attrs.type !== 'password') return h('label.login-field', h('span', attrs.label), input);
+    const eye = h('button.btn-text', { type: 'button', 'aria-label': 'Show password', 'aria-pressed': 'false', onclick: () => {
+      const shown = input.type === 'text';
+      input.type = shown ? 'password' : 'text';
+      eye.textContent = shown ? 'Show' : 'Hide';
+      eye.setAttribute('aria-pressed', String(!shown));
+    } }, 'Show');
+    return h('div.login-field.secret', h('label', { htmlFor: 'password' }, attrs.label), input, eye);
   };
 
   const google = action('btn', [googleMark(), 'Continue with Google'], say, async () => {
@@ -55,7 +63,7 @@ function signIn(draw, leave, from) {
     catch (err) { if (!err.kind) console.error(err); say(explain(err), true); } finally { submit.disabled = false; }
   } },
   field('email', { label: 'Email', type: 'email', autocomplete: 'username' }),
-  field('password', { label: create ? 'Choose a password' : 'Password', type: 'password', autocomplete: create ? 'new-password' : 'current-password' }),
+  field('password', { label: create ? 'Choose a password' : 'Password', type: 'password', autocomplete: create ? 'new-password' : 'current-password', ...(create ? { minLength: 6, placeholder: 'At least 6 characters' } : {}) }),
   submit);
   const again = getSync()?.account && getSync().email;
 
@@ -65,7 +73,7 @@ function signIn(draw, leave, from) {
   const byEmail = create || step === 'email' || (step !== 'google' && (homeScreenApp() || failed));
   return [
     h('h1.title', create ? 'Create your account' : again ? 'Welcome back' : 'Your movies, on every device'),
-    h('p.muted', failed && byEmail ? (create ? 'Google didn’t work? Choose a password here instead.' : 'Google didn’t work? Use your email and a password instead. If you’re new, create an account below.') : again ? `Sign in as ${again} to carry on syncing.` : 'Sign in to keep your library safe and the same everywhere.'),
+    h('p.muted', failed && byEmail ? (create ? 'Google didn’t work? Choose a password here instead.' : 'Google didn’t work? Use your email and a password instead. If you’re new, create an account below.') : again ? `Sign in as ${again} to carry on syncing.` : create ? 'It keeps your library safe and the same everywhere.' : 'Sign in to keep your library safe and the same everywhere.'),
     byEmail ? form : google,
     homeScreenApp() && !byEmail && h('p.small.muted', 'If Google doesn’t come back to Kinora, use your email. Signed up with Google? Open Kinora in Safari first and add a password in Settings, under Manage account.'),
     message,
@@ -77,7 +85,8 @@ function signIn(draw, leave, from) {
         : h('button.btn-text', { type: 'button', onclick: go('email') }, 'Use email instead')),
     h('div.login-skip',
       h('button.btn-text', { type: 'button', onclick: leave }, 'Continue without an account'),
-      h('p.small.muted', here ? `Your ${titles(here)} stay on this device either way.` : 'Your library is then saved only in this browser.')),
+      h('p.small.muted', here ? `Your ${titles(here)} stay on this device either way.` : forgetsAfterAWeek() ? 'Your library is then saved only in this browser, and Safari deletes it if you don’t open Kinora for a week.' : 'Your library is then saved only in this browser.'),
+      h('a.btn-text.small', { href: '#/privacy' }, 'Privacy')),
   ];
 }
 

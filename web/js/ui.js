@@ -2,9 +2,10 @@
 
 import {
   STATUS_ORDER, statusLabel, getEntry, saveEntry, removeEntry, getSettings,
-  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today,
+  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today, episodeAt, caughtUp, goesOn, episodesOut, nextEpisodeOn,
 } from './store.js';
 import { attachCover } from './covers.js';
+import { pullToClose } from './pull.js';
 
 /** h('div.card#id', {onclick}, ...children) */
 export function h(tag, attrs, ...children) {
@@ -46,6 +47,7 @@ export const icon = (name) => {
   const paths = {
     plus: 'M12 5v14M5 12h14',
     check: 'M5 12.5l4.5 4.5L19 7.5',
+    bookmark: 'M7 4h10v16l-5-4-5 4z',
     search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4.2-4.2',
     edit: 'M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4',
     heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
@@ -100,6 +102,10 @@ const PALETTES = {
   Action: ['#1b1b1b', '#ff6b1c', '#f6f2eb'],
   Adventure: ['#1e3c2a', '#ebb64d', '#f2ebd9'],
   Mystery: ['#15163a', '#9090ff', '#e8e8ff'],
+  Reality: ['#f6b9a6', '#a3264b', '#2f1420'],
+  'Game Show': ['#3a1c8c', '#ffcf3a', '#fff6dc'],
+  'Talk Show': ['#143a52', '#ffb454', '#eaf4fa'],
+  News: ['#e7eaee', '#c0272d', '#141a22'],
 };
 const LAYOUTS = ['disc', 'band', 'frame', 'year'];
 
@@ -122,7 +128,7 @@ function posterArt(media, wrap) {
   const layout = LAYOUTS[n % LAYOUTS.length];
   const [bg, accent, ink] = paletteFor(media);
   const len = title.length;
-  const longest = Math.max(...title.split(/\s+/).map((w) => w.length));
+  const longest = Math.min(16, Math.max(...title.split(/\s+/).map((w) => w.length))); // a longer word is broken rather than set too small to read
   // Size by total length, then cap so the longest word fits the width (bold condensed caps ≈ 0.6em each, plus margin).
   const k = Math.min(len <= 6 ? 24 : len <= 10 ? 18 : len <= 16 ? 14 : len <= 26 ? 11 : len <= 40 ? 9 : 7.5, 76 / (longest * 0.64));
   wrap.classList.add('poster-blank', `pl-${layout}`);
@@ -174,15 +180,34 @@ function loadNearby(img, src) {
   nearby.observe(img);
 }
 
+const drawn = new Map();
+/** A title as it was last on screen, for its own page to start with while the rest is on its way. */
+export const drawnBefore = (id) => drawn.get(id);
+
 export function poster(media, size = '') {
+  if (media.id) {
+    drawn.delete(media.id);
+    drawn.set(media.id, media);
+    if (drawn.size > 500) drawn.delete(drawn.keys().next().value);
+  }
   const wrap = h(`div.poster${size ? '.poster-' + size : ''}`);
   if (media.poster) {
     const img = h('img.loading', { alt: '', decoding: 'async' });
-    img.addEventListener('load', () => img.classList.remove('loading'), { once: true });
+    img.addEventListener('load', () => {
+      // An announced film often has only its logo, as wide as a screen: cut to a poster's shape, "Avengers" reads "ENG".
+      wrap.classList.toggle('wide', img.naturalWidth > img.naturalHeight * 1.15);
+      img.classList.remove('loading');
+    }, { once: true });
     loadNearby(img, media.poster);
     if (img.src && img.complete) img.classList.remove('loading');
     // A dead or blocked image falls back to generated art instead of a broken-image icon.
-    onImageFail(img, () => { img.remove(); posterArt(media, wrap); });
+    onImageFail(img, () => { wrap.replaceChildren(); posterArt(media, wrap); });
+    // Until it arrives, the film's name: on a slow connection a page of posters is otherwise a page of grey boxes.
+    if (img.classList.contains('loading') && media.title) {
+      const name = h('span.poster-name', { 'aria-hidden': 'true' }, media.title);
+      img.addEventListener('load', () => setTimeout(() => name.remove(), 400), { once: true });
+      wrap.append(name);
+    }
     wrap.append(img);
   } else {
     posterArt(media, wrap);
@@ -211,10 +236,11 @@ export const runtime = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 6
 export function card(media, { caption } = {}) {
   const entry = getEntry(media.id);
   const seen = entry?.status === 'completed' && caption === undefined;
-  return h('a.card', { href: titleHref(media), 'aria-label': [media.title, media.year, seen && 'watched'].filter(Boolean).join(', '), title: media.title },
+  const said = caption?.getAttribute ? caption.getAttribute('aria-label') || caption.textContent : caption; // a rating, a date
+  return h('a.card', { href: titleHref(media), 'aria-label': [media.title, media.year, seen && 'watched', said].filter(Boolean).join(', '), title: media.title },
     h('span.card-art', poster(media), seen && h('span.seen', icon('check')),
-      entry && media.type === 'tv' && media.episodes && entry.status === 'watching' ? h('span.card-progress', h('span', { style: { width: `${Math.min(100, (entry.progress / media.episodes) * 100)}%` } })) : null),
-    caption !== undefined && h('span.card-caption', caption));
+      entry && media.type === 'tv' && media.episodes && entry.status === 'watching' ? h('span.card-progress', h('span', { style: { width: `${Math.min(100, (entry.progress / (episodesOut(entry.media) || 1)) * 100)}%` } })) : null),
+    caption != null && h('span.card-caption', caption));
 }
 
 /**
@@ -270,6 +296,20 @@ export async function loadPages(load, upTo) {
   return { ...results[0], page, items: results.flatMap((r) => r.items) };
 }
 
+/** A row that scrolls sideways. On a computer it gets a button at each end that has more, since a mouse wheel can't move it. */
+export function sideways(title, track) {
+  const page = (dir) => track.scrollBy({ left: dir * track.clientWidth * 0.85, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const prev = h('button.rail-btn.back', { type: 'button', 'aria-label': `Scroll ${title} back`, onclick: () => page(-1) }, icon('chevron'));
+  const next = h('button.rail-btn.ahead', { type: 'button', 'aria-label': `Scroll ${title} forward`, onclick: () => page(1) }, icon('chevron'));
+  const sync = () => {
+    prev.hidden = track.scrollLeft < 8;
+    next.hidden = track.scrollLeft + track.clientWidth > track.scrollWidth - 8;
+  };
+  track.addEventListener('scroll', sync, { passive: true });
+  requestAnimationFrame(sync);
+  return h('div.rail-body', prev, track, next);
+}
+
 /**
  * The button under every long list: adds the next page below what's there. `add(items, page)` draws the new ones, and
  * the address keeps the page number (without a new Back step), so returning here finds the same list.
@@ -298,18 +338,9 @@ export function showMore({ page, totalPages, load, add, hrefFor, label = () => '
 export function shelf(title, items, moreHref) {
   if (!items.length) return document.createDocumentFragment(); // empty shelves are just noise
   const track = h('div.rail-track', items.slice(0, 20).map((m) => card(m)));
-  const page = (dir) => track.scrollBy({ left: dir * track.clientWidth * 0.85, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  const prev = h('button.rail-btn.back', { type: 'button', 'aria-label': `Scroll ${title} back`, onclick: () => page(-1) }, icon('chevron'));
-  const next = h('button.rail-btn.ahead', { type: 'button', 'aria-label': `Scroll ${title} forward`, onclick: () => page(1) }, icon('chevron'));
-  const sync = () => {
-    prev.hidden = track.scrollLeft < 8;
-    next.hidden = track.scrollLeft + track.clientWidth > track.scrollWidth - 8;
-  };
-  track.addEventListener('scroll', sync, { passive: true });
-  requestAnimationFrame(sync);
   return h('section.shelf.rail',
     h('header.shelf-head', h('h2', title), moreHref && h('a.more', { href: moreHref }, 'View all', icon('chevron'))),
-    h('div.rail-body', prev, track, next));
+    sideways(title, track));
 }
 
 const openFolds = new Set();
@@ -322,6 +353,12 @@ export function fold(id, title, ...body) {
 export function loading() {
   return h('div.loading', { role: 'status' }, h('span.spinner'), 'Loading');
 }
+/** For a page or a row of posters: their outlines, so what arrives takes its place instead of pushing things around. */
+export function outline(kind = 'grid') {
+  const art = Array.from({ length: kind === 'rail' ? 8 : 15 }, () => h('div.poster'));
+  const box = kind === 'rail' ? h('section.shelf.rail', h('div.rail-body', h('div.rail-track', art))) : h('div.grid', art);
+  return h('div.outline', { role: 'status' }, h('span.sr-only', 'Loading'), box);
+}
 
 /** Every page or list with nothing to show looks the same: one sentence, then what to do next. */
 export function emptyState(text, ...actions) {
@@ -329,11 +366,13 @@ export function emptyState(text, ...actions) {
   return h('div.empty-state', h('p', text), buttons.length ? h('div.row', buttons) : null);
 }
 
+/** A page that couldn't be shown: what happened, and the way on. Our own errors say it themselves; the browser's wouldn't mean a thing to anyone. */
 export function errorBox(err) {
+  const ours = err?.constructor === Error, text = ours ? err.message : 'Something went wrong on this page. Your library is safe.';
   return h('div.error-box', { role: 'alert' }, h('header.page-head', h('h1', 'Couldn’t load this')),
-    emptyState(err.message || String(err),
-      err.unreachable && h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:retry')) }, 'Try again'),
-      h('a.btn-ghost', { href: '#/settings' }, 'Settings')));
+    emptyState(text,
+      (err?.unreachable || !ours) && h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:retry')) }, 'Try again'),
+      /Settings/.test(text) ? h('a.btn-ghost', { href: '#/settings' }, 'Settings') : !err?.unreachable && h('a.btn-ghost', { href: '#/search' }, 'Search Kinora')));
 }
 
 /** Library and Stats before anything is saved: what the page will hold, and the ways to fill it. */
@@ -343,14 +382,13 @@ export const emptyLibrary = (text) => emptyState(text,
 
 // ---------- toast ----------
 
-export function toast(msg, { action, onAction, about = '' } = {}) {
+export function toast(msg, { action, onAction, about = '', stay = action ? 6000 : 2600 } = {}) { // long enough to reach the button
   let host = document.querySelector('.toasts');
   if (!host) document.body.append((host = h('div.toasts', { role: 'status', 'aria-live': 'polite' })));
   if (about) [...host.children].find((x) => x.dataset.about === about)?.remove(); // one Undo per title: the latest
   const t = h('div.toast', { dataset: { about } }, msg, action && h('button.toast-action', { type: 'button', onclick: () => { t.remove(); onAction(); } }, action));
   host.append(t);
   while (host.children.length > 2) host.firstChild.remove();
-  const stay = action ? 6000 : 2600; // long enough to reach the button
   setTimeout(() => t.classList.add('out'), stay);
   setTimeout(() => t.remove(), stay + 400);
 }
@@ -365,6 +403,29 @@ export function change(media, make, message) {
 export function scoreBucket(score100) {
   const v = toDisplayScore(score100);
   return Math.max(1, Math.ceil(getSettings().scoreFormat === 'point100' ? v / 10 : v));
+}
+
+// ---------- dialogs ----------
+
+/**
+ * Every dialog: a heading (or `head`), a close button, and the same ways out: the button, a tap beside it, Escape, and
+ * Back or a link, which would otherwise leave it lying over the next page. `onDismiss` hears of all of those, but not of
+ * the returned function, which the dialog's own buttons call. Returns what closes it.
+ */
+export function openDialog({ label, head, cls = '', onDismiss }, ...body) {
+  const dlg = h(`dialog.modal${cls}`, { 'aria-label': label });
+  const close = () => { window.removeEventListener('hashchange', dismiss); dlg.close(); dlg.remove(); };
+  const dismiss = () => { close(); onDismiss?.(); };
+  dlg.append(h('header.modal-head', head || h('h2', label), h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: dismiss }, icon('x'))), ...body.flat().filter(Boolean));
+  let pressed = null; // selecting text that ends outside the dialog isn't a tap beside it
+  dlg.addEventListener('pointerdown', (e) => { pressed = e.target; });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg && pressed === dlg) dismiss(); });
+  dlg.addEventListener('cancel', (e) => { if (e.target === dlg) { e.preventDefault(); dismiss(); } }); // a file field inside has a cancel of its own
+  window.addEventListener('hashchange', dismiss);
+  pullToClose(dlg, dismiss);
+  document.body.append(dlg);
+  dlg.showModal();
+  return close;
 }
 
 // ---------- entry editor ----------
@@ -400,7 +461,7 @@ export function ratingScale(value100, onChange, { label = 'Your rating' } = {}) 
     cells.forEach((c, i) => { c.classList.toggle('on', i < whole); c.classList.toggle('current', i + 1 === whole); c.setAttribute('aria-pressed', String(i + 1 === whole)); });
     if (half) { half.disabled = !value || value >= f.max; half.classList.toggle('current', !Number.isInteger(value)); half.setAttribute('aria-pressed', String(!Number.isInteger(value))); }
     if (slider) slider.value = value;
-    word.textContent = !value ? 'Not rated' : stars ? `${value} of 5` : fmt === 'point100' ? String(value)
+    word.textContent = !value ? '' : stars ? `${value} of 5` : fmt === 'point100' ? String(value)
       : `${fmt === 'point10d' ? value.toFixed(1) : value}${SCORE_WORDS[value] ? ` · ${SCORE_WORDS[value]}` : ''}`;
     word.classList.toggle('set', value > 0);
     clear.hidden = !value;
@@ -412,11 +473,11 @@ export function ratingScale(value100, onChange, { label = 'Your rating' } = {}) 
 }
 
 /** The full editor (status, score, progress, dates, rewatches, notes). Used inline and in a dialog. */
-export function entryEditor(media, { onDone } = {}) {
+export function entryEditor(media, { onDone, draft: kept } = {}) {
   const existing = getEntry(media.id);
-  const draft = existing
+  const draft = kept || (existing
     ? { ...existing }
-    : { status: media.type === 'tv' ? 'watching' : 'completed', score: 0, progress: 0, rewatches: 0, startedAt: '', finishedAt: '', notes: '', favorite: false };
+    : { status: media.type === 'tv' ? 'watching' : 'completed', score: 0, progress: 0, rewatches: 0, startedAt: '', finishedAt: '', notes: '', favorite: false });
   const total = media.type === 'tv' ? media.episodes : 0;
 
   const isTv = media.type === 'tv';
@@ -450,7 +511,7 @@ export function entryEditor(media, { onDone } = {}) {
       e.preventDefault();
       saveEntry(media, draft);
       toast(existing ? 'Saved' : `Added “${media.title}”`);
-      onDone?.('saved');
+      onDone?.();
     },
   },
     // As on the title page: a rating for a film you'd only planned means you've seen it.
@@ -465,48 +526,57 @@ export function entryEditor(media, { onDone } = {}) {
     h('div.editor-actions',
       fav,
       h('span.spacer'),
-      existing && h('button.btn-ghost.danger', { type: 'button', onclick: () => { onDone?.('removed'); remove(media); } }, 'Remove'),
+      existing && h('button.btn-ghost.danger', { type: 'button', onclick: () => { onDone?.(); remove(media); } }, 'Remove'),
       h('button.btn', { type: 'submit' }, existing ? 'Save' : 'Add to library')));
   setStatus(draft.status);
+  const untouched = JSON.stringify(draft);
+  form.unsaved = () => (kept || JSON.stringify(draft) !== untouched ? draft : null);
   return form;
 }
 
 /** What a sheet about a film opens with, the same on all of them: its poster, name, year and length. The sheet wears its color. */
 const about = (media) => [poster(media, 'xs'), h('div.about', h('h2', media.title), h('div.muted.small', metaLine(media)))];
 
-export function openEditor(media) {
-  const dlg = h('dialog.modal', { 'aria-label': `Edit ${media.title}` });
-  const close = () => { dlg.close(); dlg.remove(); };
-  dlg.append(
-    h('header.modal-head', ...about(media),
-      h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: close }, icon('x'))),
-    entryEditor(media, { onDone: close }));
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
-  dlg.addEventListener('cancel', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
+export function openEditor(media, draft) {
+  const editor = entryEditor(media, { draft, onDone: () => close() });
+  const close = openDialog({ label: `Edit ${media.title}`, head: about(media), onDismiss: () => {
+    // Closed with a note half written: nothing is saved unasked, and nothing is lost to a stray tap either.
+    const unsaved = editor.unsaved();
+    if (unsaved) toast('Your changes weren’t saved', { action: 'Keep editing', onAction: () => openEditor(media, unsaved), about: media.id, stay: 10000 });
+  } }, editor);
 }
 
-export function progressBar(entry) {
-  const total = entry.media.episodes;
-  const pct = total ? Math.round((entry.progress / total) * 100) : 0;
-  return h('div.bar', { title: `${entry.progress}/${total || '?'}` }, h('span', { style: { width: pct + '%' } }));
-}
-
+/** For someone who's caught up: "S2 E8 is out Dec 27", when the catalog knows. */
+const nextOut = (media) => {
+  const day = nextEpisodeOn(media);
+  if (!day) return '';
+  const name = episodeName(media, episodesOut(media) + 1);
+  return `${name[0].toUpperCase()}${name.slice(1)} is out ${new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: day.slice(0, 4) === today().slice(0, 4) ? undefined : 'numeric', timeZone: 'UTC' })}`;
+};
 /** How far into a show: "12 of 73 episodes". */
-export const episodesSeen = (e) => (e.media.episodes ? `${e.progress} of ${e.media.episodes} episodes` : `${e.progress} episodes watched`);
+export const episodesSeen = (e) => (caughtUp(e) ? nextOut(e.media) || `Caught up, ${episodesOut(e.media)} episodes` : e.media.episodes ? `${e.progress} of ${episodesOut(e.media)} episodes` : `${e.progress} episodes watched`);
+
+/** "S2 E4" for the 11th episode, as streaming services put it. Without the seasons' lengths, or with one season, "episode 11". */
+export const episodeName = (media, n) => {
+  const at = episodeAt(media, n);
+  return at && media.seasons !== 1 ? `S${at.s} E${at.e}` : `episode ${n}`;
+};
+/** What the last episode there is makes of a show: finished, or caught up while more is coming. */
+export const allSeen = (media) => (goesOn(media) ? 'caught up' : statusLabel('completed', 'tv'));
+/** The same for a screen reader, which would spell the letters. */
+const episodeSaid = (media, n) => episodeName(media, n).replace(/^S(\d+) E(\d+)$/, 'season $1 episode $2');
 
 /** Marks the next episode watched, and says which one that is. */
-export function plusOne(entry, cls = '.btn-ghost.small.plus-one') {
-  const next = Math.min(entry.progress + 1, entry.media.episodes || Infinity);
-  return h(`button${cls}`, {
-    type: 'button', title: `Mark episode ${next} watched`, 'aria-label': `Mark episode ${next} of ${entry.media.title} watched`,
+export function plusOne(entry) {
+  const next = Math.min(entry.progress + 1, episodesOut(entry.media) || Infinity);
+  return h('button.btn', {
+    type: 'button', title: `Mark ${episodeName(entry.media, next)} watched`, 'aria-label': `Mark ${episodeSaid(entry.media, next)} of ${entry.media.title} watched`,
     onclick: (e) => { e.preventDefault(); e.stopPropagation();
-      const { episodes } = entry.media, n = entry.progress + 1;
+      const episodes = episodesOut(entry.media), n = entry.progress + 1;
       if (episodes && n > episodes) return;
-      change(entry.media, () => bumpProgress(entry.id, 1), n === episodes ? `${entry.media.title}: ${statusLabel('completed', 'tv')}` : `${entry.media.title}: episode ${n}`);
+      change(entry.media, () => bumpProgress(entry.id, 1), `${entry.media.title}: ${n === episodes ? allSeen(entry.media) : episodeName(entry.media, n)}`);
     },
-  }, icon('check'), `Ep ${next}`);
+  }, icon('check'), `Watched ${episodeName(entry.media, next)}`);
 }
 
 export { formatScore, statusLabel };
@@ -550,12 +620,19 @@ export function statusPicker(media, anchor, { onDone, onShare } = {}) {
     onDone?.();
   }
   const outside = (e) => { if (!menu.contains(e.target) && !anchor.contains(e.target)) close(); };
-  const esc = (e) => { if (e.key === 'Escape') { close(); anchor.focus({ preventScroll: true }); } };
+  // The keys of any menu: arrows, Home and End move along it, Escape and Tab leave it for the button it came from.
+  const esc = (e) => {
+    const items = [...menu.querySelectorAll('.picker-item')], at = items.indexOf(document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[e.key];
+    if (to !== undefined) { e.preventDefault(); items.at(to % items.length).focus(); }
+    if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); close(); anchor.focus({ preventScroll: true }); }
+  };
   if (sheet) {
     menu.classList.add('sheet');
     document.querySelector('.toasts')?.replaceChildren(); // they'd cover its buttons
-    menu.prepend(h('header.modal-head', ...about(media)));
+    menu.prepend(h('div.modal-head', { 'aria-hidden': 'true' }, about(media))); // the menu's own label says it
     document.body.append(backdrop, menu);
+    pullToClose(menu, close);
   } else {
     // Fixed to the viewport, measured off-screen first, so opening it never scrolls or shifts the page.
     Object.assign(menu.style, { position: 'fixed', left: '-9999px', top: '0px' });
@@ -573,11 +650,11 @@ export function statusPicker(media, anchor, { onDone, onShare } = {}) {
   openPicker = menu;
 }
 
-/** On a search result: add the film to a list, or change the one it's on. Everywhere else a film is just its poster. */
+/** On a search result: add the film to a list, or change the one it's on. A tick means seen, as on posters; a bookmark, on another list. Everywhere else a film is just its poster. */
 export function addButton(media, { onAdd } = {}) {
   const entry = getEntry(media.id);
   return h(`button.icon-btn.add${entry ? '.added' : ''}`, { type: 'button', 'aria-haspopup': 'menu', 'aria-label': entry ? `${media.title}: ${statusLabel(entry.status, media.type)}. Change it` : `Add ${media.title}`,
-    onclick: (e) => { onAdd?.(); statusPicker(media, e.currentTarget); } }, icon(entry ? 'check' : 'plus'));
+    onclick: (e) => { onAdd?.(); statusPicker(media, e.currentTarget); } }, icon(!entry ? 'plus' : entry.status === 'completed' ? 'check' : 'bookmark'));
 }
 
 // ---------- one-tap watched & rating ----------
@@ -627,17 +704,31 @@ export function ratePrompt(media, { undo } = {}) {
       h('button.rp-undo', { type: 'button', onclick: () => { close(); openEditor(media); } }, 'Add a note'),
       h('button.rp-undo', { type: 'button', onclick: () => { close(); setDate(first); undo(); } }, 'Undo')));
   const esc = (e) => { if (e.key === 'Escape') close(); };
-  function close() { el.remove(); closePrompt = null; document.removeEventListener('keydown', esc); window.removeEventListener('hashchange', close); }
+  // Opened from the keyboard, it takes the focus, and gives it back to the page when it's done.
+  const byKey = document.activeElement?.matches(':focus-visible');
+  function close() {
+    if (el.contains(document.activeElement)) document.getElementById('main')?.querySelector('.entry-bar button')?.focus({ preventScroll: true });
+    el.remove(); closePrompt = null; document.removeEventListener('keydown', esc); window.removeEventListener('hashchange', close);
+  }
   document.addEventListener('keydown', esc);
   window.addEventListener('hashchange', close);
   document.body.append(el);
+  if (byKey) el.querySelector('.rate-cell.current, .rate-cell, .rate-slider')?.focus({ preventScroll: true });
   closePrompt = close;
 }
 
 // ---------- people ----------
 
+const drawnPeople = new Map();
+export const personBefore = (id) => drawnPeople.get(id);
+
+const JOB = { Acting: 'Actor', Voice: 'Voice actor', Directing: 'Director', Creating: 'Creator', Writing: 'Writer', Production: 'Producer', Music: 'Composer', Camera: 'Cinematographer', Editing: 'Editor' };
+/** What someone of a department is called: a director, not "Directing". */
+export const jobName = (department) => JOB[department] || department || '';
+
 /** Person tile: portrait photo (or initials), name, and what they're known for. */
 export function personCard(p, sub) {
+  if (p.id) drawnPeople.set(p.id, p);
   const initials = p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
   const face = h('div.person-face', h('span', initials));
   if (p.photo) {
@@ -648,5 +739,5 @@ export function personCard(p, sub) {
   }
   return h(p.id ? 'a.person-card' : 'div.person-card', p.id ? { href: `#/person/${p.id}` } : null, face,
     h('div.person-name', p.name),
-    h('div.person-sub', sub ?? [p.department, p.credits ? `${p.credits} ${p.credits === 1 ? 'credit' : 'credits'}` : ''].filter(Boolean).join(' ⋅ ')));
+    h('div.person-sub', sub ?? [jobName(p.department), p.credits ? `${p.credits} ${p.credits === 1 ? 'credit' : 'credits'}` : ''].filter(Boolean).join(' ⋅ ')));
 }

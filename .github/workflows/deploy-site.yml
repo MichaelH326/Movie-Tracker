@@ -17,7 +17,7 @@ on:
     branches: [main, claude/funny-hopper-oom1wi]
     paths: ['web/**', 'catalog/**', 'scripts/build-site.mjs', 'scripts/run-install.cjs', 'scripts/upload-site.sh', 'scripts/check-live.cjs', 'scripts/trending.mjs', '.github/workflows/deploy-site.yml']
   workflow_dispatch:
-  # Daily, to refresh "Trending now" (GitHub runs schedules from the default branch).
+  # Daily, to add new films and refresh "Trending now" (GitHub runs schedules from the default branch).
   schedule:
     - cron: '17 5 * * *'
 
@@ -25,10 +25,13 @@ concurrency:
   group: deploy-site
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 35 # the host is sometimes several times slower than usual
+    timeout-minutes: 47 # the host is sometimes several times slower than usual
     env:
       SITE: http://kinora.xo.je
       KINORA_URL: https://kinora.xo.je # what search engines and link previews are told
@@ -42,6 +45,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: New films (Wikidata and Wikipedia)
+        # Once a day, and when asked for. If a source is slow or down, the site goes on with yesterday's films.
+        if: env.HAS_DB == 'true' && github.event_name != 'push'
+        timeout-minutes: 12
+        continue-on-error: true
+        run: node --no-warnings scripts/fresh.mjs "$RUNNER_TEMP/fresh" && echo "FRESH=true" >> "$GITHUB_ENV"
       - name: Trending (Wikipedia pageviews, last 7 days)
         timeout-minutes: 3
         run: node scripts/trending.mjs || echo "Trending unavailable; the app shows popular titles instead"
@@ -62,6 +71,7 @@ jobs:
           mkdir -p "dist/catalog-root/$CATALOG"
           cp catalog/mysql/* "dist/catalog-root/$CATALOG/"
           cp web/api/data/.htaccess dist/catalog-root/.htaccess
+          if [ "$FRESH" = true ]; then cp -r "$RUNNER_TEMP/fresh" dist/catalog-root/fresh; fi
           echo "Catalog data $CATALOG: $(ls catalog/mysql | wc -l) files, $(du -sh catalog/mysql | cut -f1)"
       - name: Check the FTP secrets are set
         env:

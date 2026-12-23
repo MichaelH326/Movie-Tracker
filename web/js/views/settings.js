@@ -7,6 +7,7 @@ import { syncSection } from './sync.js';
 import { accountPanel, driveBackup } from './account.js';
 import { turnOff } from '../sync.js';
 import { accountsHere } from '../account.js';
+import { canInstall, install, fromShareMenu, forgetsAfterAWeek } from '../install.js';
 
 function toggle(label, desc, checked, onChange) {
   const input = h('input', { type: 'checkbox', role: 'switch', checked, onchange: (e) => onChange(e.target.checked) });
@@ -48,6 +49,8 @@ export default async function settings({ query }) {
         h('p.import-summary', h('strong', `${res.added} added`), res.updated ? `, ${res.updated} updated` : '',
           ` from ${res.total} titles.`, res.unmatched.length ? ` ${res.unmatched.length} ${res.unmatched.length === 1 ? 'isn’t' : 'aren’t'} in this catalog.` : ''),
         res.added + res.updated ? h('p', h('a.inline-link', { href: '#/list' }, 'See your library')) : null,
+        res.missed ? h('div.row', h('span.muted.small', `${res.missed} couldn’t be looked up, because the catalog didn’t answer.`),
+          h('button.btn-ghost.small', { type: 'button', onclick: () => runImport(files) }, 'Try those again')) : null,
         res.skippedShows ? h('div.row', h('span.muted.small', `${res.skippedShows} TV ${res.skippedShows === 1 ? 'show was' : 'shows were'} left out, because shows are turned off.`),
           h('button.btn-ghost.small', { type: 'button', onclick: () => { updateSettings({ showsEnabled: true }); runImport(files); } }, 'Turn on and import')) : null,
         res.unmatched.length ? h('details.import-missing', h('summary', 'Show titles that weren’t found'),
@@ -83,18 +86,19 @@ export default async function settings({ query }) {
           Object.entries(SCORE_FORMATS).map(([k, f]) => h('option', { value: k, selected: k === s.scoreFormat }, f.label)))),
       h('label.setting', h('span.setting-label', 'Theme'),
         h('select.quiet', { onchange: (e) => updateSettings({ theme: e.target.value }) },
-          [['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => h('option', { value: v, selected: v === s.theme }, l))))),
+          [['auto', 'Same as device'], ['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => h('option', { value: v, selected: v === s.theme }, l))))),
 
     h('a.fold-link', { href: '#/stats' }, 'Your stats', icon('chevron')),
     h('a.fold-link', { href: '#/start' }, 'Add films you’ve seen', icon('chevron')),
     fold('import', 'Import from Letterboxd or IMDb',
-      h('p.muted', 'Bring in what you’ve watched, your ratings and your watchlist. Your files are read here in your browser.'),
+      h('p.muted', 'Bring in what you’ve watched, your ratings, reviews and watchlist. Your files are read here in your browser.'),
       h('dl.import-steps',
         h('div', h('dt', 'From Letterboxd'), h('dd', 'On letterboxd.com, open Settings, then Data, and export your data. Choose the .zip file here as it is.')),
         h('div', h('dt', 'From IMDb'), h('dd', 'On imdb.com, open your ratings and press Export, then do the same for your watchlist. The files appear at imdb.com/exports. Choose both here.'))),
       h('div.row', h('button.btn-ghost', { type: 'button', onclick: () => historyInput.click() }, 'Choose files'), historyInput),
       importStatus),
     panels[1],
+    installPart(),
 
     catalogPanel(s, h('div.advanced-group', h('h3', 'Cover art from TMDB'),
       h('p.muted', 'Real posters and backdrops come from the catalog: the Kinora server stores each title’s cover link (looked up once through TMDB’s API), so browsing needs no third-party API. Without a server, you can add a free TMDB key here (themoviedb.org → Settings → API) and this browser will look covers up as you browse. The key is stored only in this browser.'),
@@ -114,11 +118,26 @@ export default async function settings({ query }) {
         },
       }, keyInput, h('button.btn-ghost', { type: 'submit' }, 'Save')),
       keyStatus,
-      h('p.attribution.small.muted', 'This product uses the TMDB API but is not endorsed or certified by TMDB.'))));
+      h('p.attribution.small.muted', 'This product uses the TMDB API but is not endorsed or certified by TMDB.'))),
+    h('a.fold-link', { href: '#/privacy' }, 'Privacy', icon('chevron')));
   // A link to one part of the page opens it.
   const asked = root.querySelector(`#${['import', 'backup', 'sync'].includes(query.at) ? query.at : 'none'}`)?.closest('details');
   if (asked) asked.open = true;
   return root;
+}
+
+/** Kinora as an app, where it isn't one yet and can be. */
+function installPart() {
+  if (fromShareMenu()) {
+    return fold('install', 'Put Kinora on your home screen',
+      h('p.muted', 'It then opens like any other app. In your browser, open the Share menu and choose Add to Home Screen.'),
+      librarySize() > 0 && h('p.muted', getSync()?.account ? 'The app starts empty. Sign in there and your library appears.'
+        : 'The app starts empty, with a library of its own. To bring this one along, sign in here first and then in the app, or restore a backup there.'));
+  }
+  if (!canInstall()) return h('span', { hidden: true });
+  const row = h('div.setting.install-row', h('div', h('div.setting-label', 'Install Kinora'), h('div.muted.small', 'It then opens like any other app, with your library in it.')),
+    h('button.btn-ghost', { type: 'button', onclick: async () => { if (await install().catch(() => false)) toast('Kinora is installed'); row.remove(); } }, 'Install'));
+  return row;
 }
 
 /** Where the library lives, and how to share it between devices, keep a copy or clear it. */
@@ -130,7 +149,7 @@ function backupPanel(fileInput, redraw) {
   return fold('backup', backupDue() ? 'Backup (due)' : 'Backup',
     n > 0 && h('p', `${n.toLocaleString()} ${n === 1 ? 'title' : 'titles'} saved in this browser.`),
     h('p.muted', !n && h('strong', 'Nothing saved in this browser yet.'),
-      getSync()?.account ? ' They’re also in your account, and the same wherever you sign in.' : getSync() ? ' They’re kept the same on every device you connect.' : ` Clearing its site data deletes your library, so ${accountsHere() ? 'sign in or ' : canSync ? 'turn on sync or ' : ''}keep a backup.`),
+      getSync()?.account ? ' They’re also in your account, and the same wherever you sign in.' : getSync() ? ' They’re kept the same on every device you connect.' : ` ${forgetsAfterAWeek() ? 'Safari deletes your library if you don’t open Kinora for a week' : 'Clearing its site data deletes your library'}, so ${accountsHere() ? 'sign in or ' : canSync ? 'turn on sync or ' : ''}keep a backup.`),
     canSync && !accountsHere() && syncSection(redraw),
     h('div.library-part',
       h('h3', 'Backup file'),
@@ -165,7 +184,7 @@ function catalogPanel(s, covers) {
 
   return fold('data', 'About the movie data',
     h('p.muted', 'Built from open sources: Wikidata for movies, Wikipedia for summaries and free-licensed images, and TVmaze for shows.'),
-    h('div.catalog-status', { style: { '--c': color } }, 'Using: ', label, counts && h('span.muted', ` ⋅ ${counts}`)),
+    h('div.catalog-status', { style: { '--c': color } }, h('span', `Using: ${label}`, counts && h('span.muted', ` ⋅ ${counts}`))),
     h('details.more-details', h('summary', 'Sources and licenses'),
       meta?.sources && h('ul.source-list.small', meta.sources.map((src) =>
         h('li', h('a', { href: src.url, target: '_blank', rel: 'noopener' }, src.name), h('span.muted', ` ⋅ ${src.license}`)))),

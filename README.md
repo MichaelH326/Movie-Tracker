@@ -10,7 +10,7 @@ It ships as three things from one codebase:
 
 ## Movies first, shows when you want them
 
-Shows are **off by default**. Until you turn on **Settings → Track TV shows**, the app is movies-only: browse, search, the library, stats and the extension show only movies. Turn shows on and you get a Movies/Shows switch, episode progress with one-click +1, and automatic completion at the last episode. Turning shows off again hides them but keeps your show entries.
+Shows are **off by default**. Until you turn on **Settings → Track TV shows**, the app is movies-only: browse, search, the library, stats and the extension show only movies. Turn shows on and you get a Movies/Shows switch, the next episode by name ("Watched S2 E4"), and automatic completion at the last episode. A show that's still running isn't completed then but caught up: it waits under Watching and returns to Home when there's a new season. Turning shows off again hides them but keeps your show entries.
 
 ## Features
 
@@ -20,7 +20,8 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Home**: your next films in a carousel, then rows: From people you follow, For you, Trending, New releases, Coming soon, Top rated and Award winners.
 - **Pick for me**: one film for tonight from your list, by length and mood (`#/tonight`).
 - **Fast start**: tap the well-known films you've seen, and they're in your library, without a date (`#/start`).
-- **Checklists**: every Best Picture, Best Animated Feature and Best International Feature winner to tick off, and the Top 100 (`#/checklists`).
+- **Rate one by one**: the films you've watched and not rated, one at a time (`#/rate`). Fast start leads there.
+- **Checklists**: every Best Picture, Best Animated Feature and Best International Feature winner to tick off, the Top 100, and everything by Pixar, Studio Ghibli, Disney's animation studio and four others (`#/checklists`). Typing a studio's name in search finds its list.
 - **Daily puzzle**: guess the film from a blurred poster in six tries. Everyone gets the same film, and the score can be shared (`#/puzzle`).
 - **Taste match**: send your film ratings as a link. Your friend sees how well you match, what you both love and where you disagree. The ratings are only in the link, never on the server (`#/match`).
 - **On this day**: Home shows a film you watched on this date in an earlier year.
@@ -30,8 +31,18 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Sharing**: a film from its "…" menu, or a list from the library's filter button. The links open without an account, and show a poster in messaging apps that the host lets through.
 - **Your year**: your year in film as a few cards and one picture to share. It's under Stats, and on Home in December and January.
 - **Stats**: time watched, mean score, score distribution, top genres with average score, release decades, titles finished per month, highest rated and favourites.
-- **Search**: one search box, then shortcuts to genres, Top 100, people, new releases, coming soon, award winners and classics, all from Kinora's own catalog.
+- **Search**: one search box, then shortcuts to genres, Top 100, people, new releases, coming soon, award winners and classics, all from Kinora's own catalog. It also understands kinds of film: "horror movies", "90s comedies", "best films of 1994", "Korean horror". And questions: "movies with Tom Hanks", "movies like Inception", "dinosaur movies" and "films set in Paris", "documentaries about space", which go by the descriptions (`web/js/kinds.js`).
 - **Your data**: everything is stored in your browser, and no account is needed. Each device has its own library unless you sign in or turn on **sync** (see below). Settings has a backup you can download and restore, here or on another device; a dot on Settings says when a backup is due.
+
+## When something goes wrong
+
+- **A full browser:** a change the browser refuses to save stays on screen, and Kinora says so and offers a backup (`kinora:unsaved` in `store.js`). A restore that doesn't fit is taken back whole.
+- **An unreadable library** is set aside, and can be downloaded, before a new one is started. Settings and titles this version doesn't understand are ignored instead of breaking pages.
+- **Dialogs** all go through `openDialog` in `ui.js`, so Back always closes them. Leaving the editor with unsaved changes offers to go back to them.
+- **New versions:** an open app looks for one when someone comes back to it after half an hour, and moves to it the next time, but never while they're in the middle of something (end of `main.js`).
+- **The live site** is opened in a real browser after every deploy and every six hours (`site-check.yml`). The run fails when the app doesn't start or the catalog doesn't answer.
+- **Going back** after a bad release: press Revert on the merged pull request and merge the one GitHub makes. The deploy workflow then puts the earlier app and its catalog back. People's libraries, accounts and polls are in tables of their own that an install never touches, and the earlier app reads a library saved by the newer one.
+- **Privacy** (`#/privacy`, `web/js/views/privacy.js`) says what's kept and where. Change it with whatever it describes.
 
 ## Sync between devices
 
@@ -44,7 +55,7 @@ A sync code stores a copy of the library on the Kinora server under a random 20-
 - **The code is the only key.** Anyone who has it can read and change that library. The server stores it hashed, but the library itself isn't encrypted there. Use HTTPS on a public site: without it, the code and the library cross the network in the clear.
 - Clearing a library turns sync off on that device first. **Delete the synced copy** removes it from the server, and every device keeps its own library.
 
-On PHP hosting the copies live in the table `sync_libraries`, created on first use and never touched by catalog installs. The Node server keeps them in `data/sync.db`. Sync isn't a backup: a title you remove is removed everywhere.
+On PHP hosting the copies live in the table `sync_libraries`, created on first use and never touched by catalog installs. All copies together get 100 MB, and those under a sync code at most 40 of it, so made-up codes can't keep people who signed in from saving. The Node server keeps them in `data/sync.db`. Sync isn't a backup: a title you remove is removed everywhere.
 
 ## Accounts
 
@@ -95,6 +106,7 @@ Every actor, director, creator and credited crew member has a page. It shows the
 - **The index is built from the catalog itself:** cast lists, directors, creators and staff become `people` and `credits` tables (about 57,000 people and 216,000 credits). It needs no network and is rebuilt automatically at the end of every ingest.
 - **Enrichment from free sources:** `npm run ingest -- --people [--people-limit 5000] [--bio-limit 2500]`, most popular first, resumable.
   - People are matched to Wikidata through the films they're credited on, so a name only links to the person actually credited.
+  - Two people with one name have a page each: `catalog/namesakes.json` lists them, best known first, and a film with one of the others says so in `extra.who` (`scripts/ingest/namesakes.mjs`).
   - **Facts** come from Wikidata (CC0): description, birth and death dates, birthplace and occupations.
   - **Photos** come from Wikimedia Commons, free licenses only, with each file's author and license confirmed and shown.
   - **Bios** come from the intro of the person's English Wikipedia article (CC BY-SA).
@@ -127,18 +139,39 @@ npm start                 # app + API at http://localhost:8787
 
 A full build lists notable films from 1920 to next year: by default, films with articles in at least 12 Wikipedia languages, and 4 for unreleased films. It adds Wikipedia summaries, walks TVmaze's show index, and fetches episodes and cast for the 1,500 most-followed shows. It's polite by design: a user agent that identifies the tool, per-host pacing within each API's published limits, and backoff on 429/5xx responses. Expect it to take an hour or two. Wikipedia summaries are the slow part on shared IPs, because Wikimedia rate-limits anonymous clients per IP; the client adapts its pace automatically. They're fetched most popular first, and `--wiki-limit N` caps a run. Re-running it updates titles in place.
 
+Four things about films are settled from Wikipedia rather than Wikidata, because Wikidata alone misleads:
+
+- **Popularity** (`scripts/ingest/views.mjs`): half from how many Wikipedias have an article, half from how many people read the English one on an ordinary day of the last sixty.
+- **Genres** (`genres.mjs`): what the summary's first sentence calls the film comes first; of Wikidata's labels only those that fit are added. Shows also get what TVmaze says they are: Animation, Reality, Game Show, Talk Show, News (`showGenres`).
+- **Running times** (`infobox.mjs`): from the article's infobox, since Wikidata often has the longest cut or none.
+- **Release dates** (`infobox.mjs`): the day from the infobox where Wikidata only knows the year, and the year the article gives. Casts and directors come from there too when Wikidata has none.
+
+"Film" there includes television films and specials, and short films (`NARROWER` in `wikidata.mjs`): High School Musical, A Charlie Brown Christmas, Sherlock Jr.
+
+Two more things are kept for search and lists. Other names (`aliases.mjs`): Zootropolis is Zootopia, and Letterboxd's Se7en is Seven. Languages (`languageOf` in `genres.mjs`): a film in Korean is under Korean, as a row in `title_genres` that isn't one of its own genres. English isn't listed, being most of the catalog.
+
 Useful options (see `scripts/ingest/index.mjs`):
 
 ```bash
 npm run ingest -- --movies --from 2020 --to 2027      # refresh recent movies only
 npm run ingest -- --min-sitelinks 6                   # a bigger, less selective movie catalog
+npm run ingest -- --min-sitelinks 5 --read-by 30      # those too, but only if 30 people a day read about them (what the live catalog has)
 npm run ingest -- --shows --min-weight 50 --show-details 3000
 npm run ingest -- --wikipedia                         # fill in missing summaries (resumes)
+npm run ingest -- --aliases                           # the other names titles go by, for search and imports (resumes)
 npm run ingest -- --posters                           # free posters linked from Wikidata
 npm run snapshot                                      # refresh web/data/snapshot.json
 node scripts/series.mjs                               # refresh web/data/series.json, the film series
-node scripts/lists.mjs                                # refresh the Oscar checklists (also after each ceremony) and add daily puzzles
+node scripts/import-mysql.mjs                         # data/kinora.db from catalog/mysql/, to add to the catalog the repository has
+node scripts/fill-summaries.mjs                       # summaries that are missing, straight into catalog/mysql/ (no database needed)
+node scripts/lists.mjs                                # refresh the checklists (also after each Oscars) and add daily puzzles; --show prints them
 ```
+
+Between full builds the live site keeps up by itself: once a day the deploy workflow runs `scripts/fresh.mjs`, which asks
+Wikidata and Wikipedia for films released in the last four months or still to come, and adds what's new to the live
+database (`install.php`, step `fresh`). Films already there get their new date, summary and poster; everything else about
+them stays. The 300 best known shows that changed on TVmaze this week (`catalog/shows.json`) get their new seasons and
+episodes. If a source doesn't answer, the site goes on with the films it has.
 
 Set `KINORA_CONTACT` to a URL or email address of your own so the APIs' operators can reach you, as Wikimedia's user-agent policy asks. Behind an HTTPS proxy, run with `NODE_USE_ENV_PROXY=1`.
 
@@ -151,7 +184,7 @@ The server (`server/index.mjs`, no dependencies, Node ≥ 22.13 for built-in SQL
 | `GET /api/meta` | Counts, build time, sources and licenses |
 | `GET /api/search?q=&types=movie,tv` | Search over titles, original titles, directors and cast. Forgives spacing, punctuation, a release year and typos (`web/js/match.js`, and `web/api/search.php` for PHP). `typos=0` keeps only what matches as typed |
 | `GET /api/section/:type/:key` | Movies: `popular`, `recent`, `upcoming`, `acclaimed`, `classics`. Shows: `popular`, `airing`, `top_rated`, `recent`, `classics` |
-| `GET /api/discover/:type?genre=&sort=` | Sort by `popularity`, `newest`, `oldest`, `title` or `rating` |
+| `GET /api/discover/:type?genre=&language=&about=&sort=` | Sort by `popularity`, `newest`, `oldest`, `title` or `rating`. `about`: words of which one is in the description |
 | `GET /api/title/:id` | Full record, recommendations, external links, attribution |
 | `GET /api/find/imdb/:tt` | IMDb ID → title (used by the extension's IMDb button) |
 | `POST /api/poll` | Party polls: `create`, `get`, `vote`, `add`, `open` and `delete`, described in `web/api/poll.php` (`server/polls.mjs` for Node) |
@@ -212,17 +245,18 @@ switches visitors to the new version only once everything else is in place.
 
 Hosts like InfinityFree can't run Node, but they do run PHP with MySQL. `web/api/` is a PHP version of the catalog API
 (same routes and JSON as `server/index.mjs`), and `npm run export:mysql` writes the catalog as compressed SQL chunks to
-`catalog/mysql/` (committed, about 20 MB). With a `MYSQL_PASSWORD` repository secret, the deploy workflow:
+`catalog/mysql/` (committed, about 43 MB). With a `MYSQL_PASSWORD` repository secret, the deploy workflow:
 
 1. writes `api/config.php` from the secret (never committed; `.htaccess` keeps it and the data from being served),
 2. uploads the chunks to `api/data/<version>/` and checks every file's size on the server,
 3. drives `api/install.php` from a headless browser: one chunk per request into staging tables, a row-count check,
-   then a single `RENAME TABLE` that swaps the new catalog in. It only runs when the data version changed,
+   a small table for search (`finder`), then a single `RENAME TABLE` that swaps the new catalog in. It only runs when the data version changed,
 4. asks the live API for its totals and fails the run if they don't match the catalog.
 
 The site then searches and browses all titles and people; the bundled catalog remains the fallback if the API is
 unreachable. Answers are kept on the device: a page seen in the last day opens from the saved copy and is refreshed in
-the background, and older copies are used when there's no connection. The database takes about 200 MB. To test locally: copy `web/api/config.sample.php` to `config.php`, then
+the background, and older copies are used when there's no connection. The database takes about 280 MB, and twice that during an install. Rows are written in the order of
+their keys, without which it would be a third more. To test locally: copy `web/api/config.sample.php` to `config.php`, then
 `php -S 127.0.0.1:8788 -t web tests/php-router.php`.
 
 ## Browser extension
@@ -261,7 +295,7 @@ server/
 scripts/
   ingest/                                   wikidata.mjs, wikipedia.mjs, tvmaze.mjs, genres.mjs, http.mjs
   serve.mjs, build-extension.mjs
-tests/    store.test.mjs, catalog.test.mjs
+tests/    run with npm test, and on every pull request (.github/workflows/tests.yml)
 ```
 
 ## Design

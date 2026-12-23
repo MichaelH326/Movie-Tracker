@@ -5,6 +5,7 @@ extension/app/
 data/*.db
 data/*.db-*
 data/films-list.json
+data/summaries.json
 dist/
 web/api/config.php
 web/api/data/*
@@ -14,3 +15,6 @@ web/api/cache/*
 web/data/trending.json
 web/vendor/
 *-debug.log
+
+# Written by the daily run (scripts/fresh.mjs)
+catalog/fresh-enwiki.json

@@ -7,6 +7,7 @@
 
 import { sparql, getJSON, chunk, log } from './http.mjs';
 import { label, values } from './wikidata.mjs';
+import { characterName } from './characters.mjs';
 import { transaction } from '../../server/db.mjs';
 import { personId } from '../../server/people.mjs';
 
@@ -74,8 +75,9 @@ export async function movieVoices(db, { batch = 150 } = {}) {
       const list = per.get(q) || new Map();
       const prev = list.get(name);
       const local = val(b, 'local') === 'true';
-      if (!prev) list.set(name, { name, character: val(b, 'role') || '', sl: Number(val(b, 'sl')) || 0, local });
-      else { if (!prev.character && val(b, 'role')) prev.character = val(b, 'role'); prev.local ||= local; }
+      const character = characterName(val(b, 'role'));
+      if (!prev) list.set(name, { name, character, sl: Number(val(b, 'sl')) || 0, local });
+      else { prev.character ||= character; prev.local ||= local; }
       per.set(q, list);
     }
     transaction(db, () => {

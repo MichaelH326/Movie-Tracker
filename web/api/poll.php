@@ -56,6 +56,12 @@ function poll_tables(): void {
   db()->query("CREATE TABLE IF NOT EXISTS poll_votes (n INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, code CHAR(8) $c NOT NULL, voter CHAR(64) $c NOT NULL,
     picks TEXT NOT NULL, UNIQUE KEY one (code, voter)) $t");
 }
+function poll_remove_old(): void {
+  $old = gmdate('Y-m-d H:i:s', time() - POLL_DAYS * 86400);
+  if (!q1('SELECT 1 AS x FROM polls WHERE created < ? LIMIT 1', [$old])) return;
+  foreach (['poll_votes', 'poll_films'] as $t) poll_write("DELETE FROM $t WHERE code IN (SELECT code FROM polls WHERE created < ?)", [$old]);
+  poll_write('DELETE FROM polls WHERE created < ?', [$old]);
+}
 function poll_read(string $code, string $voter): ?array {
   $p = q1('SELECT * FROM polls WHERE code = ?', [$code]);
   if (!$p) return null;
@@ -81,13 +87,11 @@ function poll_api(): void {
   if ($voter !== '' && (!is_string($voter) || !preg_match('/^[a-z0-9]{16,40}$/D', $voter))) send(400, ['error' => 'bad']);
   $voter = $voter === '' ? '' : hash('sha256', "kinora-voter:$voter");
   poll_tables();
+  poll_remove_old();
 
   if ($action === 'create') {
     $name = poll_text($in['name'] ?? null, 60); $films = poll_films($in['films'] ?? null); $starts = poll_time($in['starts'] ?? '');
     if (!$name || $starts === null || !$films || count($films) < 2 || count($films) > POLL_FILMS) send(400, ['error' => 'bad']);
-    $old = gmdate('Y-m-d H:i:s', time() - POLL_DAYS * 86400);
-    foreach (['poll_votes', 'poll_films'] as $t) poll_write("DELETE FROM $t WHERE code IN (SELECT code FROM polls WHERE created < ?)", [$old]);
-    poll_write('DELETE FROM polls WHERE created < ?', [$old]);
     if ((int)q1('SELECT COUNT(*) AS n FROM polls WHERE created > ?', [gmdate('Y-m-d H:i:s', time() - 86400)])['n'] >= POLL_MAX_NEW) send(507, ['error' => 'busy']);
     $letters = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
     $code = '';
