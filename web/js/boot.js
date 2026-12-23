@@ -16,8 +16,11 @@
     if (/^#?\/?$/.test(location.hash)) urls.push('/api/section/movie/recent?page=1', '/api/section/movie/upcoming?page=1', '/api/section/movie/acclaimed?page=1', '/api/top/movie?by=rated&page=1');
     window.kinoraEarly = {};
     for (const url of urls) {
-      const answer = fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout?.(10000) });
-      answer.catch(() => {}); // api.js deals with a failure when it gets there
+      // Read to the end right away: the time limit also ends an answer that nobody has read yet, and a new visitor may
+      // spend longer than that on the sign-in page.
+      const answer = fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout?.(10000) })
+        .then(async (res) => new Response(await res.arrayBuffer(), res));
+      answer.catch(() => { delete window.kinoraEarly[url]; }); // api.js then asks for itself
       window.kinoraEarly[url] = answer;
     }
   }

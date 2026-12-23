@@ -11,7 +11,8 @@
 #      web an empty one is a normal-looking empty page. Scripts and stylesheets are also fetched from the live site, as
 #      visitors get them. Whatever doesn't match is sent again. If it never does, the run fails with nothing changed.
 #   4. The waiting files are renamed into place, which takes no upload: the API first, index.html and sw.js, which switch
-#      visitors to the new version, last. Then they are checked once more where they are.
+#      visitors to the new version, last. Then they are checked once more where they are, and one that isn't right goes
+#      through the waiting folder again.
 # The app works without images and fonts, so one that doesn't arrive gives a warning, and the one already on the server
 # stays. The host recompresses PNGs, so a PNG only has to be there and not be empty.
 set -uo pipefail
@@ -42,29 +43,30 @@ ftp() {
 
 # In the functions below, <list> is a file of paths and <where> the folder on the server they're in ("." or $STAGED).
 
-# list_server <list> <where>: writes "<path> <size>" for the files in the folders that <list> needs.
+# list_server <list> <where>: writes "<path> <size>" for the files in the folders that <list> needs. Fails if the server
+# never finished the listing, which says nothing about the files.
 list_server() {
-  local d cmds="" attempt
+  local d cmds="" attempt complete=1
   while read -r d; do
     cmds="$cmds echo \"DIR $d\"; cls -la \"$REMOTE_DIR/$2/$d/\";"
   done < <(while read -r f; do dirname "$f"; done < "$1" | sort -u)
-  # A listing that hangs says nothing about the files: ask again rather than send everything again.
   for attempt in 1 2 3; do
     ftp 45 "$cmds echo COMPLETE" > "$WORK/listing"
-    grep -q '^COMPLETE' "$WORK/listing" && break
+    grep -q '^COMPLETE' "$WORK/listing" && complete=0 && break
     echo "  the server's listing didn't finish (attempt $attempt)"
   done
   awk '
     $1 == "DIR" { dir = ($2 == "." ? "" : $2 "/"); next }
     { n = $NF; sub(/.*\//, "", n)
       for (i = 2; i < NF; i++) if ($i ~ /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/) { print dir n, $(i-1); break } }' "$WORK/listing" > "$WORK/server"
+  return $complete
 }
 
-# verify <list> <where>: leaves the files that aren't right in $WORK/mismatch.
+# verify <list> <where>: leaves the files that aren't right in $WORK/mismatch. Returns 1 if there are any, 2 if it couldn't check.
 verify() {
   local f want got
   : > "$WORK/mismatch"
-  list_server "$1" "$2"
+  list_server "$1" "$2" || return 2
   while read -r f; do
     want=$(wc -c < "$BUILT/$f")
     got=$(awk -v f="$f" '$1 == f { print $2 }' "$WORK/server")
@@ -94,14 +96,18 @@ send() {
 }
 
 # settle <list> <where> <rounds>: check, and re-send what didn't arrive. Later rounds check only what was sent again.
+# After a check that didn't work, it only checks again: sending over files that may be fine can empty them.
 settle() {
-  local attempt
+  local attempt result
   cp "$1" "$WORK/check"
   for attempt in $(seq "$3"); do
-    verify "$WORK/check" "$2" && return 0
-    echo "== re-send, round $attempt"
-    cp "$WORK/mismatch" "$WORK/check"
-    send "$WORK/check" "$2"
+    result=0; verify "$WORK/check" "$2" || result=$?
+    [ "$result" = 0 ] && return 0
+    if [ "$result" = 1 ]; then
+      echo "== re-send, round $attempt"
+      cp "$WORK/mismatch" "$WORK/check"
+      send "$WORK/check" "$2"
+    fi
     sleep $((attempt * 4))
   done
   verify "$WORK/check" "$2"
@@ -114,6 +120,25 @@ swap_in() {
     cmds="$cmds mkdir -p -f \"$REMOTE_DIR/$(dirname "$f")\"; mv \"$REMOTE_DIR/$STAGED/$f\" \"$REMOTE_DIR/$f\";"
   done < "$1"
   ftp 90 "set cmd:fail-exit no; $cmds" || echo "lftp reported an error; checking what is in place"
+}
+
+# settle_live <list> <rounds>: the same for files visitors are using, so what isn't right is sent to the waiting folder,
+# checked there and swapped in.
+settle_live() {
+  local attempt result
+  cp "$1" "$WORK/live"
+  for attempt in $(seq "$2"); do
+    result=0; verify "$WORK/live" . || result=$?
+    [ "$result" = 0 ] && return 0
+    if [ "$result" = 1 ]; then
+      echo "== replace, round $attempt"
+      cp "$WORK/mismatch" "$WORK/live"
+      send "$WORK/live" "$STAGED"
+      settle "$WORK/live" "$STAGED" 3 && swap_in "$WORK/live"
+    fi
+    sleep $((attempt * 4))
+  done
+  verify "$WORK/live" .
 }
 
 nothing_changed() { echo "::error::Some files never arrived correctly (see the mismatches above). Nothing on the live site was changed."; exit 1; }
@@ -136,7 +161,11 @@ echo "== switch the live site to the new version"
 cat "$WORK/server-files" "$WORK/extras" "$WORK/last" > "$WORK/swap"
 swap_in "$WORK/swap"
 cat "$WORK/server-files" "$WORK/last" > "$WORK/essential"
-if ! settle "$WORK/essential" . 5; then echo "::error::Some files on the live site aren't right after five rounds of re-sending (see the mismatches above)."; exit 1; fi
+settle_live "$WORK/essential" 5 || {
+  if [ -s "$WORK/mismatch" ]; then echo "::error::Some files on the live site aren't right after five tries (see the mismatches above)."
+  else echo "::error::The new version was switched on, but the server never finished listing its files, so they couldn't be checked."; fi
+  exit 1
+}
 echo "The new version is live."
-[ ! -s "$WORK/extras" ] || settle "$WORK/extras" . 1 || echo "::warning::These images or fonts aren't right on the live site: $(paste -sd ' ' "$WORK/mismatch")"
+[ ! -s "$WORK/extras" ] || settle_live "$WORK/extras" 1 || echo "::warning::These images or fonts aren't right on the live site, or couldn't be checked: $(paste -sd ' ' "$WORK/mismatch")"
 exit 0
