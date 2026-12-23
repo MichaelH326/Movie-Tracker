@@ -2,7 +2,7 @@
 // film is easy to tell apart, each with one button to add it.
 import { getSettings, updateSettings, getEntries } from '../store.js';
 import { h, icon, sideways, poster, titleHref, metaLine, jobName, personCard, cardGrid, addButton, emptyState } from '../ui.js';
-import { search as searchApi, details, section, sectionsFor, discover, genres, top, trending, titles as catalogTitles, provider } from '../api.js';
+import { search as searchApi, details, section, sectionsFor, discover, genres, top, trending, titles as catalogTitles, provider, hasServer } from '../api.js';
 import { askedFor, kindOf, kindName, pageOf, topicOf, wordsFor } from '../kinds.js';
 import { writtenOut } from '../numbers.js';
 import { seriesNamed, seriesRow } from './series.js';
@@ -182,6 +182,8 @@ const showsButton = () => h('button.btn-ghost.small', { type: 'button', onclick:
 /** Nothing found, even allowing for typos: say what to try, then offer somewhere to go. */
 async function noResults(q, show) {
   if (provider() === 'demo') return [h('p.empty', 'This is the demo catalog. Connect a catalog in ', h('a', { href: '#/settings' }, 'Settings'), ' to search everything.')];
+  if (provider() === 'snapshot' && hasServer()) return [emptyState('The catalog didn’t answer, so only the best-known titles were searched. This usually passes in a moment.',
+    h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:retry')) }, 'Try again'))];
   return [
     emptyState(show ? `“${show.title}” is a TV show, and shows are turned off.`
       : 'Check the spelling, or try fewer words. You can also search for a director or an actor.',

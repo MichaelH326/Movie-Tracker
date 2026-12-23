@@ -327,6 +327,9 @@ const demo = {
 };
 
 // ============================ bundled snapshot ============================
+/** The catalog didn't answer when the app opened, and the copy it brought only has the best known. */
+const notKept = (what) => Object.assign(new Error(`The catalog didn’t answer, and this ${what} isn’t among the well-known ones Kinora keeps for that. This usually passes in a moment.`), { unreachable: true });
+
 // data/snapshot.json is exported from the catalog (npm run snapshot): real summaries, genres and cast for the
 // most popular titles, so static hosting and offline use work without a server.
 
@@ -440,7 +443,7 @@ const snapshot = {
   },
   async details(id) {
     const t = snap.byId.get(id);
-    if (!t) throw new Error('This title isn’t in the bundled catalog. Connect a Kinora server in Settings to see everything.');
+    if (!t) throw notKept('film or show');
     const own = traits(t);
     const recs = snapList(t.type).filter((x) => x.id !== id).map((x) => [likeness(own, traits(x)), x])
       .sort((a, b) => b[0] - a[0]).slice(0, 12).map(([, x]) => snapMedia(x));
@@ -661,7 +664,7 @@ export async function details(id) {
   if (isKinoraId) {
     if (active === 'kinora') return kinora.details(id).catch((err) => { throw err.status === 404 ? new Error('This title isn’t in the catalog.') : err; });
     if (snap?.byId.has(id) || await loadSnapshot().then(() => snap?.byId.has(id))) return snapshot.details(id);
-    throw new Error('This title comes from the Kinora catalog. Start the server or set its URL in Settings.');
+    throw notKept('film or show');
   }
   if (!getSettings().tmdbKey) throw new Error('This title comes from TMDB. Add a TMDB key in Settings to open it.');
   return tmdb.details(id);
@@ -749,7 +752,7 @@ export async function person(id) {
 
 async function snapshotPerson(id) {
   const p = snapshotPeople().get(id);
-  if (!p) throw new Error('This person isn’t in the bundled catalog. Connect a Kinora server to see everyone.');
+  if (!p) throw notKept('person');
   const credits = p.credits.map((c) => ({ ...c, media: snapMedia(c.t) })).sort((a, b) => (b.media.date || '').localeCompare(a.media.date || ''));
   const knownFor = [...new Map([...p.credits].sort((a, b) => b.t.popularity - a.t.popularity).map((c) => [c.t.id, snapMedia(c.t)])).values()].slice(0, 8);
   const shared = new Map();
