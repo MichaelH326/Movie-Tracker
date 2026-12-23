@@ -3,8 +3,8 @@
 // that changed this week, and writes
 //   DIR/fresh-<hash>.sql.gz      statements that add the new ones and bring the known ones up to date
 //   catalog/fresh-enwiki.json    their Wikipedia articles, for scripts/trending.mjs
-// web/api/install.php (step "fresh") runs the statements on the live tables, in one transaction. What only the full
-// build knows about a film (trailer, where to watch, staff) stays as it is. Nothing here needs the catalog's SQLite file.
+// web/api/install.php (step "fresh") runs the statements on the live tables, in one transaction. What a film
+// has already is only replaced by something newer or longer. Nothing here needs the catalog's SQLite file.
 //   node scripts/fresh.mjs DIR
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
@@ -16,6 +16,8 @@ import { listFilms, allDates, ingestFilmDetails } from './ingest/wikidata.mjs';
 import { enrichFromWikipedia } from './ingest/wikipedia.mjs';
 import { wikipediaPosters } from './ingest/wikiposters.mjs';
 import { refineGenres, deriveSubgenres } from './ingest/genres.mjs';
+import { extendedMovies } from './ingest/extended.mjs';
+import { mediaExtras } from './ingest/extras.mjs';
 import { ingestShows, wholeShow } from './ingest/tvmaze.mjs';
 import { getJSON, log } from './ingest/http.mjs';
 import { COLUMNS, rowsOf, inserts } from './mysql-rows.mjs';
@@ -33,6 +35,9 @@ export const UPDATES = {
   titles: [...['title', 'year', 'date', 'runtime', 'overview', 'description', 'popularity'].map(renew),
     ...['poster_credit', 'poster', 'imdb_id', 'tmdb_id', 'enwiki', 'director'].map(keep),
     ...['seasons', 'episodes', 'season_json', 'status', 'network'].map(renew),
+    'rating = IFNULL(VALUES(rating), rating)',
+    // A show's has links to where it's streaming that TVmaze doesn't know.
+    "extra = IF(type = 'movie' AND CHAR_LENGTH(VALUES(extra)) > CHAR_LENGTH(IFNULL(extra, '')), VALUES(extra), extra)",
     ...['cast_json', 'crew_json', 'search_title', 'search_text'].map(longer)].join(', '),
   people: '', title_genres: '', credits: '', sources: '',
 };
@@ -66,6 +71,8 @@ async function run(dir) {
   await ingestFilmDetails(db, films);
   await enrichFromWikipedia(db);
   await wikipediaPosters(db);
+  // Scores, writers, studios, trailers and where to watch. A film is worth having without them.
+  await extendedMovies(db).then(() => mediaExtras(db, { showLimit: 0 })).catch((err) => log(`extras: left out (${err.message})`));
   // TVmaze being down is no reason to go without the films.
   await showsWithNews(db).catch((err) => log(`shows: left as they are (${err.message})`));
   refineGenres(db);

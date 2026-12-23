@@ -8,7 +8,7 @@ import { eachTitle } from '../scripts/fill-summaries.mjs';
 import { COLUMNS, inserts, rowsOf } from '../scripts/mysql-rows.mjs';
 import { allDates } from '../scripts/ingest/wikidata.mjs';
 
-test('a new film goes in whole, and one that is there already keeps what only the full build knows', () => {
+test('a new film goes in whole, and one that is there already keeps what this one doesn’t have', () => {
   const db = openDb(':memory:');
   upsertTitle(db, { id: 'movie:Q1', type: 'movie', title: "It's {P} new\\", year: 2027, date: '2027-01-02', overview: 'One.\n--;;\nTwo.', genres: ['Drama'], director: 'Ana Ruiz', cast: [{ name: 'Zoë Q.', character: 'Her' }], popularity: 40 });
   recordSource(db, 'movie:Q1', 'wikidata', 'Q1', 'https://www.wikidata.org/wiki/Q1');
@@ -21,7 +21,7 @@ test('a new film goes in whole, and one that is there already keeps what only th
   assert.ok(!titles.includes('\n--;;\n'), 'a summary can’t end its statement');
   assert.ok(titles.includes('person:zoe-q') && others.join().includes('person:ana-ruiz'));
   assert.ok(others.every((s) => s.startsWith('INSERT IGNORE')), 'people who are there keep their photo and biography');
-  for (const column of ['extra', 'awards', 'rating', 'backdrop', 'genres']) assert.ok(!UPDATES.titles.includes(`${column} =`), column);
+  for (const column of ['awards', 'backdrop', 'genres']) assert.ok(!UPDATES.titles.includes(`${column} =`), column);
 });
 
 test('a film back in cinemas keeps its first release', async (t) => {
