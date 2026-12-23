@@ -439,9 +439,11 @@ body.typing .recent { display: block; }
 .find { margin-bottom: var(--s4); }
 .find input { width: 100%; border-radius: var(--r-btn); padding: 0 var(--s4); }
 .find[hidden] { display: none; }
-/* the sort menu, as wide as what it says */
-.lib-sort { margin: calc(-1 * var(--s4)) 0 var(--s3); }
-.lib-sort select { field-sizing: content; padding-right: 24px; background-position: right 0 center; text-align: left; text-align-last: left; font-weight: 500; }
+/* the lists, and how this one is sorted: beside them, or below when there's no room */
+.lib-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--s3); margin: calc(-1 * var(--s3)) 0 var(--s4); }
+.lib-bar .tabs { min-width: 0; margin: 0; }
+.lib-bar select { field-sizing: content; height: 40px; padding-right: 22px; background-position: right 0 center; text-align: left; text-align-last: left; font-weight: 500; }
+@media (hover: hover) { .lib-bar select { font-size: var(--t-s); } } /* an iPhone zooms in on anything under 16px */
 .row-end { display: flex; align-items: center; gap: var(--s3); }
 .row-seen { color: var(--muted); }
 .row-seen .icon { display: block; width: 16px; height: 16px; }
