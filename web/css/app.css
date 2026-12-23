@@ -121,6 +121,10 @@ button, a, select, summary, label { touch-action: manipulation; } /* quick taps 
 
 /* ============================== feedback ============================== */
 .loading { display: flex; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s7) 0; color: var(--muted); }
+.outline { animation: fade-in 0.3s 0.1s ease both; }
+.outline .rail { padding-top: 52px; } /* the row's name */
+.outline .rail-track { overflow: hidden; }
+.name-outline { width: min(45%, 220px); height: 32px; border-radius: var(--r-2); background: var(--surface-2); }
 .spinner { width: 18px; height: 18px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .empty { padding: var(--s3) 0; color: var(--muted); }
@@ -195,6 +199,8 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .long-list > .grid + .grid { margin-top: var(--s3); }
 .long-list > .grid.captioned + .grid { margin-top: var(--s4); }
 .card { display: block; min-width: 0; }
+/* Holding a poster opens Kinora's menu (js/hold.js), so the phone's own menu for links stays away. */
+@media (hover: none) { #main a[href^="#/title/"] { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } }
 .card-art { position: relative; display: block; transition: transform 0.15s ease; }
 .card:active .card-art { transform: scale(0.97); }
 .card-caption { display: flex; min-height: 20px; margin-top: var(--s1); color: var(--muted); font-size: var(--t-s); line-height: 20px; }

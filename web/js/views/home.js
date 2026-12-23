@@ -1,7 +1,7 @@
 // Home answers one question, "what do I watch next?": your next films to swipe through, then rows of ideas: some picked
 // from what you liked, then what everyone is watching, what's new, what's coming and the best there is.
 import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows, today } from '../store.js';
-import { h, icon, poster, titleHref, shelf, loading, metaLine, episodesSeen } from '../ui.js';
+import { h, icon, poster, titleHref, shelf, outline, metaLine, episodesSeen } from '../ui.js';
 import { section, sectionsFor, provider, top, trending, details, person } from '../api.js';
 import { yearToLookBack } from './year.js';
 import { accountsHere } from '../account.js';
@@ -29,7 +29,7 @@ export default async function home() {
     if (then) page.append(then);
   }
   // Your own films are on the device, so they never wait for the rows, which come from the server.
-  const box = h('div', loading());
+  const box = h('div', outline('rail'), outline('rail'));
   page.append(box);
   const filled = rows(entries, demo, showsEnabled).then((all) => box.replaceChildren(...(all.length ? all : [h('p.muted', 'Couldn’t load ideas right now.')])));
   await Promise.race([filled, new Promise((done) => { setTimeout(done, 800); })]); // usually in time, so nothing moves

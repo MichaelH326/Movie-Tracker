@@ -5,6 +5,7 @@ import {
   SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today,
 } from './store.js';
 import { attachCover } from './covers.js';
+import { pullToClose } from './pull.js';
 
 /** h('div.card#id', {onclick}, ...children) */
 export function h(tag, attrs, ...children) {
@@ -337,6 +338,12 @@ export function fold(id, title, ...body) {
 export function loading() {
   return h('div.loading', { role: 'status' }, h('span.spinner'), 'Loading');
 }
+/** For a page or a row of posters: their outlines, so what arrives takes its place instead of pushing things around. */
+export function outline(kind = 'grid') {
+  const art = Array.from({ length: kind === 'rail' ? 8 : 15 }, () => h('div.poster'));
+  const box = kind === 'rail' ? h('section.shelf.rail', h('div.rail-body', h('div.rail-track', art))) : h('div.grid', art);
+  return h('div.outline', { role: 'status', 'aria-label': 'Loading' }, box);
+}
 
 /** Every page or list with nothing to show looks the same: one sentence, then what to do next. */
 export function emptyState(text, ...actions) {
@@ -400,6 +407,7 @@ export function openDialog({ label, head, cls = '', onDismiss }, ...body) {
   dlg.addEventListener('click', (e) => { if (e.target === dlg && pressed === dlg) dismiss(); });
   dlg.addEventListener('cancel', (e) => { if (e.target === dlg) { e.preventDefault(); dismiss(); } }); // a file field inside has a cancel of its own
   window.addEventListener('hashchange', dismiss);
+  pullToClose(dlg, dismiss);
   document.body.append(dlg);
   dlg.showModal();
   return close;
@@ -598,6 +606,7 @@ export function statusPicker(media, anchor, { onDone, onShare } = {}) {
     document.querySelector('.toasts')?.replaceChildren(); // they'd cover its buttons
     menu.prepend(h('div.modal-head', { 'aria-hidden': 'true' }, about(media))); // the menu's own label says it
     document.body.append(backdrop, menu);
+    pullToClose(menu, close);
   } else {
     // Fixed to the viewport, measured off-screen first, so opening it never scrolls or shifts the page.
     Object.assign(menu.style, { position: 'fixed', left: '-9999px', top: '0px' });

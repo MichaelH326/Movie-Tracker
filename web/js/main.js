@@ -1,6 +1,7 @@
 import { subscribe, getSettings, getSync, getDevice, librarySize, updateDevice, backupDue, themeNow, libraryDamaged, damagedCopy } from './store.js';
-import { h, icon, loading, errorBox, emptyState, toast } from './ui.js';
+import { h, icon, loading, outline, errorBox, emptyState, toast } from './ui.js';
 import { downloadBackup, saveFile } from './backup.js';
+import './hold.js';
 import { findByImdb, provider, init as initCatalog } from './api.js';
 import { arriveOnHttps, leaveHttp } from './move.js';
 import { startSync, readCode, setInvitation, syncStatus, onSyncStatus } from './sync.js';
@@ -30,26 +31,28 @@ import rateView from './views/rate.js';
 import privacy from './views/privacy.js';
 import genresView, { genreView } from './views/genres.js';
 
-// Address, page, its tab, and for pages that wait for the catalog the name to show meanwhile.
+const genreName = (part) => { try { return decodeURIComponent(part); } catch { return ''; } }; // a mistyped address
+
+// Address, page, its tab, and for pages that wait for the catalog the name to show meanwhile and how their posters lie.
 const routes = [
   [/^\/?$/, home, 'home'],
-  [/^\/browse$/, browse, 'search'],
+  [/^\/browse$/, browse, 'search', '', 'grid'],
   [/^\/genres$/, genresView, 'search', 'Genres'],
-  [/^\/genre\/([^/]+)$/, genreView, 'search'],
+  [/^\/genre\/([^/]+)$/, genreView, 'search', genreName, 'rail'],
   [/^\/top$/, topView, 'search', 'Top 100'],
-  [/^\/people$/, peopleView, 'search', 'People'],
+  [/^\/people$/, peopleView, 'search', 'People', 'grid'],
   [/^\/person\/(person:[a-z0-9-]+)$/, personView, 'search'],
   [/^\/search$/, search, 'search'],
   [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, ''],
   [/^\/series$/, seriesList, 'search', 'Series'],
-  [/^\/series\/(Q\d+)$/, seriesView, 'search'],
+  [/^\/series\/(Q\d+)$/, seriesView, 'search', '', 'grid'],
   [/^\/tonight$/, tonight, 'home'],
   [/^\/poll$/, newPoll, 'home'],
   [/^\/poll\/([0-9A-Z]{8})$/, pollView, 'home'],
-  [/^\/shared$/, shared, ''],
-  [/^\/start$/, startView, 'list', 'Seen any of these?'],
+  [/^\/shared$/, shared, '', '', 'grid'],
+  [/^\/start$/, startView, 'list', 'Seen any of these?', 'grid'],
   [/^\/checklists$/, checklists, 'search', 'Checklists'],
-  [/^\/checklist\/([a-z-]+)$/, checklistView, 'search'],
+  [/^\/checklist\/([a-z-]+)$/, checklistView, 'search', '', 'grid'],
   [/^\/puzzle$/, puzzle, 'home', 'Guess the film'],
   [/^\/match$/, match, 'list'],
   [/^\/year\/(\d{4})$/, yearView, 'list'],
@@ -262,10 +265,10 @@ async function render({ keepScroll = false, restore = null } = {}) {
   else if (path !== shownPath) { keepScroll = false; restore = arriving; }
   // Overview, Cast and Episodes are parts of one page: switching leaves you where you are, with the tabs in view.
   const samePage = path === shownPath && path.startsWith('/title/');
-  let view = notFound, params = [], navKey = '', title = '';
-  for (const [re, fn, key, name] of routes) {
+  let view = notFound, params = [], navKey = '', title = '', posters = '';
+  for (const [re, fn, key, name, kind] of routes) {
     const m = path.match(re);
-    if (m) { view = fn; params = m.slice(1); navKey = key; title = name; break; }
+    if (m) { view = fn; params = m.slice(1); navKey = key; title = typeof name === 'function' ? name(params[0]) : name; posters = kind; break; }
   }
 
   const mark = (a, on) => { a.classList.toggle('active', on); a.toggleAttribute('aria-current', on); if (on) a.setAttribute('aria-current', 'page'); };
@@ -283,7 +286,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
   const spin = setTimeout(() => {
     if (token !== renderToken || keepScroll || landed) return;
     const early = samePage ? null : view.preview?.({ params, query });
-    main.replaceChildren(early || (title ? h('div.page', h('header.page-head', h('h1', title)), loading()) : loading()));
+    main.replaceChildren(early || (title || posters ? h('div.page', h('header.page-head', title ? h('h1', title) : h('div.name-outline')), posters === 'rail' ? [outline('rail'), outline('rail')] : posters ? outline() : loading()) : loading()));
     frame(path); // with the way back in place, a slow page can be left again
     if (!early || restore) return;
     previewed = true;
@@ -412,6 +415,14 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) {
     e.preventDefault();
     searchInput.focus();
+  }
+  // Down from the search field goes through the results, and up from the first one goes back to it.
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.altKey && !document.querySelector('.picker, dialog[open]')) {
+    const stops = [searchInput, ...main.querySelectorAll('.result-link')], at = stops.indexOf(document.activeElement);
+    const next = at < 0 ? null : stops[at + (e.key === 'ArrowDown' ? 1 : -1)];
+    if (!next) return;
+    e.preventDefault();
+    next.focus({ preventScroll: next === searchInput });
   }
 });
 
