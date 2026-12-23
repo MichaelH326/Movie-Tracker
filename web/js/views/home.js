@@ -1,6 +1,6 @@
 // Home answers one question, "what do I watch next?": your next films to swipe through, then rows of ideas: some picked
 // from what you liked, then what everyone is watching, what's new, what's coming and the best there is.
-import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows } from '../store.js';
+import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows, today } from '../store.js';
 import { h, icon, poster, titleHref, shelf, loading, metaLine, episodesSeen } from '../ui.js';
 import { section, sectionsFor, provider, top, trending, details, person } from '../api.js';
 import { yearToLookBack } from './year.js';
@@ -24,7 +24,9 @@ export default async function home() {
   else {
     if (next.length) page.append(upNext(next));
     const year = yearToLookBack();
-    page.append(h('div.actions.home-actions', h('a.btn-ghost', { href: '#/tonight' }, 'Pick for me'), year && h('a.btn-ghost', { href: `#/year/${year}` }, `Your ${year}`)));
+    page.append(h('div.actions.home-actions', h('a.btn-ghost', { href: '#/tonight' }, 'Pick for me'), h('a.btn-ghost', { href: '#/puzzle' }, 'Puzzle'), year && h('a.btn-ghost', { href: `#/year/${year}` }, `Your ${year}`)));
+    const then = onThisDay(entries);
+    if (then) page.append(then);
   }
   // Your own films are on the device, so they never wait for the rows, which come from the server.
   const box = h('div', loading());
@@ -126,12 +128,22 @@ function upNext(list) {
     about);
 }
 
+/** A film you watched on this date in another year: your favorite of them, when there are several. */
+export function onThisDay(entries, now = today()) {
+  const [e] = entries.filter((x) => x.status === 'completed' && x.finishedAt?.slice(4) === now.slice(4) && x.finishedAt < now)
+    .sort((a, b) => b.score - a.score || b.favorite - a.favorite || b.finishedAt.localeCompare(a.finishedAt));
+  if (!e) return null;
+  const years = now.slice(0, 4) - e.finishedAt.slice(0, 4);
+  return h('a.on-this-day', { href: titleHref(e.media) }, poster(e.media, 'xs'),
+    h('span.cell-title', h('span.muted.small', years === 1 ? 'One year ago today, you watched' : `${years} years ago today, you watched`), h('span.t', e.media.title)), icon('chevron'));
+}
+
 /** First visit, while the library is empty: what Kinora is for, and how to start. */
 function welcome() {
   return h('section.welcome',
     h('h2.title', 'Keep track of the movies you watch'),
     h('div.actions',
-      h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:search')) }, 'Find a movie'),
+      h('a.btn', { href: '#/start' }, 'Add films you’ve seen'),
       h('a.btn-text', { href: '#/settings?at=import' }, 'Import my list')),
     !getSync()?.account && accountsHere() && h('p.muted.small', h('a.link', { href: '#/signin' }, 'Sign in'), ' to keep your library on every device.'));
 }

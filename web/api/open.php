@@ -1,5 +1,5 @@
 <?php
-// Links people share: /film/Q44578, /list?n=Name&f=44578.t82 and /poll/CODE (web/js/share.js; web/.htaccess sends them
+// Links people share: /film/Q44578, /list?n=Name&f=44578.t82, /poll/CODE, /match?n=Name&r=… and /puzzle (web/js/share.js; web/.htaccess sends them
 // here). The app lives after a # that never reaches the server, so a message app would show every link the same. This
 // page carries the name and poster for the preview, and moves people on to the app. server/open.mjs is the same for Node.
 declare(strict_types=1);
@@ -33,6 +33,16 @@ function open_link(string $path): void {
       $title = "{$p['name']}: vote on what to watch";
       $about = $names;
     }
+  } elseif ($path === 'puzzle') {
+    $to = '/#/puzzle';
+    $title = 'Guess today’s film';
+    $about = 'One blurred poster, six guesses. A new film every day.';
+  } elseif ($path === 'match') {
+    $name = is_string($_GET['n'] ?? null) ? mb_substr(trim($_GET['n']), 0, 30) : '';
+    $r = is_string($_GET['r'] ?? null) && preg_match('/^[1-9a][0-9a-z]{1,8}(\.[1-9a][0-9a-z]{1,8}){0,249}$/D', $_GET['r']) ? $_GET['r'] : '';
+    $to = '/#/match?' . http_build_query(['n' => $name, 'r' => $r], '', '&', PHP_QUERY_RFC3986);
+    $title = $name === '' ? 'Do we like the same films?' : "Do you and $name like the same films?";
+    $about = 'Compare your film ratings on Kinora. No account needed.';
   }
   $e = fn(string $s) => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
   if (mb_strlen($about) > 200) $about = mb_substr($about, 0, 199) . '…';

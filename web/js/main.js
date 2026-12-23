@@ -21,6 +21,10 @@ import { seriesView, seriesList } from './views/series.js';
 import { newPoll, pollView } from './views/poll.js';
 import yearView from './views/year.js';
 import shared from './views/shared.js';
+import startView from './views/start.js';
+import { checklists, checklistView } from './views/checklists.js';
+import puzzle from './views/puzzle.js';
+import match from './views/match.js';
 import genresView, { genreView } from './views/genres.js';
 
 const routes = [
@@ -39,6 +43,11 @@ const routes = [
   [/^\/poll$/, newPoll, 'home'],
   [/^\/poll\/([0-9A-Z]{8})$/, pollView, 'home'],
   [/^\/shared$/, shared, ''],
+  [/^\/start$/, startView, 'list'],
+  [/^\/checklists$/, checklists, 'search'],
+  [/^\/checklist\/([a-z-]+)$/, checklistView, 'search'],
+  [/^\/puzzle$/, puzzle, 'home'],
+  [/^\/match$/, match, 'list'],
   [/^\/year\/(\d{4})$/, yearView, 'list'],
   [/^\/list$/, library, 'list'],
   [/^\/stats$/, stats, 'list'],

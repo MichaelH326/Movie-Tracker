@@ -80,7 +80,8 @@ export default async function stats() {
   page.append(h('section.summary', tiles.map(([l, v]) => h('div.stat', h('div.stat-value', v), h('div.stat-label', l)))));
 
   const [year] = yearsWatched();
-  if (year) page.append(h('a.fold-link.year-link', { href: `#/year/${year}` }, `Your ${year} in film`, icon('chevron')));
+  page.append(h('div.year-link', year && h('a.fold-link', { href: `#/year/${year}` }, `Your ${year} in film`, icon('chevron')),
+    h('a.fold-link', { href: '#/match' }, 'Compare your taste with a friend', icon('chevron'))));
 
   const inEach = h('ul.plain-list', STATUS_ORDER.filter((s) => st.byStatus[s]).map((s) =>
     h('li', h('a', { href: inLibrary({ status: s }) }, statusLabel(s, showsEnabled ? 'tv' : 'movie'), h('span.muted', st.byStatus[s])))));

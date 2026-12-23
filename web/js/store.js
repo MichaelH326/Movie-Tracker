@@ -156,7 +156,7 @@ export function today(now = new Date()) {
  * Create or update an entry. Handles the bookkeeping a tracker should do for you:
  * start/finish dates, auto-complete at the last episode, activity log lines.
  */
-export function saveEntry(media, patch, { quiet = false } = {}) {
+export function saveEntry(media, patch, { quiet = false, undated = false } = {}) {
   const prev = state.entries[media.id];
   const now = Date.now();
   const entry = {
@@ -183,7 +183,7 @@ export function saveEntry(media, patch, { quiet = false } = {}) {
   }
   if (entry.status === 'completed') {
     if (entry.media.type === 'tv' && total) entry.progress = total;
-    if (!entry.finishedAt) entry.finishedAt = today();
+    if (!entry.finishedAt && !undated && prev?.status !== 'completed') entry.finishedAt = today(); // seen before, day unknown: it stays unknown
   }
   // A film starts and ends the same day, so moving that day moves both. Seeing it again keeps the first date.
   if (entry.media.type === 'movie' && prev?.startedAt && prev.startedAt === prev.finishedAt && entry.startedAt === prev.startedAt && entry.rewatches === prev.rewatches) entry.startedAt = entry.finishedAt;

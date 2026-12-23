@@ -3,7 +3,7 @@
 import { getEntries, getSettings } from '../store.js';
 import { h, icon, poster, titleHref, metaLine, toast, emptyState } from '../ui.js';
 import { search, titles } from '../api.js';
-import { createPoll, getPoll, vote, addFilm, setOpen, deletePoll, tally, myKey, MOST_FILMS } from '../polls.js';
+import { createPoll, getPoll, vote, addFilm, setOpen, deletePoll, tally, myKey, calendars, MOST_FILMS } from '../polls.js';
 import { shareLink, pollLink, openSheet, shareable } from '../share.js';
 
 const known = new Map(); // films by id, so a refresh every few seconds doesn't ask for them again
@@ -14,7 +14,7 @@ async function filmsOf(ids) {
 }
 
 /** A poster that's picked by tapping it, with its name, since it may be one you don't know. */
-function pickCard(m, on, onchange) {
+export function pickCard(m, on, onchange) {
   const b = h('button.pick-film', { type: 'button', 'aria-pressed': String(on), onclick: () => {
     if (onchange(b.getAttribute('aria-pressed') !== 'true') === false) return;
     b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
@@ -43,7 +43,7 @@ function findFilm(take) {
 
 let draft = null; // kept while the app is open, so looking something up doesn't lose the choice
 export async function newPoll() {
-  draft ||= { name: 'Movie night', picks: [], extra: [] };
+  draft ||= { name: 'Movie night', when: '', picks: [], extra: [] };
   const mine = getEntries().filter((e) => (e.status === 'planning' || e.status === 'watching') && shareable(e.id)).sort((a, b) => b.createdAt - a.createdAt).slice(0, 60).map((e) => e.media);
   const grid = h('div.grid.captioned.pick-grid');
   const button = h('button.btn', { type: 'submit' });
@@ -65,24 +65,35 @@ export async function newPoll() {
     label();
   };
   const name = h('input', { type: 'text', value: draft.name, maxLength: 60, required: true, autocomplete: 'off', oninput: () => { draft.name = name.value; } });
+  const local = (d) => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  const when = h('input', { type: 'datetime-local', value: draft.when, min: local(new Date()), oninput: () => { draft.when = when.value; } });
   draw();
   return h('form.page.poll', { onsubmit: async (e) => {
     e.preventDefault();
     button.disabled = true;
     button.textContent = 'Creating…';
     try {
-      const poll = await createPoll({ name: name.value.trim() || 'Movie night', films: draft.picks });
+      const poll = await createPoll({ name: name.value.trim() || 'Movie night', starts: draft.when ? `${new Date(draft.when).toISOString().slice(0, 16)}Z` : '', films: draft.picks });
       draft = null;
       location.replace(`#/poll/${poll.code}`); // Back leads past the form
     } catch (err) { toast(err.message); label(); }
   } },
   h('header.page-head', h('h1', 'New poll')),
-  h('label.field.poll-name', h('span.field-label', 'What’s it for?'), name),
+  h('div.poll-fields', h('label.field', h('span.field-label', 'What’s it for?'), name), h('label.field', h('span.field-label', 'When? (optional)'), when)),
   h('p.muted', mine.length ? 'Tap the films to vote on. These are from your list.' : 'Add the films to vote on.'),
   grid, h('div.stick', button));
 }
 
 // ---------- the poll ----------
+
+/** "Sat, Dec 26, 7:00 PM", in the reader's own time zone. */
+const dayAndTime = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+function addToCalendar(poll) {
+  const { google, file } = calendars(poll, pollLink(poll.code));
+  const close = openSheet('Add to calendar', h('div.sheet-form',
+    h('a.btn-ghost', { href: file, onclick: () => setTimeout(() => close(), 300) }, 'Apple or another calendar'),
+    h('a.btn-ghost', { href: google, target: '_blank', rel: 'noopener', onclick: () => setTimeout(() => close(), 300) }, 'Google Calendar')));
+}
 
 const choices = new Map(); // code → films tapped but not sent yet
 const REFRESH = 8000;
@@ -99,7 +110,7 @@ export async function pollView({ params: [code] }) {
     const byId = new Map(films.map((m) => [m.id, m]));
     const voting = poll.open && (mode === 'vote' || (mode === '' && !poll.mine));
     const n = poll.voters;
-    const head = h('header.page-head', h('div', h('h1', poll.name), h('p.facts', !poll.open ? 'Ended' : n ? `${n} ${n === 1 ? 'person has' : 'people have'} voted` : 'No votes yet')),
+    const head = h('header.page-head', h('div', h('h1', poll.name), h('p.facts', poll.starts && h('span', dayAndTime(poll.starts)), h('span', !poll.open ? 'Ended' : n ? `${n} ${n === 1 ? 'person has' : 'people have'} voted` : 'No votes yet'))),
       poll.open && h('button.btn-ghost', { type: 'button', onclick: () => shareLink(`${poll.name}: vote on what to watch`, pollLink(code)) }, 'Invite'));
     root.replaceChildren(head, ...(voting ? ballot(films) : results(byId)));
   }
@@ -150,6 +161,7 @@ export async function pollView({ params: [code] }) {
       h('div.poll-results', rest.map(row)),
       h('div.actions.poll-actions',
         poll.open && h(poll.mine ? 'button.btn-ghost' : 'button.btn', { type: 'button', onclick: () => { mode = 'vote'; draw(); } }, poll.mine ? 'Change my vote' : 'Vote'),
+        poll.starts && Date.parse(poll.starts) > Date.now() && h('button.btn-ghost', { type: 'button', onclick: () => addToCalendar(poll) }, 'Add to calendar'),
         myKey(code) && h('button.btn-text', { type: 'button', onclick: run(async () => { poll = await setOpen(code, !poll.open); mode = ''; await draw(); }) }, poll.open ? 'End the poll' : 'Open it again'),
         myKey(code) && !poll.open && h('button.btn-text.danger', { type: 'button', onclick: run(async () => { await deletePoll(code); location.hash = '#/tonight'; toast('Poll deleted'); }) }, 'Delete')),
     ].filter(Boolean);
