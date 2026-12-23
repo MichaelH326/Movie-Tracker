@@ -11,7 +11,7 @@ import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { openDb } from '../server/db.mjs';
-import { buildPeople } from '../server/people.mjs';
+import { buildPeople, personId } from '../server/people.mjs';
 import { listFilms, allDates, firstDate, ingestFilmDetails } from './ingest/wikidata.mjs';
 import { enrichFromWikipedia } from './ingest/wikipedia.mjs';
 import { fillFromInfoboxes } from './ingest/infobox.mjs';
@@ -54,7 +54,8 @@ export function* statements(db) {
 
 /** Someone who died isn't "is an American actor" the next day. People who aren't in the catalog match nothing. */
 export const farewells = (people) => people.map((p) =>
-  `UPDATE {P}people SET died = ${esc(p.died)}, description = IFNULL(${esc(p.description)}, description), bio = ${esc(trim(p.bio, 1500))} WHERE qid = ${esc(p.qid)}`);
+  `UPDATE {P}people SET died = ${esc(p.died)}, description = IFNULL(${esc(p.description)}, description), bio = ${esc(trim(p.bio, 1500))}
+   WHERE id = ${esc(personId(p.article.replace(/ \(.*\)$/, '')))} AND qid = ${esc(p.qid)}`); // by id, which has an index
 
 /** Shows still being made that TVmaze changed something about this week, with their seasons as they are now. */
 async function showsWithNews(db) {
