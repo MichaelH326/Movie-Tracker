@@ -30,26 +30,27 @@ import rateView from './views/rate.js';
 import privacy from './views/privacy.js';
 import genresView, { genreView } from './views/genres.js';
 
+// Address, page, its tab, and for pages that wait for the catalog the name to show meanwhile.
 const routes = [
   [/^\/?$/, home, 'home'],
   [/^\/browse$/, browse, 'search'],
-  [/^\/genres$/, genresView, 'search'],
+  [/^\/genres$/, genresView, 'search', 'Genres'],
   [/^\/genre\/([^/]+)$/, genreView, 'search'],
-  [/^\/top$/, topView, 'search'],
-  [/^\/people$/, peopleView, 'search'],
+  [/^\/top$/, topView, 'search', 'Top 100'],
+  [/^\/people$/, peopleView, 'search', 'People'],
   [/^\/person\/(person:[a-z0-9-]+)$/, personView, 'search'],
   [/^\/search$/, search, 'search'],
   [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, ''],
-  [/^\/series$/, seriesList, 'search'],
+  [/^\/series$/, seriesList, 'search', 'Series'],
   [/^\/series\/(Q\d+)$/, seriesView, 'search'],
   [/^\/tonight$/, tonight, 'home'],
   [/^\/poll$/, newPoll, 'home'],
   [/^\/poll\/([0-9A-Z]{8})$/, pollView, 'home'],
   [/^\/shared$/, shared, ''],
-  [/^\/start$/, startView, 'list'],
-  [/^\/checklists$/, checklists, 'search'],
+  [/^\/start$/, startView, 'list', 'Seen any of these?'],
+  [/^\/checklists$/, checklists, 'search', 'Checklists'],
   [/^\/checklist\/([a-z-]+)$/, checklistView, 'search'],
-  [/^\/puzzle$/, puzzle, 'home'],
+  [/^\/puzzle$/, puzzle, 'home', 'Guess the film'],
   [/^\/match$/, match, 'list'],
   [/^\/year\/(\d{4})$/, yearView, 'list'],
   [/^\/list$/, library, 'list'],
@@ -261,10 +262,10 @@ async function render({ keepScroll = false, restore = null } = {}) {
   else if (path !== shownPath) { keepScroll = false; restore = arriving; }
   // Overview, Cast and Episodes are parts of one page: switching leaves you where you are, with the tabs in view.
   const samePage = path === shownPath && path.startsWith('/title/');
-  let view = notFound, params = [], navKey = '';
-  for (const [re, fn, key] of routes) {
+  let view = notFound, params = [], navKey = '', title = '';
+  for (const [re, fn, key, name] of routes) {
     const m = path.match(re);
-    if (m) { view = fn; params = m.slice(1); navKey = key; break; }
+    if (m) { view = fn; params = m.slice(1); navKey = key; title = name; break; }
   }
 
   const mark = (a, on) => { a.classList.toggle('active', on); a.toggleAttribute('aria-current', on); if (on) a.setAttribute('aria-current', 'page'); };
@@ -282,7 +283,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
   const spin = setTimeout(() => {
     if (token !== renderToken || keepScroll || landed) return;
     const early = samePage ? null : view.preview?.({ params, query });
-    main.replaceChildren(early || loading());
+    main.replaceChildren(early || (title ? h('div.page', h('header.page-head', h('h1', title)), loading()) : loading()));
     frame(path); // with the way back in place, a slow page can be left again
     if (!early || restore) return;
     previewed = true;
