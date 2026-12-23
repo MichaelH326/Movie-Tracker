@@ -38,25 +38,45 @@ export function normalizeGenres(labels, max = 4) {
     .slice(0, max);
 }
 
+/** What a summary's first sentence calls the film: "is a 1979 science fiction horror film directed by" → the two genres, in that order. */
+export function leadGenres(overview = '') {
+  const [, words = ''] = (overview || '').slice(0, 700).match(/\b(?:is|was) (?:an? |the )?(?=\d{4}|[A-Za-z])(.{0,220}?)(?=\b(?:films?|movie|directed|written|co-|produced|based|starring|about|that|which|who|from|by)\b|[.;]|$)/i) || [];
+  // "Psychological" says thriller only as a source's label: American Beauty is a "psychological drama".
+  const text = words.replace(/psychological/gi, '').replace(/\bperiod\b/gi, 'period piece');
+  return RULES.map(([re, g]) => [text.search(re), g]).filter(([at]) => at >= 0).sort((x, y) => x[0] - y[0]).map(([, g]) => g);
+}
+
+// Wikidata lists every genre anyone ever gave a film: Monsters, Inc. as horror, Terminator 2 as comedy. Next to what the
+// summary calls a film, only
+// the ones that rarely mislead are added, or that go with it.
+const MILD = new Set(['Drama', 'Adventure', 'Family', 'Fantasy', 'Romance', 'Mystery', 'History', 'Science Fiction', 'Thriller']);
+const BESIDE = { Action: ['Science Fiction', 'Adventure'], War: ['History', 'Drama', 'Romance'], Crime: ['Drama', 'Thriller', 'Action'], Comedy: ['Science Fiction', 'Adventure'] };
+export function genresOf(lead, listed) {
+  if (!lead.length) return listed.slice(0, 4);
+  const more = listed.filter((g) => !lead.includes(g) && (MILD.has(g) || (lead.length === 1 || g !== 'Comedy') && BESIDE[g]?.includes(lead[0]))).slice(0, Math.max(0, 3 - lead.length));
+  const family = listed.includes('Family') ? ['Family'] : [];
+  return [...new Set([...lead.slice(0, 4), ...more, ...family])].slice(0, 5);
+}
+
 /**
- * Re-derive genres from the stored raw source labels (no network). Also uses the one-line description and
- * the first sentence of the summary, because Wikidata often marks animation and documentaries through the
- * film's type ("animated feature film") rather than its genre.
+ * Settle films' genres (no network): what their summaries call them, then the source's labels. Also uses the one-line
+ * description, because Wikidata often marks animation and documentaries through the film's type ("animated feature film")
+ * rather than its genre. A database made from the export has no labels; there the genres it has stand in for them.
  */
 export function refineGenres(db) {
-  const rows = db.prepare("SELECT id, genres_raw, description, overview FROM titles WHERE type = 'movie' AND genres_raw IS NOT NULL").all();
+  const rows = db.prepare("SELECT id, genres, genres_raw, description, overview FROM titles WHERE type = 'movie'").all();
   const upd = db.prepare('UPDATE titles SET genres = ? WHERE id = ?');
-  const del = db.prepare('DELETE FROM title_genres WHERE title_id = ?');
+  const del = db.prepare(`DELETE FROM title_genres WHERE title_id = ? AND genre IN (${GENRES.map(() => '?').join(',')})`);
   const ins = db.prepare('INSERT OR IGNORE INTO title_genres (title_id, genre) VALUES (?, ?)');
   db.exec('BEGIN');
   for (const r of rows) {
-    const raw = JSON.parse(r.genres_raw || '[]');
-    const lead = `${r.description || ''} ${(r.overview || '').split('. ')[0]}`;
-    if (/\banimated\b|\banimation\b/i.test(lead)) raw.unshift('animated film');
-    if (/\bdocumentary\b/i.test(lead)) raw.unshift('documentary film');
-    const genres = normalizeGenres(raw);
+    const about = `${r.description || ''} ${(r.overview || '').split('. ')[0]}`;
+    const kinds = [/\banimated\b|\banimation\b/i.test(about) && 'animated film', /\bdocumentary\b/i.test(about) && 'documentary film'].filter(Boolean);
+    const listed = r.genres_raw ? normalizeGenres([...kinds, ...JSON.parse(r.genres_raw)]) : [...new Set([...normalizeGenres(kinds), ...JSON.parse(r.genres || '[]')])];
+    const lead = leadGenres(r.overview);
+    const genres = genresOf(lead.length ? [...new Set([...normalizeGenres(kinds), ...lead])] : lead, listed);
     upd.run(JSON.stringify(genres), r.id);
-    del.run(r.id);
+    del.run(r.id, ...GENRES);
     for (const g of genres) ins.run(r.id, g);
   }
   db.exec('COMMIT');
@@ -120,7 +140,16 @@ export function subgenresOf(labels, max = 6) {
   return out.slice(0, max);
 }
 
-/** Store subgenres for every title (titles.subgenres and title_genres). Run after refineGenres, which resets genres. */
+// A few labels are given too freely, so the film's genres or its summary have to agree.
+const NEEDS = { 'Black Comedy': ['Comedy'], 'Romantic Comedy': ['Comedy', 'Romance'], 'Satire & Parody': ['Comedy'], Musical: ['Music'], Slasher: ['Horror', 'Thriller'], Noir: ['Crime', 'Thriller', 'Mystery', 'Drama'] };
+const SAID = { Superhero: /superhero|supervillain|comics?\b|marvel|\bdc\b/i, 'Martial Arts': /martial|kung|karate|judo|samurai|ninja|wuxia|sword|swords|fighter|assassin/i };
+const fits = (r) => {
+  const genres = JSON.parse(r.genres || '[]');
+  return (s) => (NEEDS[s] || []).every((g, i, all) => (s === 'Romantic Comedy' ? genres.includes(g) : i > 0 || all.some((x) => genres.includes(x))))
+    && (!SAID[s] || !r.overview || r.type !== 'movie' || SAID[s].test(r.overview));
+};
+
+/** Store subgenres for every title (titles.subgenres and title_genres). Run after refineGenres. Without labels, those it has are kept if they fit. */
 export function deriveSubgenres(db) {
   const cols = new Set(db.prepare('PRAGMA table_info(titles)').all().map((c) => c.name));
   if (!cols.has('subgenres')) db.exec('ALTER TABLE titles ADD COLUMN subgenres TEXT');
@@ -130,8 +159,9 @@ export function deriveSubgenres(db) {
   let tagged = 0;
   db.exec('BEGIN');
   clear.run(...SUBGENRE_NAMES);
-  for (const r of db.prepare('SELECT id, genres_raw FROM titles').iterate()) {
-    const subs = subgenresOf(JSON.parse(r.genres_raw || '[]'));
+  for (const r of db.prepare('SELECT id, type, genres, genres_raw, overview, subgenres FROM titles').all()) {
+    const all = r.genres_raw ? subgenresOf(JSON.parse(r.genres_raw)) : JSON.parse(r.subgenres || '[]');
+    const subs = r.type === 'movie' ? all.filter(fits(r)) : all;
     upd.run(subs.length ? JSON.stringify(subs) : null, r.id);
     for (const s of subs) ins.run(r.id, s);
     if (subs.length) tagged++;

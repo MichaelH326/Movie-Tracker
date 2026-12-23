@@ -6,6 +6,9 @@ import { getJSON, chunk, log } from './http.mjs';
 const API = 'https://en.wikipedia.org/w/api.php';
 const EVERYONE = 6000; // readers a day that count as 100: what the best known films have
 
+// Read about as history. They can be found, but nothing should suggest them.
+const HATE = /^[^.]{0,250}\b(nazi|antisemitic)\b[^.]{0,60}\bpropaganda\b/i;
+
 /** Popularity from both, 0–100. Unread or without an English article, a film keeps a good part of what it had. */
 export const popularityOf = (editions, readers) => Math.round(10 * (editions * 0.5 + 50 * Math.min(1, Math.log1p(readers) / Math.log1p(EVERYONE)))) / 10;
 
@@ -33,14 +36,14 @@ export async function readersOf(articles) {
 /** Once for a database: its films' popularity comes from Wikidata alone until then. `known` holds answers from before, by id. */
 export async function filmReaders(db, known = {}) {
   if (getMeta(db, 'readers')) { log('readers: counted already'); return; }
-  const films = db.prepare("SELECT id, enwiki, popularity FROM titles WHERE type = 'movie'").all();
+  const films = db.prepare("SELECT id, enwiki, popularity, overview FROM titles WHERE type = 'movie'").all();
   const asked = films.filter((f) => f.enwiki && known[f.id] === undefined);
   for (const part of chunk(asked, 50)) {
     const found = await readersOf(part.map((f) => f.enwiki));
     for (const f of part) known[f.id] = found.get(f.enwiki);
   }
   const update = db.prepare('UPDATE titles SET popularity = ? WHERE id = ?');
-  transaction(db, () => { for (const f of films) update.run(popularityOf(f.popularity, known[f.id] || 0), f.id); });
+  transaction(db, () => { for (const f of films) update.run(Math.min(HATE.test(f.overview) ? 30 : 100, popularityOf(f.popularity, known[f.id] || 0)), f.id); });
   setMeta(db, 'readers', new Date().toISOString().slice(0, 10));
   log(`readers: ${films.filter((f) => known[f.id] !== undefined).length} of ${films.length} films`);
 }

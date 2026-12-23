@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { normalizeGenres } from '../scripts/ingest/genres.mjs';
+import { normalizeGenres, leadGenres, genresOf } from '../scripts/ingest/genres.mjs';
 import { openDb, upsertTitle, recordSource, rebuildSearch } from '../server/db.mjs';
 import { buildPeople, personId } from '../server/people.mjs';
 
@@ -145,4 +145,14 @@ test('api: people ranking, search, and person ids on title pages', async () => {
   const title = (await get('/title/movie:Q25188')).body;
   assert.equal(title.cast[0].personId, 'person:leonardo-dicaprio');
   assert.equal(title.crew[0].personId, 'person:christopher-nolan');
+});
+
+test('what a summary calls a film settles its genres', () => {
+  const settle = (overview, listed) => genresOf(leadGenres(overview), listed);
+  assert.deepEqual(settle('Alien is a 1979 science fiction horror film directed by Ridley Scott, a war of nerves.', ['Horror', 'Science Fiction', 'Thriller', 'Action']), ['Science Fiction', 'Horror', 'Thriller']);
+  assert.deepEqual(settle('Monsters, Inc. is a 2001 American animated fantasy comedy film directed by Pete Docter.', ['Animation', 'Horror', 'Fantasy', 'Comedy']), ['Animation', 'Fantasy', 'Comedy']);
+  assert.deepEqual(settle('Star Wars is a 1977 American epic space opera film written by George Lucas.', ['Science Fiction', 'Action', 'Adventure']), ['Science Fiction', 'Action', 'Adventure']);
+  assert.deepEqual(settle('Presumed Innocent is a 1990 American legal thriller based on the 1987 romance novel.', ['Mystery']), ['Crime', 'Thriller', 'Mystery']);
+  assert.deepEqual(settle('Up is a 2009 film directed by Pete Docter.', ['Adventure', 'Horror']), ['Adventure', 'Horror'], 'nothing said: as listed');
+  assert.deepEqual(settle(null, ['Drama']), ['Drama']);
 });
