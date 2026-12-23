@@ -536,12 +536,6 @@ export function openEditor(media, draft) {
   } }, editor);
 }
 
-export function progressBar(entry) {
-  const total = entry.media.episodes;
-  const pct = total ? Math.round((entry.progress / total) * 100) : 0;
-  return h('div.bar', { title: `${entry.progress}/${total || '?'}` }, h('span', { style: { width: pct + '%' } }));
-}
-
 /** How far into a show: "12 of 73 episodes". */
 export const episodesSeen = (e) => (e.media.episodes ? `${e.progress} of ${e.media.episodes} episodes` : `${e.progress} episodes watched`);
 

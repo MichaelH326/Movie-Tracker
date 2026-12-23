@@ -64,6 +64,10 @@ let html = await readFile('dist/site/index.html', 'utf8');
 html = swap(html, 'href="css/app.css"', `href="${A}/css/app.css"`, 'the stylesheet in index.html');
 html = swap(html, 'src="js/main.js"', `src="${A}/js/main.js"`, 'the script in index.html');
 html = swap(html, '<script src="js/boot.js"></script>', '<!--boot-->', 'boot.js in index.html').replace('<!--boot-->', () => `<script>\n${boot}\n</script>`);
+// Only the site's own scripts run, whatever text ends up on a page: the two files, the one above by its fingerprint, and
+// Google's, which signing in needs. It's in the page because the host may not send headers.
+const allowed = `'self' 'sha256-${createHash('sha256').update(`\n${boot}\n`).digest('base64')}' https://apis.google.com https://www.google.com https://www.gstatic.com`;
+html = swap(html, '<meta charset="utf-8">', `<meta charset="utf-8">\n  <meta http-equiv="Content-Security-Policy" content="script-src ${allowed}; object-src 'none'; base-uri 'self'">`, 'the charset in index.html');
 // The site's own address (KINORA_URL, like https://kinora.xo.je), for search engines and link previews. Every page names it,
 // so http and https count as one site. robots.txt points to the list of pages, which needs the PHP API (web/api/open.php).
 const home = (process.env.KINORA_URL || '').replace(/\/+$/, '');

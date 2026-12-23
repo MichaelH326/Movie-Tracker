@@ -32,6 +32,8 @@ AddCharset utf-8 .js .css .json .webmanifest
 
 # Files can change with each update, so browsers check back; the service worker handles offline.
 <IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set Referrer-Policy "strict-origin-when-cross-origin"
   <FilesMatch "\.(html|js|css|json|webmanifest)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
