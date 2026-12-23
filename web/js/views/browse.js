@@ -89,7 +89,7 @@ export default async function browse({ query }) {
     return unseen ? { ...res, items: res.items.filter((m) => getEntry(m.id)?.status !== 'completed') } : res;
   };
   let res = await loadPages(load, query.page);
-  while (!res.items.length && res.page < Math.min(res.totalPages, 10)) res = await loadPages(load, res.page + 1); // seen everything so far
+  while (unseen && res.items.length < 18 && res.page < Math.min(res.totalPages, 10)) res = await loadPages(load, res.page + 1); // enough to fill a screen, for someone who has seen most of them
   const grid = cardGrid(res.items, 'No titles match these filters.');
   root.append(grid, showMore({ ...res, load, add: (items) => grid.append(...items.map((m) => card(m))), hrefFor: (page) => href({ page }) }) || '');
   return root;
