@@ -75,6 +75,8 @@ export async function ingestShows(db, shows, { detailLimit = 1000 } = {}) {
         const seasons = new Map();
         for (const e of eps) seasons.set(e.season, (seasons.get(e.season) || 0) + 1);
         row.episodes = eps.length;
+        // TVmaze counts specials: Breaking Bad would have ended with the film six years later.
+        if (row.extra.ended) row.extra.ended = eps.map((e) => e.airdate || '').sort().at(-1) || row.extra.ended;
         row.seasons = seasons.size;
         row.seasonList = [...seasons].sort((a, b) => a[0] - b[0]).map(([n, count]) => ({ n, episodes: count, name: `Season ${n}` }));
       }

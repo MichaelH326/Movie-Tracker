@@ -34,6 +34,7 @@ const FEWEST = 20;     // fewer films than this means something went wrong at th
 const keep = (c) => `${c} = IFNULL(${c}, VALUES(${c}))`;       // only if there was nothing
 const renew = (c) => `${c} = IFNULL(VALUES(${c}), ${c})`;      // unless there's nothing new
 const longer = (c) => `${c} = IF(CHAR_LENGTH(VALUES(${c})) > CHAR_LENGTH(IFNULL(${c}, '')), VALUES(${c}), ${c})`;
+const ENDED = "JSON_UNQUOTE(JSON_EXTRACT(VALUES(extra), '$.ended'))";
 export const UPDATES = {
   titles: [...['title', 'year', 'date', 'runtime', 'overview', 'description'].map(renew),
     // A show comes without its Wikipedia article here, so without its readers.
@@ -41,8 +42,9 @@ export const UPDATES = {
     ...['poster_credit', 'poster', 'imdb_id', 'tmdb_id', 'enwiki', 'director'].map(keep),
     ...['seasons', 'episodes', 'season_json', 'status', 'network'].map(renew),
     'rating = IFNULL(VALUES(rating), rating)',
-    // A show's has links to where it's streaming that TVmaze doesn't know.
-    "extra = IF(type = 'movie' AND CHAR_LENGTH(VALUES(extra)) > CHAR_LENGTH(IFNULL(extra, '')), VALUES(extra), extra)",
+    // A show's has links to where it's streaming that TVmaze doesn't know, so only the day it ended is taken over.
+    `extra = IF(type = 'movie', IF(CHAR_LENGTH(VALUES(extra)) > CHAR_LENGTH(IFNULL(extra, '')), VALUES(extra), extra),
+      IF(${ENDED} LIKE '____-__-__', JSON_SET(IFNULL(extra, '{}'), '$.ended', ${ENDED}), extra))`,
     ...['cast_json', 'crew_json', 'search_title', 'search_text'].map(longer)].join(', '),
   people: '', title_genres: '', credits: '', sources: '',
 };
