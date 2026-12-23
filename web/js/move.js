@@ -8,7 +8,7 @@ import { cleanLibrary } from './sync.js';
 
 const DAMAGED = 'kinora:v1:damaged'; // see load() in store.js
 const MAX = 1_500_000;      // Chrome refuses addresses over 2 MB
-const KEEP = ['theme', 'defaultListView', 'tmdbKey'];
+const KEEP = ['theme', 'libraryView', 'tmdbKey'];
 
 const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 export async function packMove(data) {

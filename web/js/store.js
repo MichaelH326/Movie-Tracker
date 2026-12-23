@@ -26,7 +26,7 @@ const DEFAULT_SETTINGS = {
   serverUrl: '',          // Kinora server; empty = same origin (or localhost:8787 inside the extension)
   tmdbKey: '',
   theme: 'dark',
-  defaultListView: 'rows',
+  libraryView: 'grid',     // grid | rows
 };
 
 // About this browser rather than the library, so it's never exported or restored.
@@ -43,7 +43,7 @@ const DEFAULT_DEVICE = {
 // Preferences that belong to the library and travel with it when syncing. The rest are about this device.
 const SYNCED_PREFS = ['showsEnabled', 'scoreFormat'];
 // An account is one person's, so how they like Kinora to look goes along too. Not the TMDB key, which is a secret.
-const ACCOUNT_PREFS = [...SYNCED_PREFS, 'theme', 'defaultListView'];
+const ACCOUNT_PREFS = [...SYNCED_PREFS, 'theme', 'libraryView'];
 const prefsFor = (sync) => (sync?.account ? ACCOUNT_PREFS : SYNCED_PREFS);
 
 function load() {

@@ -47,7 +47,7 @@ test('the theme and list view follow an account, but not a sync code, and the TM
   assert.deepEqual(Object.keys(store.syncedLibrary().prefs), ['showsEnabled', 'scoreFormat']);
   const account = { account: 'ann', email: 'ann@example.com', rev: '', base: null };
   store.setSync(account);
-  assert.deepEqual(Object.keys(store.syncedLibrary().prefs), ['showsEnabled', 'scoreFormat', 'theme', 'defaultListView']);
+  assert.deepEqual(Object.keys(store.syncedLibrary().prefs), ['showsEnabled', 'scoreFormat', 'theme', 'libraryView']);
   store.applySynced({ entries: {}, activity: [], prefs: { theme: 'light', tmdbKey: 'x' } }, account);
   assert.equal(store.getSettings().theme, 'light');
   assert.equal(store.getSettings().tmdbKey, '');

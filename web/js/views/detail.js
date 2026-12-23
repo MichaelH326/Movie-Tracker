@@ -1,8 +1,7 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
-import { getEntry, getSettings, saveEntry, statusLabel, STATUSES } from '../store.js';
-import { h, icon, poster, runtime, shelf, personCard, progressBar, plusOne, episodesSeen, change, statusPicker, quickRating, markWatched, openEditor } from '../ui.js';
-import { tint } from '../tint.js';
+import { getEntry, getSettings, saveEntry, statusLabel } from '../store.js';
+import { h, icon, poster, runtime, shelf, personCard, plusOne, episodesSeen, change, statusPicker, markWatched, ratePrompt, openEditor, formatScore } from '../ui.js';
 import { details, coverSource, personSlug, peopleAvailable } from '../api.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
@@ -31,31 +30,24 @@ export default async function detail({ params: [id], query }) {
     ...(media.crew?.length ? media.crew : (media.director || '').split(', ').filter(Boolean).map((name) => ({ name, role: isTv ? 'Creator' : 'Director' }))),
     ...(x.staff || []),
   ];
-  const tabs = [
-    ['overview', 'Overview'],
-    (media.cast?.length || staff.length) && ['cast', 'Cast & crew'],
-    isTv && (media.episodeList?.length || media.seasonList?.length) && ['episodes', 'Episodes'],
-  ].filter(Boolean);
-  const tab = tabs.some(([k]) => k === query.tab) ? query.tab : 'overview';
+  // The full cast and the episode guide are pages of their own, one tap from here.
+  if (query.tab === 'cast' || query.tab === 'episodes') {
+    return h('div.page.part', h('header.page-head', h('div', h('h1', query.tab === 'cast' ? 'Cast and crew' : 'Episodes'), h('a.muted', { href: `#/title/${id}` }, media.title))),
+      ...(query.tab === 'cast' ? castPage(media, staff) : [episodes(media)]));
+  }
   const directors = staff.filter((s) => s.role === 'Director' || s.role === 'Creator').map((s) => s.name);
 
-  const head = tint(h('section.t-head.film',
-    h('div.container.t-head-grid',
-      h('figure.t-cover', poster(media, 'lg'), media.posterCredit && h('figcaption.small.muted', media.posterCredit.replace(/ · /g, ' ⋅ '))),
-      h('div.t-info',
-        h(`h1.t-title${media.title.length > 24 ? '.long' : ''}`, media.title),
-        media.originalTitle && media.originalTitle !== media.title && h('div.t-native', media.originalTitle),
-        factLine(media),
-        media.genres?.length ? h('div.t-genres', media.genres.map((g) => h('a.genre-chip', { href: genreLink(g, media.type) }, g)),
-          (media.subgenres || []).filter((g) => !media.genres.includes(g)).map((g) => h('a.genre-chip.sub', { href: genreLink(g, media.type) }, g))) : null,
-        directors.length ? h('div.t-credit', h('span.muted', isTv ? 'Created by ' : 'Directed by '), names(directors)) : null,
-        h('div.t-actions', entryBar(media)),
-        description(media.overview || media.description || 'No description yet.'),
+  return h('div.page.film',
+    h('section.film-head',
+      h('div.film-art', poster(media, 'lg')),
+      h('div.film-copy',
+        h('h1.title', media.title),
+        h('p.facts', [isTv ? yearSpan(media) : media.year, isTv ? media.seasons && `${media.seasons} season${media.seasons > 1 ? 's' : ''}` : media.runtime && runtime(media.runtime)].filter(Boolean).join(' · '),
+          directors.length ? h('span.by', names(directors.slice(0, 2))) : null),
+        entryBar(media),
+        description(media.overview || media.description || ''),
         watchLine(media))),
-    h('div.container', h('nav.media-tabs', { 'aria-label': 'Sections' }, tabs.map(([k, label]) =>
-      h(`a${k === tab ? '.on' : ''}`, { href: `#/title/${id}${k === 'overview' ? '' : `?tab=${k}`}`, 'aria-current': k === tab ? 'page' : null }, label))))), media.poster);
-
-  return h('div.media', head, h('div.container.t-body.single', h('div.t-main', ...mainFor(tab, media, staff), tab === 'overview' ? linksFooter(media) : null)));
+    ...body(media, staff));
 }
 
 const genreLink = (g, type) => `#/genre/${encodeURIComponent(g)}${type === 'tv' ? '?type=tv' : ''}`;
@@ -71,66 +63,49 @@ function names(list) {
     : list.join(', ');
 }
 
-/** The facts people check first, as figures with their meaning under them, like the numbers on Stats. */
-function factLine(m) {
-  const isTv = m.type === 'tv';
-  const popular = m.rankings?.find((r) => r.kind === 'popular' && r.scope === 'all');
-  const rated = m.rankings?.find((r) => r.kind === 'rated' && r.scope === 'all');
-  const facts = [
-    [isTv ? yearSpan(m) : m.year, isTv ? 'Aired' : unreleased(m) ? 'Coming' : 'Released'],
-    isTv ? (m.seasons ? [m.seasons, m.seasons > 1 ? 'Seasons' : 'Season'] : [m.episodes, 'Episodes']) : [m.runtime && runtime(m.runtime), 'Length'],
-    [m.rating && (m.ratingSource === 'Metacritic' ? m.rating : `${m.rating}%`), m.ratingSource === 'Metacritic' ? 'Metacritic' : isTv ? 'On TVmaze' : 'Critics'],
-    rated ? [`#${rated.rank}`, 'Highest rated'] : [popular && `#${popular.rank}`, 'Most popular'],
-  ].filter(([value]) => value);
-  return facts.length ? h('dl.t-facts', facts.map(([value, label]) => h('div', h('dt', label), h('dd', value)))) : null;
-}
-
 function description(text) {
+  if (!text) return null;
   const p = h('p.media-desc', text);
-  if (text.length < 420) return p;
+  if (text.length < 180) return p;
   p.classList.add('clamped');
-  const more = h('button.read-more', { type: 'button', onclick: () => { p.classList.toggle('clamped'); more.textContent = p.classList.contains('clamped') ? 'Read more' : 'Read less'; } }, 'Read more');
+  const more = h('button.btn-text.read-more', { type: 'button', onclick: () => { p.classList.toggle('clamped'); more.textContent = p.classList.contains('clamped') ? 'More' : 'Less'; } }, 'More');
   return h('div', p, more);
 }
 
 const unreleased = (m) => Boolean(m.date && m.date > new Date().toISOString().slice(0, 10));
 
 /**
- * Everything about your entry in one place. The two things people come here to do, plan it or mark it watched, are
- * one tap each; the status button opens the rest. Then favourite, rating, and episode progress for shows.
+ * The one next step for this title, and a menu with everything else: its status, favorite, dates and notes.
+ * Not in your library: plan it, or say you've seen it. Planned: watch it. Watched: rate it, or see your rating.
  */
 function entryBar(media) {
   const entry = getEntry(media.id);
-  const st = entry && STATUSES[entry.status];
   const isTv = media.type === 'tv';
-  const statusBtn = !entry ? h('button.status-btn', {
-    type: 'button', onclick: () => { change(media, () => saveEntry(media, { status: 'planning' }), `${media.title}: ${statusLabel('planning', media.type)}`); },
-  }, icon('plus'), statusLabel('planning', media.type)) : h('button.status-btn.has-entry', {
-    type: 'button', 'aria-haspopup': 'menu', style: { '--c': st.color },
-    onclick: (e) => statusPicker(media, e.currentTarget),
-  }, h('span.status-btn-dot'), statusLabel(entry.status, media.type), icon('chevron'));
-  // The likely next step: a film gets watched, a show gets started. Not offered before a film is out.
-  const next = isTv
-    ? (!entry || entry.status === 'planning') && h('button.next-btn', { type: 'button', onclick: () => { change(media, () => saveEntry(media, { status: 'watching' }), `${media.title}: ${statusLabel('watching', media.type)}`); } }, icon('play'), 'Start watching')
-    : (!entry || ['planning', 'watching', 'paused'].includes(entry.status)) && !unreleased(media) && h('button.next-btn', { type: 'button', onclick: () => markWatched(media) }, icon('check'), 'Watched')
-      || (unreleased(media) && calendarLink(media));
-  const fav = h(`button.fav-btn${entry?.favorite ? '.on' : ''}`, {
-    type: 'button', 'aria-pressed': String(Boolean(entry?.favorite)), 'aria-label': entry?.favorite ? 'Remove from favorites' : 'Add to favorites', title: 'Favorite',
-    onclick: () => { const on = !getEntry(media.id)?.favorite; change(media, () => saveEntry(media, { favorite: on }), on ? 'Added to favorites' : 'Removed from favorites'); },
-  }, icon('heart'));
+  const set = (status) => () => change(media, () => saveEntry(media, { status }), `${media.title}: ${statusLabel(status, media.type)}`);
+  const button = (cls, name, label, onclick) => h(`button.${cls}`, { type: 'button', onclick }, icon(name), label);
+  const watched = (cls) => button(cls, 'check', cls === 'btn' ? 'Mark as watched' : 'Watched', () => markWatched(media));
+  const start = (cls) => button(cls, 'play', 'Start watching', set('watching'));
+  let steps;
+  if (!entry) steps = [button('btn', 'plus', statusLabel('planning', media.type), set('planning')), !unreleased(media) && (isTv ? start('btn-ghost') : watched('btn-ghost'))];
+  else if (entry.status === 'planning') steps = [unreleased(media) ? calendarLink(media) || planned(media) : isTv ? start('btn') : watched('btn')];
+  else if (entry.status === 'completed') steps = [entry.score ? h('button.btn-ghost.rated', { type: 'button', 'aria-label': `Your rating: ${formatScore(entry.score)}. Change it`, onclick: () => ratePrompt(media) }, icon('star'), formatScore(entry.score))
+    : button('btn', 'star', 'Rate', () => ratePrompt(media))];
+  else if (entry.status === 'watching') steps = [isTv ? plusOne(entry, '.btn') : watched('btn')];
+  else steps = [planned(media)];
   return h('div.entry-bar',
-    h(`div.entry-main${next ? '.two' : ''}`, statusBtn, next, fav),
-    entry && entry.status !== 'planning' && quickRating(media),
-    entry && media.type === 'tv' && h('div.entry-progress', h('span.quick-rate-label', episodesSeen(entry)), h('div.entry-progress-row', progressBar(entry), plusOne(entry))),
+    h('div.actions', steps,
+      h('button.icon-btn.ring', { type: 'button', 'aria-haspopup': 'menu', 'aria-label': `More for ${media.title}`, onclick: (e) => statusPicker(media, e.currentTarget) }, icon('dots'))),
+    entry && isTv && entry.status !== 'planning' && h('a.muted.small', { href: `#/title/${media.id}?tab=episodes` }, episodesSeen(entry)),
     entry && logLine(media, entry));
 }
+const planned = (media) => h('button.btn-ghost', { type: 'button', 'aria-haspopup': 'menu', onclick: (e) => statusPicker(media, e.currentTarget) }, statusLabel(getEntry(media.id).status, media.type));
 
 /** Google Calendar's own "new event" page, filled in. Nothing is connected: the person saves the event there. */
 function calendarLink(m) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(m.date)) return null; // only a month or year is known
   const next = new Date(Date.parse(`${m.date}T00:00:00Z`) + 864e5).toISOString().slice(0, 10); // an all-day event ends the day after
   const q = new URLSearchParams({ action: 'TEMPLATE', text: `${m.title} is out`, dates: `${m.date}/${next}`.replaceAll('-', ''), details: `${location.origin}${location.pathname}#/title/${m.id}` });
-  return h('a.next-btn', { href: `https://calendar.google.com/calendar/render?${q}`, target: '_blank', rel: 'noopener', 'aria-label': `Add the release of ${m.title} to Google Calendar` }, icon('calendar'), 'Add to Calendar');
+  return h('a.btn-ghost', { href: `https://calendar.google.com/calendar/render?${q}`, target: '_blank', rel: 'noopener', 'aria-label': `Add the release of ${m.title} to Google Calendar` }, icon('calendar'), 'Add to Calendar');
 }
 
 /** What you've logged beyond the score: when you watched it, how often, and your notes. Opens the editor. */
@@ -140,10 +115,10 @@ function logLine(media, entry) {
       : entry.status !== 'planning' && entry.startedAt && `Started ${fmtDate(entry.startedAt)}`,
     entry.rewatches > 0 && `Seen ${entry.rewatches + 1} times`,
   ].filter(Boolean);
+  if (entry.favorite) facts.push('Favorite');
   if (!facts.length && !entry.notes) return null;
   return h('button.entry-log', { type: 'button', 'aria-label': `Edit your dates and notes for ${media.title}`, onclick: () => openEditor(media) },
-    h('span.entry-log-facts', facts.map((f) => h('span', f)), icon('edit')),
-    entry.notes && h('span.entry-log-notes', entry.notes));
+    h('span', facts.join(' · ')), entry.notes && h('span.entry-log-notes', entry.notes));
 }
 
 /** Every fact we have, as a spec sheet. Rows without data are left out. */
@@ -180,12 +155,11 @@ function specRows(media, staff) {
 /** "Watch on Netflix · Prime Video": the service pages, as one quiet line under the summary. */
 function watchLine(media) {
   const x = media.extra || {};
-  const watch = [...(x.watch || [])].sort((a, b) => WATCH_ORDER.indexOf(a.name) - WATCH_ORDER.indexOf(b.name)).slice(0, 5);
+  const watch = [...(x.watch || [])].sort((a, b) => WATCH_ORDER.indexOf(a.name) - WATCH_ORDER.indexOf(b.name))  .slice(0, 3);
   if (!watch.length && !x.freeVideo && !x.trailer) return null;
-  return h('div.t-watch', x.trailer && h('button.btn-ghost.small.t-trailer', { type: 'button', onclick: () => openTrailer(media) }, icon('play'), 'Trailer'),
-    watch.length || x.freeVideo ? h('div.watch-links', h('span.muted', 'Watch on '),
-    watch.map((w) => h('a', { href: w.url, target: '_blank', rel: 'noopener' }, w.name)),
-    x.freeVideo && h('a', { href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(x.freeVideo)}`, target: '_blank', rel: 'noopener' }, 'Free on Wikimedia Commons')) : null);
+  return h('div.watch', x.trailer && h('button.link', { type: 'button', onclick: () => openTrailer(media) }, 'Trailer'),
+    watch.map((w) => h('a.link', { href: w.url, target: '_blank', rel: 'noopener' }, w.name)),
+    x.freeVideo && h('a.link', { href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(x.freeVideo)}`, target: '_blank', rel: 'noopener' }, 'Free on Wikimedia Commons'));
 }
 
 /** Links, tags and data sources, small, at the end of the page. */
@@ -216,41 +190,41 @@ function crewList(staff) {
   })))));
 }
 
-function mainFor(tab, media, staff) {
-  const isTv = media.type === 'tv';
-  const x = media.extra || {};
-  if (tab === 'cast') {
-    return [
-      splitCast(media.cast).onScreen.length && section('Cast', h('div.people-grid', splitCast(media.cast).onScreen.map((c) => personOf(c, c.character || 'Cast')))),
-      splitCast(media.cast).voices.length && section('Voice cast', h('div.people-grid', splitCast(media.cast).voices.map((c) => personOf(c, voiceRole(c))))),
-      staff.length && section('Crew', crewList(staff)),
-    ].filter(Boolean);
-  }
-  if (tab === 'episodes') return [episodes(media)];
-  const rows = specRows(media, staff);
-  const specList = (list) => h('dl.spec', list.map(([k, v]) => h('div.spec-row', h('dt', k), h('dd', v))));
-  const out = [section('Details', h('div', specList(rows.slice(0, 6)),
-    rows.length > 6 ? h('details.more-details', h('summary', `All details (${rows.length})`), specList(rows.slice(6))) : null))];
-  // Voice cast gets its own row (all of it, for animation); on-screen cast keeps the usual one.
+function castPage(media, staff) {
   const { onScreen, voices } = splitCast(media.cast);
-  const more = (media.cast?.length > 12 || staff.length) && `#/title/${media.id}?tab=cast`;
-  if (onScreen.length) out.push(section('Cast', h('div.people-grid.row-scroll', onScreen.slice(0, 12).map((c) => personOf(c, c.character || 'Cast'))), more));
-  if (voices.length) out.push(section('Voice cast', h('div.people-grid.row-scroll', voices.slice(0, 12).map((c) => personOf(c, voiceRole(c)))), !onScreen.length && more));
-  if (staff.length) out.push(section('Crew', crewList(staff)));
-  const relations = [x.prequel && { ...x.prequel, rel: 'Prequel' }, x.sequel && { ...x.sequel, rel: 'Sequel' }].filter(Boolean);
-  if (relations.length || x.series) {
-    out.push(section('Related', h('div.relations',
-      relations.map((r) => h('a.relation', { href: `#/title/${r.id}` }, poster(media.recommendations?.find((m) => m.id === r.id) || { id: r.id, title: r.title, type: media.type, genres: media.genres }, 'xs'),
-        h('div', h('div.rel-kind', r.rel), h('div.rel-title', r.title)))),
-      x.series && h('div.relation', h('div', h('div.rel-kind', 'Franchise'), h('div.rel-title', x.series.title))))));
-  }
-  if (isTv && media.seasonList?.length) out.push(section('Seasons', h('div.season-strip', media.seasonList.map((s) =>
-    h('a.season-pill', { href: `#/title/${media.id}?tab=episodes` }, h('strong', `S${s.n}`), h('span', `${s.episodes} eps`))))));
-  if (media.recommendations?.length) out.push(shelf(isTv ? 'More like this' : 'More like this', media.recommendations));
-  return out;
+  return [
+    onScreen.length && section('Cast', h('div.people-grid', onScreen.map((c) => personOf(c, c.character || 'Cast')))),
+    voices.length && section('Voice cast', h('div.people-grid', voices.map((c) => personOf(c, voiceRole(c))))),
+    staff.length && section('Crew', crewList(staff)),
+  ].filter(Boolean);
 }
 
+/** Under the film: who's in it, what to watch after it, and everything else we know, folded away. */
+function body(media, staff) {
+  const isTv = media.type === 'tv';
+  const x = media.extra || {};
+  const { onScreen, voices } = splitCast(media.cast);
+  const cast = [...onScreen, ...voices].slice(0, 12);
+  const related = [x.prequel, x.sequel].filter(Boolean).map((r) => media.recommendations?.find((m) => m.id === r.id) || { ...r, type: media.type, genres: media.genres });
+  const similar = [...related, ...(media.recommendations || []).filter((m) => !related.some((r) => r.id === m.id))];
+  const genres = [...(media.genres || []), ...(media.subgenres || []).filter((g) => !media.genres?.includes(g))];
+  const rows = [
+    genres.length && ['Genres', genres.map((g, i) => [i ? ', ' : '', h('a', { href: genreLink(g, media.type) }, g)])],
+    ...specRows(media, staff),
+    x.series && ['Series', x.series.title],
+  ].filter(Boolean);
+  const details = h('details.fold', { open: openDetails === media.id, ontoggle: (e) => { if (e.target.isConnected) openDetails = e.target.open ? media.id : ''; } }, h('summary', 'Details', icon('chevron')),
+    h('dl.spec', rows.map(([k, v]) => h('div.spec-row', h('dt', k), h('dd', v)))), staff.length ? crewList(staff) : null, linksFooter(media));
+  return [
+    isTv && (media.episodeList?.length || media.seasonList?.length) && h('a.fold-link', { href: `#/title/${media.id}?tab=episodes` }, 'Episodes', icon('chevron')),
+    cast.length && section('Cast', h('div.people-grid.row-scroll', cast.map((c) => personOf(c, c.voice ? voiceRole(c) : c.character || ''))), media.cast.length > 12 && `#/title/${media.id}?tab=cast`),
+    similar.length && shelf('More like this', similar),
+    details,
+  ].filter(Boolean);
+}
+let openDetails = '';
 const voiceRole = (c) => (!c.character ? 'Voice' : /voice/i.test(c.character) ? c.character[0].toUpperCase() + c.character.slice(1) : `Voice of ${c.character}`);
+
 const splitCast = (cast = []) => ({ onScreen: cast.filter((c) => !c.voice), voices: cast.filter((c) => c.voice) });
 
 function section(title, body, moreHref) {
