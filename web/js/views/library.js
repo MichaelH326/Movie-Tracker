@@ -6,8 +6,8 @@ import { shareList } from '../share.js';
 import { norm } from '../match.js';
 
 const SORTS = [
-  ['watched', 'Latest first'],
   ['score', 'Highest rated'],
+  ['watched', 'Latest first'],
   ['length', 'Shortest first'],
   ['longest', 'Longest first'],
   ['year', 'Newest films'],
@@ -25,14 +25,14 @@ const sorters = {
   updated: (a, b) => b.updatedAt - a.updatedAt,
   added: (a, b) => b.createdAt - a.createdAt,
   title: byName,
-  score: (a, b) => b.score - a.score || byName(a, b),
+  score: (a, b) => b.score - a.score || sorters.watched(a, b), // the same rating, or none: the latest first
   length: (a, b) => (a.media.runtime || Infinity) - (b.media.runtime || Infinity) || byName(a, b),
   longest: (a, b) => (b.media.runtime || 0) - (a.media.runtime || 0) || byName(a, b),
   year: (a, b) => (b.media.year || 0) - (a.media.year || 0) || byName(a, b),
   oldest: (a, b) => (a.media.year || Infinity) - (b.media.year || Infinity) || byName(a, b),
 };
-// By the day you saw or added each, until you choose for a list.
-const defaultSort = (status) => getDevice().sorts?.[status] || 'watched';
+// Your highest rated first in Watched, elsewhere the latest you saw or added, until you choose for a list.
+const defaultSort = (status) => getDevice().sorts?.[status] || (status === 'completed' ? 'score' : 'watched');
 
 let finding = false; // the find field stays away until asked for
 
