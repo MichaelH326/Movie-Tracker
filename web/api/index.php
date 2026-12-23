@@ -96,7 +96,9 @@ try {
       'title' => 'title ASC', 'rating' => 'rating IS NULL, popularity < 60, ' . ($m[1] === 'tv' ? $settled : 'rating DESC, popularity DESC'),
     ];
     if ($g('about') !== '') { // Words of which one is in the description, whole. Written so that every version of MySQL and MariaDB knows it, and read once, as it takes a while.
-      $where[] = 'overview REGEXP ?'; $params[] = '(^|[^[:alnum:]])(' . implode('|', about_words($g('about'))) . ')([^[:alnum:]]|$)';
+      $words = implode('|', about_words($g('about')));
+      array_push($where, 'overview REGEXP ?', 'overview REGEXP ?'); // looking for the letters first takes a quarter of the time
+      array_push($params, $words, "(^|[^[:alnum:]])($words)([^[:alnum:]]|$)");
       $params = array_column(q('SELECT id FROM {T}titles WHERE ' . implode(' AND ', $where) . ' ORDER BY popularity DESC LIMIT 600', $params), 'id');
       $where = [$params ? 'id IN (' . implode(',', array_fill(0, count($params), '?')) . ')' : '1 = 0'];
     }

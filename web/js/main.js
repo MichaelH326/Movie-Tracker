@@ -57,7 +57,7 @@ const routes = [
   [/^\/puzzle$/, puzzle, 'home', 'Guess the film'],
   [/^\/match$/, match, 'list'],
   [/^\/year\/(\d{4})$/, yearView, 'list'],
-  [/^\/list$/, library, 'list'],
+  [/^\/(?:list|library)$/, library, 'list'],
   [/^\/stats$/, stats, 'list'],
   [/^\/settings$/, settings, 'settings'],
   [/^\/rate$/, rateView, 'list'],
