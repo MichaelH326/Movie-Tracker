@@ -8,6 +8,7 @@ test('two people with one name keep their own pages', () => {
   const db = openDb(':memory:');
   const add = db.prepare("INSERT INTO titles (id, type, title, wikidata_id, popularity, cast_json, director, extra, updated_at) VALUES (?, 'movie', ?, ?, 10, ?, ?, ?, '2026-01-01')");
   add.run('m1', 'Bullitt', 'Q1', JSON.stringify([{ name: 'Steve McQueen', character: 'Bullitt' }]), 'Peter Yates', '{}');
+  add.run('m3', 'Faster', 'Q3', '[]', 'George Tillman, Jr., Ann Other', '{}');
   add.run('m2', 'Hunger', 'Q2', '[]', 'Steve McQueen', JSON.stringify({ staff: [{ name: 'Steve McQueen', role: 'Screenplay' }], website: 'x' }));
   const known = new Map([['Steve McQueen', ['Q100', 'Q200']]]);
   const films = shared(db, known);
@@ -17,6 +18,7 @@ test('two people with one name keep their own pages', () => {
   const of = (id) => db.prepare('SELECT title_id t FROM credits WHERE person_id = ? ORDER BY role').all(id).map((c) => c.t);
   assert.deepEqual(of('person:steve-mcqueen'), ['m1']);
   assert.deepEqual(of('person:steve-mcqueen-q200'), ['m2', 'm2']);
+  assert.deepEqual([of('person:george-tillman-jr'), of('person:ann-other'), of('person:jr')], [['m3'], ['m3'], []]);
   assert.equal(JSON.parse(db.prepare("SELECT extra FROM titles WHERE id = 'm2'").get().extra).website, 'x');
   assert.equal(personId('Zoë Kravitz'), 'person:zoe-kravitz');
 });

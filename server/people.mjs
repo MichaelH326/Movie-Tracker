@@ -54,6 +54,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS people_fts USING fts5(id UNINDEXED, name, tok
 /** Rebuild people and credits from the catalog. Enrichment fields of existing people are kept. */
 export function buildPeople(db) {
   db.exec(PEOPLE_SCHEMA);
+  // Names are divided by commas, so "George Tillman, Jr." would be two people.
+  for (const jr of ['Jr.', 'Sr.']) db.prepare("UPDATE titles SET director = REPLACE(director, ', ' || ?1, ' ' || ?1) WHERE director LIKE '%, ' || ?1 || '%'").run(jr);
   const people = new Map(); // id -> { name, score, credits, roles: Map, photo }
   const credits = [];
   const add = (who, name, titleId, role, character, ord, popularity, photo) => {

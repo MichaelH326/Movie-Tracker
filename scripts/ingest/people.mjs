@@ -8,7 +8,7 @@
 
 import { sparql, getJSON, chunk, log } from './http.mjs';
 import { transaction } from '../../server/db.mjs';
-import { PEOPLE_SCHEMA } from '../../server/people.mjs';
+import { PEOPLE_SCHEMA, personId } from '../../server/people.mjs';
 import { summariesOf } from './wikipedia.mjs';
 import { commonsThumb, credits as fileCredits } from './posters.mjs';
 
@@ -26,6 +26,8 @@ async function robust(make, ids, name) {
   }
 }
 
+const JOBS = ['P161', 'P57', 'P58', 'P162', 'P86', 'P725', 'P344', 'P1040', 'P1431'];
+
 /** Step 1: find Wikidata ids for the top people through their most popular films. */
 async function matchIds(db, people) {
   const top = db.prepare(`SELECT t.wikidata_id AS film FROM credits c JOIN titles t ON t.id = c.title_id
@@ -37,10 +39,19 @@ async function matchIds(db, people) {
     const rows = await robust((some) => `SELECT DISTINCT ?p ?name WHERE { hint:Query hint:optimizer "None".
       VALUES (?name ?film) { ${some.flatMap((p) => top.all(p.id).flatMap(({ film }) => ['en', 'mul'].map((l) => `(${JSON.stringify(p.name)}@${l} wd:${film})`))).join(' ')} }
       ?p rdfs:label ?name.
-      ?film ${['P161', 'P57', 'P58', 'P162', 'P86', 'P725', 'P344', 'P1040', 'P1431'].map((x) => 'wdt:' + x).join('|')} ?p.
+      ?film ${JOBS.map((x) => 'wdt:' + x).join('|')} ?p.
     }`, part, 'ids');
     const ids = new Map(rows.map((b) => [val(b, 'name'), qidOf(val(b, 'p'))]));
     for (const p of part) if (ids.has(p.name) && !found.has(p.id)) found.set(p.id, ids.get(p.name));
+  }
+  // The rest are written another way there ("Lee Min-ho", "Yuki Kaji"), or presented or created the show: everyone who
+  // worked on their best known titles is asked for, and compared as Kinora writes names in addresses.
+  const rest = people.filter((p) => !found.has(p.id)), about = new Map(rest.map((p) => [p.id, top.all(p.id).map((x) => x.film)]));
+  for (const part of chunk([...new Set([...about.values()].flat())], 25)) {
+    const rows = await robust((some) => `SELECT DISTINCT ?film ?p ?name WHERE { VALUES ?film { ${some.map((q) => `wd:${q}`).join(' ')} }
+      ?film ${[...JOBS, 'P170', 'P371'].map((x) => `wdt:${x}`).join('|')} ?p. ?p rdfs:label ?name FILTER(LANG(?name) IN ("en", "mul")) }`, part, 'other spellings');
+    const credited = new Map(rows.map((b) => [`${qidOf(val(b, 'film'))} ${personId(val(b, 'name'))}`, qidOf(val(b, 'p'))]));
+    for (const [id, films] of about) for (const f of films) if (!found.has(id) && credited.has(`${f} ${id}`)) found.set(id, credited.get(`${f} ${id}`));
   }
   return found;
 }
