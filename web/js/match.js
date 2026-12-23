@@ -60,6 +60,7 @@ function strictTier(r, doc) {
   // Director or cast: whole words, though the last may still be half typed.
   if (!r.words.slice(0, -1).every((w) => doc.text.includes(` ${w} `))) return 0;
   const last = r.words.at(-1);
+  if (r.words.length > 1 && doc.text.includes(` ${r.words.join(' ')} `)) return 56; // someone's full name: Bruce Lee, and not a Bruce and a Lee
   return doc.text.includes(` ${last} `) ? 45 : doc.text.includes(` ${last}`) ? 25 : 0;
 }
 /** For people a surname counts as much as a first name. */

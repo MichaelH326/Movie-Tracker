@@ -56,6 +56,7 @@ function strict_tier(array $r, array $doc): int {
   if ($t) return $t;
   $words = $r['words']; $last = array_pop($words);
   foreach ($words as $w) if (!str_contains($doc['text'], " $w ")) return 0;
+  if ($words && str_contains($doc['text'], ' ' . implode(' ', $r['words']) . ' ')) return 56; // someone's full name: Bruce Lee, and not a Bruce and a Lee
   return str_contains($doc['text'], " $last ") ? 45 : (str_contains($doc['text'], " $last") ? 25 : 0);
 }
 function person_tier(array $r, string $name): int {
