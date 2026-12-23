@@ -21,7 +21,6 @@ export default async function login({ query }) {
     location.replace(query.from === 'settings' ? '#/settings?at=sync' : '#/');
   };
   if (getSync()?.account && syncStatus().problem !== 'signin') { leave(); return h('div'); }
-  loadFirebase().catch(() => {});
 
   const side = h('div.login-main');
   const root = h('div.login', side);
@@ -71,6 +70,8 @@ function signIn(draw, leave, from) {
   // The same after a trip to Google that brought no answer.
   const failed = !backFromGoogle('signin') && leftForGoogle();
   const byEmail = create || step === 'email' || (step !== 'google' && (homeScreenApp() || failed));
+  // A head start on what checking an email or Google's answer needs. The way to Google itself does without it.
+  if (byEmail || backFromGoogle('signin')) loadFirebase().catch(() => {});
   return [
     h('h1.title', create ? 'Create your account' : again ? 'Welcome back' : 'Your movies, on every device'),
     h('p.muted', failed && byEmail ? (create ? 'Google didn’t work? Choose a password here instead.' : 'Google didn’t work? Use your email and a password instead. If you’re new, create an account below.') : again ? `Sign in as ${again} to carry on syncing.` : create ? 'It keeps your library safe and the same everywhere.' : 'Sign in to keep your library safe and the same everywhere.'),

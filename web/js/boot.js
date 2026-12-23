@@ -46,8 +46,8 @@
       document.getElementById('app').append(text, button);
       return;
     }
-    if (!styled()) {
-      const link = document.querySelector('link[rel="stylesheet"]');
+    const link = document.querySelector('link[rel="stylesheet"]'); // none on the built site, where the styles are in the page
+    if (link && !styled()) {
       const fresh = link.cloneNode();
       fresh.href = again(link.href, n);
       link.replaceWith(fresh);
