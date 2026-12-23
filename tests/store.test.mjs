@@ -196,3 +196,15 @@ test('a backup with settings this version doesn’t know still opens', () => {
   assert.deepEqual(s.follows, []);
   assert.equal(store.formatScore(80), '8');
 });
+
+test('one bad value in a saved title is emptied, and good titles stay as they were', () => {
+  const good = { id: movie.id, status: 'completed', media: movie, score: 85, finishedAt: '2026-05-01' };
+  const { [movie.id]: same, [show.id]: fixed, ...rest } = store.usableEntries({
+    [movie.id]: good, 'movie:nameless': { id: 'movie:nameless', status: 'planning', media: { id: 'movie:nameless' } },
+    [show.id]: { id: show.id, status: 'watching', media: { ...show, genres: null }, score: 1000, progress: -3, finishedAt: 'soon', notes: null },
+  });
+  assert.equal(same, good);
+  assert.deepEqual(rest, {});
+  assert.deepEqual([fixed.score, fixed.progress, fixed.finishedAt, fixed.notes, fixed.media.genres], [100, 0, '', '', []]);
+  assert.deepEqual(store.usableEntries('nonsense'), {});
+});

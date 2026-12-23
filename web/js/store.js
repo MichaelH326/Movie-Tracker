@@ -60,7 +60,20 @@ function usableSettings(saved) {
 }
 
 /** Whether a saved title is whole enough to show. */
-export const usableEntry = ([id, e]) => id !== '__proto__' && e?.id === id && Object.hasOwn(STATUSES, e.status) && typeof e.media?.title === 'string' && e.media.id === id;
+const usableEntry = ([id, e]) => id !== '__proto__' && e?.id === id && Object.hasOwn(STATUSES, e.status) && typeof e.media?.title === 'string' && e.media.id === id;
+
+const isDay = (d) => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && !Number.isNaN(Date.parse(d));
+const count = (n, most = 1e5) => Math.min(most, Math.max(0, Math.round(Number(n)) || 0));
+/** The titles from storage, a file or another device that can be shown, with anything unreadable in them back to empty: one bad date or rating would otherwise stop a whole page. */
+export function usableEntries(saved) {
+  return Object.fromEntries(Object.entries(saved && typeof saved === 'object' ? saved : {}).filter(usableEntry).map(([id, e]) => {
+    const fixed = { score: count(e.score, 100), progress: count(e.progress), rewatches: count(e.rewatches), startedAt: isDay(e.startedAt) ? e.startedAt : '', finishedAt: isDay(e.finishedAt) ? e.finishedAt : '', notes: typeof e.notes === 'string' ? e.notes : '' };
+    // Only what's there and wrong: an entry that's fine stays exactly as it is, so sync sees no change in it.
+    for (const k of Object.keys(fixed)) if (e[k] === undefined || e[k] === fixed[k]) delete fixed[k];
+    const media = e.media.genres === undefined || Array.isArray(e.media.genres) ? e.media : { ...e.media, genres: [] };
+    return [id, Object.keys(fixed).length || media !== e.media ? { ...e, ...fixed, media } : e];
+  }));
+}
 
 let damaged = false;
 /** Whether the saved library couldn't be read when the app opened. The unreadable copy is then still there (damagedCopy). */
@@ -73,7 +86,7 @@ function load() {
     if (raw) {
       const data = JSON.parse(raw);
       return {
-        entries: Object.fromEntries(Object.entries(data.entries || {}).filter(usableEntry)),
+        entries: usableEntries(data.entries),
         activity: Array.isArray(data.activity) ? data.activity : [],
         settings: usableSettings(data.settings),
         device: { ...DEFAULT_DEVICE, ...(data.device || {}) },
@@ -308,7 +321,7 @@ export function exportData() {
 export function importData(json, { merge = true } = {}) {
   const data = JSON.parse(json);
   if (!data?.entries || typeof data.entries !== 'object') throw new Error('Not a Kinora backup');
-  const incoming = Object.entries(data.entries).map(([id, e]) => [id, e?.media ? { ...e, id, media: { ...e.media, id } } : e]).filter(usableEntry);
+  const incoming = Object.entries(usableEntries(Object.fromEntries(Object.entries(data.entries).map(([id, e]) => [id, e?.media ? { ...e, id, media: { ...e.media, id } } : e]))));
   // Restoring into an empty library: the file already is its backup.
   const device = librarySize() ? state.device : { ...state.device, backupAt: Date.parse(data.exportedAt) || Date.now() };
   // A title in both keeps whichever was changed last, so an old backup never undoes newer ratings.

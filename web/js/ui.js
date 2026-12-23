@@ -122,7 +122,7 @@ function posterArt(media, wrap) {
   const layout = LAYOUTS[n % LAYOUTS.length];
   const [bg, accent, ink] = paletteFor(media);
   const len = title.length;
-  const longest = Math.max(...title.split(/\s+/).map((w) => w.length));
+  const longest = Math.min(16, Math.max(...title.split(/\s+/).map((w) => w.length))); // a longer word is broken rather than set too small to read
   // Size by total length, then cap so the longest word fits the width (bold condensed caps ≈ 0.6em each, plus margin).
   const k = Math.min(len <= 6 ? 24 : len <= 10 ? 18 : len <= 16 ? 14 : len <= 26 ? 11 : len <= 40 ? 9 : 7.5, 76 / (longest * 0.64));
   wrap.classList.add('poster-blank', `pl-${layout}`);
