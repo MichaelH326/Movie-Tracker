@@ -118,5 +118,5 @@ function creditRow(c) {
   const role = c.group === 'Acting' ? c.character : c.group === 'Voice' ? (!c.character ? '' : /voice/i.test(c.character) ? c.character : `Voice of ${c.character}`) : c.role;
   return h('li', h('a.tr', { href: titleHref(m) }, poster(m, 'xs'),
     h('span.cell-title', h('span.t', m.title), h('span.muted.small', [role, m.type === 'tv' && 'TV'].filter(Boolean).join(' · '))),
-    h('span.muted.small', m.year || '')));
+    h('span.muted.small.credit-year', getEntry(m.id)?.status === 'completed' && h('span.seen-mark', { role: 'img', 'aria-label': 'Watched' }, icon('check')), m.year || '')));
 }

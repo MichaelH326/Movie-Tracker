@@ -3,6 +3,7 @@
 import { getSettings, updateSettings, getEntries } from '../store.js';
 import { h, icon, sideways, poster, titleHref, metaLine, personCard, cardGrid, addButton, emptyState } from '../ui.js';
 import { search as searchApi, section, sectionsFor, provider } from '../api.js';
+import { seriesNamed, seriesRow } from './series.js';
 import { fitsTitle, isNameSearch, norm } from '../match.js';
 
 const RECENT = 'kinora:recent-searches';
@@ -15,10 +16,11 @@ export default async function search({ query }) {
   const q = (query.q || '').trim();
   if (!q) return start();
   const types = getSettings().showsEnabled ? ['movie', 'tv'] : ['movie'];
-  const showing = hiddenShow(q);
+  const showing = hiddenShow(q), naming = seriesNamed(q);
   const { items, people, close, missing } = await searchApi(q, { types }).catch((err) => mine(q, err));
   // Asked at the same time, so it's rarely late; when it is, films you can see now matter more.
   const show = await (items.length || people.length ? Promise.race([showing, new Promise((done) => setTimeout(done, 400))]) : showing);
+  const series = await Promise.race([naming, new Promise((done) => setTimeout(done, 400))]);
   const root = h('div.page', items.length || people.length ? h('h1.sr-only', `Results for “${q}”`) : h('header.page-head', h('h1.search-title', `No results for “${q}”`)));
   if (!items.length && !people.length) {
     root.append(...await noResults(q, show));
@@ -26,6 +28,8 @@ export default async function search({ query }) {
   }
   if (missing) root.append(h('p.search-note.from-library', `${navigator.onLine === false ? 'You’re offline' : 'The catalog didn’t answer'}. These are from your library.`));
   if (close) root.append(h('p.search-note', 'Nothing matches that exactly. These are the closest names.'));
+
+  if (series) root.append(h('div.found-series', { onclick: () => remember(q) }, seriesRow(series)));
 
   const byName = isNameSearch(q, items, people);
   const titles = items.length ? h('section.shelf', h('h2.sr-only', 'Titles'), h('div.result-list', items.map((m) => resultRow(m, q)))) : null;

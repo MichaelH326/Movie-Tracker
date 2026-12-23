@@ -3,6 +3,7 @@ import { getEntry, getEntries, saveEntry, batch, undoable, today } from '../stor
 import { h, icon, card, emptyState, longList, toast } from '../ui.js';
 import { titles } from '../api.js';
 import { allSeries, seriesById } from '../series.js';
+import { norm } from '../match.js';
 
 const seen = (id) => getEntry(id)?.status === 'completed';
 const progress = (films) => { const n = films.filter(seen).length; return n ? `You’ve seen ${n} of ${films.length}` : `${films.length} films`; };
@@ -38,7 +39,7 @@ export function plan(films) {
 }
 
 /** Every series: the ones you've started first, then the best known. */
-export async function seriesList() {
+export async function seriesList({ query }) {
   const all = await allSeries();
   if (!all.length) throw unreachable('The list of series couldn’t be loaded.');
   const watched = new Set(getEntries({ type: 'movie' }).filter((e) => e.status === 'completed').map((e) => e.id));
@@ -46,7 +47,26 @@ export async function seriesList() {
   const started = all.filter((s) => count(s) && count(s) < s.films.length).sort((a, b) => count(b) / b.films.length - count(a) / a.films.length);
   const rest = all.filter((s) => !started.includes(s));
   const row = (s) => h('a.fold-link', { href: `#/series/${s.id}` }, h('span', s.name, h('span.muted.small', progress(s.films))), icon('chevron'));
-  return h('div.page.series-list', h('header.page-head', h('h1', 'Series')),
-    started.length > 0 && h('section.list-group', h('h2.group-title', 'You’ve started'), started.map(row)),
-    h('section.list-group', started.length > 0 && h('h2.group-title', 'All series'), longList('div', rest, row, (n) => n * 68, { name: 'series' })));
+  const lists = h('div');
+  const draw = () => {
+    const looking = field.value.trim(), found = named(all, looking);
+    lists.replaceChildren(...(!norm(looking) ? [
+      started.length > 0 && h('section.list-group', h('h2.group-title', 'You’ve started'), started.map(row)),
+      h('section.list-group', started.length > 0 && h('h2.group-title', 'All series'), longList('div', rest, row, (n) => n * 68, { name: 'series' })),
+    ] : [found.length ? h('section.list-group', found.map(row)) : emptyState(`No series called “${looking}”.`)]).filter(Boolean));
+  };
+  const field = h('input', { type: 'search', placeholder: 'Find a series', 'aria-label': 'Find a series', value: query.q || '', oninput: () => {
+    draw();
+    history.replaceState(history.state, '', `#/series${field.value.trim() ? `?q=${encodeURIComponent(field.value.trim())}` : ''}`); // still there after opening one and coming back
+  } });
+  draw();
+  return h('div.page.series-list', h('header.page-head', h('h1', 'Series')), h('div.find', field), lists);
 }
+/** The series with a word in their name that starts with these words: "bond" finds James Bond. */
+const named = (all, text) => { const q = norm(text); return q ? all.filter((s) => ` ${norm(s.name)}`.includes(` ${q}`)) : []; };
+/** For the search page: the largest series with this name, if there is one. */
+export async function seriesNamed(text) {
+  if (norm(text).length < 4) return null;
+  return named(await allSeries().catch(() => []), text).sort((a, b) => b.films.length - a.films.length)[0] || null;
+}
+export const seriesRow = (s) => h('a.fold-link', { href: `#/series/${s.id}` }, h('span', s.name, h('span.muted.small', `Series. ${progress(s.films)}`)), icon('chevron'));

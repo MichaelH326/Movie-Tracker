@@ -383,6 +383,8 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .person .film-art { width: min(40vw, 168px); }
 .credit-group { margin-bottom: var(--s5); }
 .credit-list { margin: 0; padding: 0; list-style: none; }
+.credit-year { display: inline-flex; align-items: center; gap: var(--s2); }
+.credit-year .icon { width: 16px; height: 16px; }
 
 /* ============================== browse & search ============================== */
 .page-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-height: 48px; margin-bottom: var(--s4); }
@@ -412,6 +414,8 @@ body.typing .recent { display: block; }
 .page-head .search-title { overflow-wrap: anywhere; font-size: var(--t-2xl); }
 .search-note { margin: 0 0 var(--s4); color: var(--muted); }
 .section-title { margin: 0 0 var(--s3); }
+.found-series { max-width: 760px; margin-bottom: var(--s3); }
+.found-series .fold-link { border: 0; }
 .result { display: flex; align-items: center; gap: var(--s3); min-width: 0; padding: var(--s2) 0; }
 .result-link { flex: 1; display: flex; align-items: center; gap: var(--s4); min-width: 0; }
 .add { flex: none; border-radius: 50%; background: var(--raised); }
