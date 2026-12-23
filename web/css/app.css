@@ -305,14 +305,13 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .season-all { margin-bottom: var(--s3); }
 .season .ep-list { margin-bottom: var(--s5); }
 .ep-list { margin: 0; padding: 0; list-style: none; }
-.ep { display: grid; grid-template-columns: 32px 28px minmax(0, 1fr) auto; align-items: center; gap: var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.ep { display: grid; grid-template-columns: 32px 28px minmax(0, 1fr) auto; align-items: center; min-height: 45px; gap: var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--line); }
 .ep-check { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 2px solid var(--surface-3); border-radius: 50%; background: none; color: transparent; cursor: pointer; }
 .ep-check .icon { width: 14px; height: 14px; }
 .ep.watched .ep-check { border-color: var(--st-completed); background: var(--st-completed); color: #fff; }
 .ep-num { color: var(--muted); font-weight: 600; }
 .ep-name { color: var(--heading); font-weight: 600; overflow-wrap: anywhere; }
-.ep.watched .ep-name { color: var(--muted); }
-.ep-rating { display: none; }
+.ep:is(.watched, .ahead) .ep-name { color: var(--muted); }
 .ep-date { color: var(--muted); font-size: var(--t-xs); text-align: right; }
 .trailer { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-3); background: #000; }
 .trailer iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }

@@ -531,7 +531,7 @@ export async function episodeNames(id) {
   const n = id.match(/^tv:tvm(\d+)$/)?.[1];
   if (!n) return new Map();
   const rows = await answer(`https://api.tvmaze.com/shows/${n}/episodes`, 5000).catch(() => []);
-  return new Map(rows.map((x) => [`${x.season}x${x.number}`, { name: x.name, date: x.airdate || '', rating: x.rating?.average || 0 }]));
+  return new Map(rows.map((x) => [`${x.season}x${x.number}`, { name: x.name, date: x.airdate || '' }]));
 }
 
 /** Who's in a show whose cast the catalog doesn't have, also from TVmaze. */

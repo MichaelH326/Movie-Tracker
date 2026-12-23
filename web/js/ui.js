@@ -2,7 +2,7 @@
 
 import {
   STATUS_ORDER, statusLabel, getEntry, saveEntry, removeEntry, getSettings,
-  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today, episodeAt, caughtUp, goesOn,
+  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today, episodeAt, caughtUp, goesOn, episodesOut, nextEpisodeOn,
 } from './store.js';
 import { attachCover } from './covers.js';
 import { pullToClose } from './pull.js';
@@ -231,7 +231,7 @@ export function card(media, { caption } = {}) {
   const said = caption?.getAttribute ? caption.getAttribute('aria-label') || caption.textContent : caption; // a rating, a date
   return h('a.card', { href: titleHref(media), 'aria-label': [media.title, media.year, seen && 'watched', said].filter(Boolean).join(', '), title: media.title },
     h('span.card-art', poster(media), seen && h('span.seen', icon('check')),
-      entry && media.type === 'tv' && media.episodes && entry.status === 'watching' ? h('span.card-progress', h('span', { style: { width: `${Math.min(100, (entry.progress / media.episodes) * 100)}%` } })) : null),
+      entry && media.type === 'tv' && media.episodes && entry.status === 'watching' ? h('span.card-progress', h('span', { style: { width: `${Math.min(100, (entry.progress / (episodesOut(entry.media) || 1)) * 100)}%` } })) : null),
     caption != null && h('span.card-caption', caption));
 }
 
@@ -538,8 +538,15 @@ export function openEditor(media, draft) {
   } }, editor);
 }
 
+/** For someone who's caught up: "S2 E8 is out Dec 27", when the catalog knows. */
+const nextOut = (media) => {
+  const day = nextEpisodeOn(media);
+  if (!day) return '';
+  const name = episodeName(media, episodesOut(media) + 1);
+  return `${name[0].toUpperCase()}${name.slice(1)} is out ${new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: day.slice(0, 4) === today().slice(0, 4) ? undefined : 'numeric', timeZone: 'UTC' })}`;
+};
 /** How far into a show: "12 of 73 episodes". */
-export const episodesSeen = (e) => (caughtUp(e) ? `Caught up, ${e.media.episodes} episodes` : e.media.episodes ? `${e.progress} of ${e.media.episodes} episodes` : `${e.progress} episodes watched`);
+export const episodesSeen = (e) => (caughtUp(e) ? nextOut(e.media) || `Caught up, ${episodesOut(e.media)} episodes` : e.media.episodes ? `${e.progress} of ${episodesOut(e.media)} episodes` : `${e.progress} episodes watched`);
 
 /** "S2 E4" for the 11th episode, as streaming services put it. Without the seasons' lengths, or with one season, "episode 11". */
 export const episodeName = (media, n) => {
@@ -553,11 +560,11 @@ const episodeSaid = (media, n) => episodeName(media, n).replace(/^S(\d+) E(\d+)$
 
 /** Marks the next episode watched, and says which one that is. */
 export function plusOne(entry) {
-  const next = Math.min(entry.progress + 1, entry.media.episodes || Infinity);
+  const next = Math.min(entry.progress + 1, episodesOut(entry.media) || Infinity);
   return h('button.btn', {
     type: 'button', title: `Mark ${episodeName(entry.media, next)} watched`, 'aria-label': `Mark ${episodeSaid(entry.media, next)} of ${entry.media.title} watched`,
     onclick: (e) => { e.preventDefault(); e.stopPropagation();
-      const { episodes } = entry.media, n = entry.progress + 1;
+      const episodes = episodesOut(entry.media), n = entry.progress + 1;
       if (episodes && n > episodes) return;
       change(entry.media, () => bumpProgress(entry.id, 1), `${entry.media.title}: ${n === episodes ? allSeen(entry.media) : episodeName(entry.media, n)}`);
     },

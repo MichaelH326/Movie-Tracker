@@ -42,9 +42,11 @@ export const UPDATES = {
     ...['poster_credit', 'poster', 'imdb_id', 'tmdb_id', 'enwiki', 'director'].map(keep),
     ...['seasons', 'episodes', 'season_json', 'status', 'network'].map(renew),
     'rating = IFNULL(VALUES(rating), rating)',
-    // A show's has links to where it's streaming that TVmaze doesn't know, so only the day it ended is taken over.
+    // A show's has links to where it's streaming that TVmaze doesn't know, so only the day it ended and the days of
+    // its episodes to come are taken over.
     `extra = IF(type = 'movie', IF(CHAR_LENGTH(VALUES(extra)) > CHAR_LENGTH(IFNULL(extra, '')), VALUES(extra), extra),
-      IF(${ENDED} LIKE '____-__-__', JSON_SET(IFNULL(extra, '{}'), '$.ended', ${ENDED}), extra))`,
+      IF(VALUES(episodes) IS NULL, extra, JSON_SET(IFNULL(extra, '{}'), '$.ended', IF(${ENDED} LIKE '____-__-__', ${ENDED}, ''),
+        '$.ahead', JSON_EXTRACT(IF(JSON_EXTRACT(VALUES(extra), '$.ahead') IS NULL, '{"ahead":[]}', VALUES(extra)), '$.ahead'))))`,
     ...['cast_json', 'crew_json', 'search_title', 'search_text'].map(longer)].join(', '),
   people: '', title_genres: '', credits: '', sources: '',
 };

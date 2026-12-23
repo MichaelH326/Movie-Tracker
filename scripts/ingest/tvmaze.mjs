@@ -60,6 +60,9 @@ export async function listShows({ minWeight = 70, maxPages = 400 } = {}) {
   return kept.sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0));
 }
 
+/** The days the episodes still to come are on, soonest first: the app doesn't count those as there to watch. */
+export const ahead = (eps, today = new Date().toISOString().slice(0, 10)) => eps.map((e) => e.airdate || '').filter((d) => d >= today).sort().slice(0, 60);
+
 /** One show with its episodes, cast, crew and other names. */
 export const wholeShow = (id) => getJSON(`${API}/shows/${id}?embed[]=episodes&embed[]=cast&embed[]=crew&embed[]=akas`);
 
@@ -76,6 +79,7 @@ export async function ingestShows(db, shows, { detailLimit = 1000 } = {}) {
         for (const e of eps) seasons.set(e.season, (seasons.get(e.season) || 0) + 1);
         row.episodes = eps.length;
         // TVmaze counts specials: Breaking Bad would have ended with the film six years later.
+        row.extra.ahead = ahead(eps);
         if (row.extra.ended) row.extra.ended = eps.map((e) => e.airdate || '').sort().at(-1) || row.extra.ended;
         row.seasons = seasons.size;
         row.seasonList = [...seasons].sort((a, b) => a[0] - b[0]).map(([n, count]) => ({ n, episodes: count, name: `Season ${n}` }));

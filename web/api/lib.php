@@ -156,6 +156,7 @@ function to_media(array $r, bool $full = false): array {
   if ($r['type'] === 'tv') { // for a library: whether more is coming, and which episode is S2 E4
     $m['status'] = $r['status'] ?? '';
     $m['perSeason'] = per_season(jdec($r['season_json'] ?? null) ?? []);
+    $m['ahead'] = array_values(array_filter(jdec($r['extra'] ?? null)['ahead'] ?? [], fn($d) => $d >= today()));
   }
   if (!$full) return $m;
   $cast = jdec($r['cast_json']) ?? [];

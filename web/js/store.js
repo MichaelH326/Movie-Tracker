@@ -187,7 +187,7 @@ function snapshot(media) {
   const { id, tmdbId, type, title, year, poster, backdrop, genres, runtime, episodes, seasons, director } = media;
   const seasonsOf = perSeason(media);
   return { id, tmdbId, type, title, year, poster, backdrop, genres: genres || [], runtime: runtime || 0, episodes: episodes || 0, seasons: seasons || 0, director: director || '',
-    ...(seasonsOf.length ? { perSeason: seasonsOf } : {}), ...(type === 'tv' && goesOn(media) ? { airing: true } : {}),
+    ...(seasonsOf.length ? { perSeason: seasonsOf } : {}), ...(type === 'tv' && goesOn(media) ? { airing: true } : {}), ...(ahead(media).length ? { ahead: ahead(media) } : {}),
     ...(media.date > today() ? { date: media.date } : {}) }; // the day it comes out, while that's ahead
 }
 
@@ -213,8 +213,9 @@ export function refreshMedia(list) {
     const entry = state.entries[media.id];
     if (!entry) continue;
     const known = Object.fromEntries(Object.entries(media).filter(([, v]) => v && !(Array.isArray(v) && !v.length)));
+    if (media.ahead) known.ahead = media.ahead; // none is news as well
     // A show finished before its new season stays finished.
-    if (entry.status === 'completed') { delete known.episodes; delete known.seasons; delete known.seasonList; delete known.perSeason; }
+    if (entry.status === 'completed') { delete known.ahead; delete known.episodes; delete known.seasons; delete known.seasonList; delete known.perSeason; }
     const next = snapshot({ ...entry.media, ...known });
     if (JSON.stringify(next) === JSON.stringify(snapshot(entry.media))) continue;
     state.entries[media.id] = { ...entry, media: next };
@@ -267,7 +268,7 @@ export function saveEntry(media, patch, { quiet = false, undated = false } = {})
     if (!entry.media.airing) entry.status = 'completed'; // with more to come it stays on Watching, caught up
   }
   if (entry.status === 'completed') {
-    if (entry.media.type === 'tv' && total) entry.progress = total;
+    if (entry.media.type === 'tv' && total) entry.progress = Math.max(entry.progress, episodesOut(entry.media));
     if (!entry.finishedAt && !undated && prev?.status !== 'completed') entry.finishedAt = today(); // seen before, day unknown: it stays unknown
   }
   // A film starts and ends the same day, so moving that day moves both. Seeing it again keeps the first date.
@@ -319,13 +320,19 @@ export function undoable(id, change) {
   };
 }
 
-/** Every episode there is has been seen, and the show goes on. It comes back to Home with its next one. */
-export const caughtUp = (e) => Boolean(e.media.type === 'tv' && e.status === 'watching' && e.media.episodes && e.progress >= e.media.episodes);
+/** The days of a show's episodes that aren't out yet, soonest first. They're counted in its episodes. */
+const ahead = (media, now = today()) => (media.ahead || []).filter((d) => d > now);
+/** How many episodes there are to watch today. */
+export const episodesOut = (media) => Math.max(0, (media.episodes || 0) - ahead(media).length);
+/** Every episode that's out has been seen, and the show goes on. It comes back to Home with its next one. */
+export const caughtUp = (e) => Boolean(e.media.type === 'tv' && e.status === 'watching' && e.media.episodes && e.progress >= episodesOut(e.media));
+/** When someone who's caught up can go on, as far as the catalog knows. */
+export const nextEpisodeOn = (media) => ahead(media)[0] || '';
 
 export function bumpProgress(id, delta = 1) {
   const e = state.entries[id];
   if (!e) return;
-  const total = e.media.episodes || Infinity;
+  const total = episodesOut(e.media) || Infinity;
   const progress = Math.max(0, Math.min(total, (e.progress || 0) + delta));
   saveEntry(e.media, { progress, status: e.status === 'planning' ? 'watching' : e.status });
 }

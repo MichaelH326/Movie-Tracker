@@ -261,3 +261,18 @@ test('progress in a show is told as season and episode', () => {
   // Seasons numbered by year can't be told this way.
   assert.equal(store.episodeAt({ seasonList: [{ n: 2019, episodes: 5 }] }, 2), null);
 });
+
+test('episodes that aren’t out yet don’t keep a show from being caught up', () => {
+  store.updateSettings({ showsEnabled: true });
+  const day = (n) => store.today(new Date(Date.now() + n * 864e5));
+  const running = { ...show, id: 'tv:5', status: 'Running', episodes: 5, seasons: 1, seasonList: [{ n: 1, episodes: 5 }], ahead: [day(0), day(3), day(10)] };
+  const e = store.saveEntry(running, { status: 'watching', progress: 2 });
+  assert.equal(store.episodesOut(e.media), 3, 'today’s can be watched');
+  assert.ok(!store.caughtUp(e));
+  store.bumpProgress('tv:5');
+  store.bumpProgress('tv:5'); // nothing more to watch: stays
+  assert.equal(store.getEntry('tv:5').progress, 3);
+  assert.ok(store.caughtUp(store.getEntry('tv:5')));
+  assert.equal(store.nextEpisodeOn(store.getEntry('tv:5').media), day(3));
+  assert.equal(store.saveEntry(running, { status: 'completed' }).progress, 3);
+});

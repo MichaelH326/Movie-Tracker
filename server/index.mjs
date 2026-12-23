@@ -62,7 +62,7 @@ function toMedia(r, { full = false } = {}) {
     tmdbId: r.tmdb_id || '', imdbId: r.imdb_id || '', popularity: r.popularity,
     ratingSource: ratingSourceOf(r),
   };
-  if (r.type === 'tv') Object.assign(m, { status: r.status || '', perSeason: perSeason(JSON.parse(r.season_json || '[]')) }); // for a library: whether more is coming, and which episode is S2 E4
+  if (r.type === 'tv') Object.assign(m, { status: r.status || '', perSeason: perSeason(JSON.parse(r.season_json || '[]')), ahead: (JSON.parse(r.extra || '{}').ahead || []).filter((d) => d >= today()) }); // for a library: whether more is coming, and which episode is S2 E4
   if (!full) return m;
   return {
     ...m,

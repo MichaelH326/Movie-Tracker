@@ -1,6 +1,6 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
-import { getEntry, getSettings, updateSettings, saveEntry, refreshMedia, statusLabel, caughtUp, today } from '../store.js';
+import { getEntry, getSettings, updateSettings, saveEntry, refreshMedia, statusLabel, caughtUp, episodesOut, today } from '../store.js';
 import { h, icon, sideways, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, episodeName, allSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, formatScore, drawnBefore, loading, emptyState } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
 import { seriesOf } from '../series.js';
@@ -110,7 +110,7 @@ function entryBar(media) {
   let steps;
   if (!entry) steps = [button('btn', 'plus', statusLabel('planning', media.type), set('planning')), !unreleased(media) && (isTv ? start('btn-ghost') : watched('btn-ghost'))];
   else if (entry.status === 'planning') steps = [unreleased(media) ? calendarLink(media) || planned(media) : isTv ? start('btn') : watched('btn')];
-  else if (entry.status === 'paused' || (isTv && entry.status === 'completed' && media.episodes > entry.progress)) steps = [button('btn', 'play', 'Carry on watching', set('watching'))]; // finished, and then a new season came
+  else if (entry.status === 'paused' || (isTv && entry.status === 'completed' && episodesOut(media) > entry.progress)) steps = [button('btn', 'play', 'Carry on watching', set('watching'))]; // finished, and then a new season came
   else if (entry.status === 'completed' || caughtUp(entry)) steps = [entry.score ? h('button.btn-ghost.rated', { type: 'button', 'aria-label': `Your rating: ${formatScore(entry.score)}. Change it`, onclick: () => ratePrompt(media) }, icon('star'), formatScore(entry.score))
     : button('btn', 'star', 'Rate', () => ratePrompt(media))];
   else if (entry.status === 'watching') steps = [isTv ? plusOne(entry) : watched('btn')];
@@ -274,7 +274,7 @@ const personHref = (name, id) => (peopleAvailable() ? `#/person/${id || personSl
 /** Episode guide with watched state: clicking an episode sets progress to it (MAL-style episode list). */
 function episodes(media, names) {
   const entry = getEntry(media.id);
-  const progress = entry?.progress || 0;
+  const progress = entry?.progress || 0, out = episodesOut(media) || Infinity;
   const list = media.episodeList?.length
     ? media.episodeList
     : (media.seasonList || []).flatMap((s) => Array.from({ length: s.episodes }, (_, i) => ({ s: s.n, e: i + 1, name: '', ...names.get(`${s.n}x${i + 1}`) })));
@@ -284,7 +284,7 @@ function episodes(media, names) {
     const status = !entry || entry.status === 'planning' || (entry.status === 'completed' && n < progress) ? 'watching' : entry.status;
     const reopened = entry?.status === 'completed' && status === 'watching';
     change(media, () => saveEntry(media, { progress: n, status, ...(reopened ? { finishedAt: '' } : {}) }),
-      done || `${media.title}: ${reopened ? statusLabel('watching', 'tv') : n === media.episodes ? allSeen(media) : episodeName(media, n)}`);
+      done || `${media.title}: ${reopened ? statusLabel('watching', 'tv') : n === out ? allSeen(media) : episodeName(media, n)}`);
   };
   let index = 0;
   const seasons = [...bySeason].map(([s, eps]) => { const from = index; index += eps.length; return { s, eps, from, to: index }; });
@@ -294,24 +294,24 @@ function episodes(media, names) {
   return h('div.seasons', seasons.map(({ s, eps, from, to }) => {
     const seen = Math.min(eps.length, Math.max(0, progress - from));
     const isOpen = openSeasons.set.get(s) ?? s === current;
+    const there = Math.min(to, out); // the last one of the season that can be watched today
     return h('details.season', { id: `s${s}`, open: isOpen },
       h('summary', { onclick: (e) => openSeasons.set.set(s, !e.currentTarget.parentElement.open) },
         icon('chevron'), h('span.season-name', `Season ${s}`), h('span.count', seen ? `${seen} of ${eps.length}` : `${eps.length} episodes`)),
-      seen < eps.length && h('button.btn-ghost.small.season-all', { type: 'button', onclick: () => {
+      from + seen < there && h('button.btn-ghost.small.season-all', { type: 'button', onclick: () => {
         openSeasons.set.set(s, true); // stays put under the finger
-        setProgress(to, `Season ${s} watched`);
+        setProgress(there, there === to ? `Season ${s} watched` : '');
       } }, icon('check'), 'Mark season watched'),
       h('ol.ep-list', eps.map((ep, i) => {
         const n = from + i + 1;
         const watched = n <= progress;
-        return h(`li.ep${watched ? '.watched' : ''}`,
-          h('button.ep-check', {
+        return h(`li.ep${watched ? '.watched' : n > out ? '.ahead' : ''}`,
+          n > out ? h('span') : h('button.ep-check', {
             type: 'button', dataset: { focusKey: `ep-${n}` }, 'aria-pressed': String(watched), 'aria-label': `Mark season ${s} episode ${ep.e} ${watched ? 'unwatched' : 'watched'}`,
             onclick: () => { openSeasons.set.set(s, true); setProgress(watched ? n - 1 : n); },
           }, icon('check')),
           h('span.ep-num', `${ep.e}`),
           h('span.ep-name', ep.name || `Episode ${ep.e}`),
-          ep.rating ? h('span.ep-rating', icon('star'), ep.rating.toFixed(1)) : h('span'),
           h('span.ep-date', fmtDate(ep.date)));
       })));
   }));
