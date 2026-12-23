@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { openDb, rebuildSearch, setMeta, transaction, DB_PATH } from '../server/db.mjs';
 import { PEOPLE_SCHEMA } from '../server/people.mjs';
+import { rememberCounted } from './ingest/views.mjs';
 import { BETWEEN, unesc, valuesIn } from './mysql-rows.mjs';
 
 if (existsSync(DB_PATH)) throw new Error(`${DB_PATH} is there already; move it away first`);
@@ -37,7 +38,7 @@ for (const { file } of chunks) {
   });
 }
 setMeta(db, 'built_at', builtAt);
-setMeta(db, 'readers', builtAt.slice(0, 10)); // already part of the popularity in the files
+rememberCounted(db); // the popularity in the files
 rebuildSearch(db);
 for (const [table, n] of Object.entries(counts)) {
   if (table !== 'meta') console.log(`${table}: ${db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n} of ${n}`);

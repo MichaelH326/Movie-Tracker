@@ -45,7 +45,7 @@ import { movieVoices, showVoices } from './voices.mjs';
 import { showLinks } from './showlinks.mjs';
 import { extendedMovies } from './extended.mjs';
 import { fillFromInfoboxes } from './infobox.mjs';
-import { filmReaders } from './views.mjs';
+import { countReaders } from './views.mjs';
 import { wikipediaPosters, removeWikipediaPosters } from './wikiposters.mjs';
 import { log, USER_AGENT } from './http.mjs';
 
@@ -91,7 +91,7 @@ if (run('shows')) {
 }
 
 if (run('wikipedia') || run('movies')) await enrichFromWikipedia(db, { limit: opt('wiki-limit', Infinity) });
-if (run('movies')) await filmReaders(db); // how many people read about each film, for its popularity
+if (run('movies') || run('shows')) await countReaders(db); // how many people read about each title, for its popularity
 if (run('posters') || run('movies')) await freePosters(db);
 // Opt-in: poster links from Wikipedia infoboxes (free API, no key; most posters are non-free images, see wikiposters.mjs).
 if (flag('wiki-posters')) await wikipediaPosters(db, { limit: opt('wp-limit', -1) });

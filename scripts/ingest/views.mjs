@@ -1,6 +1,7 @@
-// How well known a film is, from two sides: how many Wikipedias have an article about it (which says it lasts, but puts
-// The Fox and the Hound ahead of Interstellar) and how many people read the English one these days.
-import { transaction, getMeta, setMeta } from '../../server/db.mjs';
+// How well known a title is, from two sides: how many Wikipedias have an article about a film (which says it lasts, but
+// puts The Fox and the Hound ahead of Interstellar), or TVmaze's own measure for a show (which has 178 of them at 100),
+// and how many people read the English article these days.
+import { transaction } from '../../server/db.mjs';
 import { getJSON, chunk, log } from './http.mjs';
 
 const API = 'https://en.wikipedia.org/w/api.php';
@@ -9,8 +10,8 @@ const EVERYONE = 6000; // readers a day that count as 100: what the best known f
 // Read about as history. They can be found, but nothing should suggest them.
 const HATE = /^[^.]{0,250}\b(nazi|antisemitic)\b[^.]{0,60}\bpropaganda\b/i;
 
-/** Popularity from both, 0–100. Unread or without an English article, a film keeps a good part of what it had. */
-export const popularityOf = (editions, readers) => Math.round(10 * (editions * 0.5 + 50 * Math.min(1, Math.log1p(readers) / Math.log1p(EVERYONE)))) / 10;
+/** Popularity from both, 0–100. Unread or without an English article, a title keeps half of what it had. */
+export const popularityOf = (before, readers) => Math.round(10 * (before * 0.5 + 50 * Math.min(1, Math.log1p(readers) / Math.log1p(EVERYONE)))) / 10;
 
 /** Article → readers on an ordinary day of the last sixty: the middle one, so one day in the news changes nothing. */
 export async function readersOf(articles) {
@@ -33,17 +34,25 @@ export async function readersOf(articles) {
   }));
 }
 
-/** Once for a database: its films' popularity comes from Wikidata alone until then. `known` holds answers from before, by id. */
-export async function filmReaders(db, known = {}) {
-  if (getMeta(db, 'readers')) { log('readers: counted already'); return; }
-  const films = db.prepare("SELECT id, enwiki, popularity, overview FROM titles WHERE type = 'movie'").all();
-  const asked = films.filter((f) => f.enwiki && known[f.id] === undefined);
+/** Popularity already counted this way is remembered, so only titles whose popularity came fresh from their source are done. */
+export function rememberCounted(db) {
+  db.exec('CREATE TABLE IF NOT EXISTS counted (id TEXT PRIMARY KEY, popularity REAL NOT NULL)');
+  db.exec('INSERT OR REPLACE INTO counted SELECT id, popularity FROM titles');
+}
+
+/** `known` holds answers from before, by id. */
+export async function countReaders(db, known = {}) {
+  db.exec('CREATE TABLE IF NOT EXISTS counted (id TEXT PRIMARY KEY, popularity REAL NOT NULL)');
+  const titles = db.prepare('SELECT id, enwiki, t.popularity, overview FROM titles t LEFT JOIN counted c USING (id) WHERE c.popularity IS NULL OR c.popularity != t.popularity').all();
+  const asked = titles.filter((t) => t.enwiki && known[t.id] === undefined);
   for (const part of chunk(asked, 50)) {
-    const found = await readersOf(part.map((f) => f.enwiki));
-    for (const f of part) known[f.id] = found.get(f.enwiki);
+    const found = await readersOf(part.map((t) => t.enwiki));
+    for (const t of part) known[t.id] = found.get(t.enwiki);
   }
   const update = db.prepare('UPDATE titles SET popularity = ? WHERE id = ?');
-  transaction(db, () => { for (const f of films) update.run(Math.min(HATE.test(f.overview) ? 30 : 100, popularityOf(f.popularity, known[f.id] || 0)), f.id); });
-  setMeta(db, 'readers', new Date().toISOString().slice(0, 10));
-  log(`readers: ${films.filter((f) => known[f.id] !== undefined).length} of ${films.length} films`);
+  transaction(db, () => {
+    for (const t of titles) update.run(Math.min(HATE.test(t.overview) ? 30 : 100, popularityOf(t.popularity, known[t.id] || 0)), t.id);
+    rememberCounted(db);
+  });
+  log(`readers: ${titles.filter((t) => known[t.id] !== undefined).length} of ${titles.length} titles`);
 }

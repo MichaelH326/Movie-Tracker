@@ -15,7 +15,7 @@ import { buildPeople } from '../server/people.mjs';
 import { listFilms, allDates, ingestFilmDetails } from './ingest/wikidata.mjs';
 import { enrichFromWikipedia } from './ingest/wikipedia.mjs';
 import { fillFromInfoboxes } from './ingest/infobox.mjs';
-import { filmReaders } from './ingest/views.mjs';
+import { countReaders } from './ingest/views.mjs';
 import { wikipediaPosters } from './ingest/wikiposters.mjs';
 import { refineGenres, deriveSubgenres } from './ingest/genres.mjs';
 import { extendedMovies } from './ingest/extended.mjs';
@@ -34,7 +34,9 @@ const keep = (c) => `${c} = IFNULL(${c}, VALUES(${c}))`;       // only if there 
 const renew = (c) => `${c} = IFNULL(VALUES(${c}), ${c})`;      // unless there's nothing new
 const longer = (c) => `${c} = IF(CHAR_LENGTH(VALUES(${c})) > CHAR_LENGTH(IFNULL(${c}, '')), VALUES(${c}), ${c})`;
 export const UPDATES = {
-  titles: [...['title', 'year', 'date', 'runtime', 'overview', 'description', 'popularity'].map(renew),
+  titles: [...['title', 'year', 'date', 'runtime', 'overview', 'description'].map(renew),
+    // A show comes without its Wikipedia article here, so without its readers.
+    "popularity = IF(type = 'movie', VALUES(popularity), popularity)",
     ...['poster_credit', 'poster', 'imdb_id', 'tmdb_id', 'enwiki', 'director'].map(keep),
     ...['seasons', 'episodes', 'season_json', 'status', 'network'].map(renew),
     'rating = IFNULL(VALUES(rating), rating)',
@@ -72,7 +74,7 @@ async function run(dir) {
   if (films.size < FEWEST) throw new Error(`only ${films.size} films found; leaving the catalog as it is`);
   await ingestFilmDetails(db, films);
   await enrichFromWikipedia(db);
-  await filmReaders(db);
+  await countReaders(db);
   await wikipediaPosters(db);
   await fillFromInfoboxes(db);
   // Scores, writers, studios, trailers and where to watch. A film is worth having without them.
