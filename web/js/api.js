@@ -494,8 +494,10 @@ export async function search(query, { types = ['movie'] } = {}) {
     if (more && !more.close && more.items.length + more.people.length) res = res.close ? more : { ...res, items: res.items.concat(more.items), people: res.people.length ? res.people : more.people };
   }
   // The film with exactly this name comes first, so "the batman" isn't Batman from 1989.
-  const exact = res.items.filter((m) => plain(m.title) === plain(q));
-  return { ...res, close: res.close && !sequel, items: [...new Map([...exact, sequel, ...res.items].filter(Boolean).map((m) => [m.id, m])).values()] };
+  const tight = (text) => plain(text).replaceAll(' ', ''); // "oceans" is Ocean's
+  const exact = res.items.filter((m) => [tight(q), other && tight(other)].includes(tight(m.title))).concat(sequel || []);
+  if (other || sequel) exact.sort((a, b) => b.popularity - a.popularity); // Ocean's Eleven before Ocean's 11 from 1960
+  return { ...res, close: res.close && !sequel, items: [...new Map([...exact, ...res.items].map((m) => [m.id, m])).values()] };
 }
 
 /** "harry potter 3": the third film of that series, or the one with the number in its title. */
@@ -503,7 +505,7 @@ async function sequelNamed(q) {
   const asked = numbered(q);
   if (!asked) return null;
   const { allSeries } = await import('./series.js');
-  const s = (await allSeries()).find((x) => bare(x.name) === asked.name);
+  const s = (await allSeries()).find((x) => bare(x.name).replaceAll(' ', '') === asked.name.replaceAll(' ', ''));
   return s ? pickNumber(await titles(s.films), asked.n) : null;
 }
 

@@ -19,6 +19,7 @@ test('the number in a title wins over the order', () => {
   const potter = films('Harry Potter and the Philosopher’s Stone', 'Harry Potter and the Chamber of Secrets', 'Harry Potter and the Prisoner of Azkaban');
   assert.match(pickNumber(potter, 3).title, /Azkaban/);
   assert.equal(pickNumber(potter, 9), null);
+  assert.equal(pickNumber([{ title: 'Ocean’s 11', popularity: 73 }, { title: 'Ocean’s Eleven', popularity: 85 }], 11).title, 'Ocean’s Eleven');
 });
 
 test('another way to write a search', () => {

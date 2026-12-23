@@ -15,9 +15,10 @@ export function numbered(q) {
   return n > 0 && n <= 30 && name ? { name, n } : null;
 }
 
-/** From a series in the order it came out: the film with n in its title ("Episode V", "Part Two"), or else the nth. */
+/** From a series in the order it came out: the best known film with n in its title ("Episode V", "Part Two"), or else the nth. */
 export function pickNumber(films, n) {
-  return films.find((m) => norm(m.title).split(' ').slice(1).some((w) => valueOf(w) === n)) || films[n - 1] || null;
+  const named = films.filter((m) => norm(m.title).split(' ').slice(1).some((w) => valueOf(w) === n));
+  return named.sort((a, b) => (b.popularity || 0) - (a.popularity || 0))[0] || films[n - 1] || null;
 }
 
 /** The same search in other words, or '': a number written out or in digits, or without "movies" at the end. */
