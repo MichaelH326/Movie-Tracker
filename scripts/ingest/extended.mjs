@@ -13,6 +13,17 @@
 import { sparql, chunk, log } from './http.mjs';
 import { transaction } from '../../server/db.mjs';
 
+/**
+ * One critic score (0–100) for sorting and rankings; pages show the real ones. Rotten Tomatoes counts how many liked a film,
+ * not how much, so 100% there is worth what such films get on Metacritic on average: 85, not a place above Citizen Kane.
+ */
+const WORTH = [[0, 22], [50, 50], [80, 67], [100, 85]];
+export function criticScore({ metacritic, rottenTomatoes: liked } = {}) {
+  if (metacritic != null || liked == null) return metacritic ?? null;
+  const i = WORTH.findIndex(([at]) => at > liked), [[x0, y0], [x1, y1]] = i < 0 ? WORTH.slice(-2) : WORTH.slice(i - 1, i + 1);
+  return Math.round(y0 + ((liked - x0) / (x1 - x0)) * (y1 - y0));
+}
+
 const qid = (uri) => uri.slice(uri.lastIndexOf('/') + 1);
 const val = (b, k) => b[k]?.value;
 const values = (ids) => `VALUES ?film { ${ids.map((id) => 'wd:' + id).join(' ')} }`;
@@ -98,7 +109,6 @@ export async function extendedMovies(db, { limit = Infinity, refresh = false, on
     const I = by(items), D = by(idRows), M = by(moneyRows), R = by(reviewRows), X = by(misc);
 
     transaction(db, () => {
-      // Critic score doubles as the movie's rating (0–100) for sorting and rankings.
       const upd = db.prepare('UPDATE titles SET extra = ?, rating = COALESCE(?, rating) WHERE id = ?');
       for (const r of part) {
         const q = r.wikidata_id;
@@ -156,13 +166,11 @@ export async function extendedMovies(db, { limit = Infinity, refresh = false, on
         e.awards = [...new Set(e.awards)].slice(0, 30);
         // Fine-grained source genres make good AniList-style tags.
         e.tags = [...new Set([...JSON.parse(r.genres_raw || '[]').map((g) => g.replace(/ film$/i, '')), ...e.subjects, ...e.settings])].slice(0, 24);
-        // A single critic score (0–100) for sorting and rankings: Metacritic, else Rotten Tomatoes.
-        e.score = e.reviews.metacritic ?? e.reviews.rottenTomatoes ?? null;
         // Merge into what other passes stored (trailer, free video, extras' watch links), keeping the union of watch links.
         const prev = r.extra ? JSON.parse(r.extra) : {};
         const watch = [...(prev.watch || [])];
         for (const w of e.watch) if (!watch.some((x) => x.name === w.name)) watch.push(w);
-        upd.run(JSON.stringify({ ...prev, ...e, watch, extendedAt: new Date().toISOString().slice(0, 10) }), e.score, r.id);
+        upd.run(JSON.stringify({ ...prev, ...e, watch, extendedAt: new Date().toISOString().slice(0, 10) }), criticScore(e.reviews), r.id);
       }
     });
     done += part.length;

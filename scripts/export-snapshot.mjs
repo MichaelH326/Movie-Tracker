@@ -63,7 +63,7 @@ const titles = [...movies, ...upcoming, ...recent, ...shows, ...extraTitles].map
     return {
       trailer: x.trailer || undefined, watch: x.watch?.length ? x.watch : undefined, freeVideo: x.freeVideo || undefined,
       ext: Object.keys(ext).length ? ext : undefined,
-      ratingSource: r.type === 'movie' && r.rating ? (x.reviews?.metacritic != null ? 'Metacritic' : 'Rotten Tomatoes') : undefined,
+      ratingSource: r.type === 'movie' && r.rating ? (x.reviews?.metacritic != null ? 'Metacritic' : 'Critics') : undefined,
     };
   })(),
 }));

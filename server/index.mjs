@@ -88,12 +88,12 @@ function toMedia(r, { full = false } = {}) {
   };
 }
 
-// Where a 0–100 score comes from, so the app can show "Metacritic 82" or "92% critics".
+// Where a 0–100 score comes from. Without one from Metacritic it's worked out (scripts/ingest/extended.mjs).
 function ratingSourceOf(r) {
   if (!r.rating) return '';
   if (r.type === 'tv') return 'TVmaze';
   const rv = r.extra ? JSON.parse(r.extra).reviews || {} : {};
-  return rv.metacritic != null ? 'Metacritic' : rv.rottenTomatoes != null ? 'Rotten Tomatoes' : 'Critics';
+  return rv.metacritic != null ? 'Metacritic' : 'Critics';
 }
 
 const today = () => new Date().toISOString().slice(0, 10);

@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { criticScore } from '../scripts/ingest/extended.mjs';
 import { normalizeGenres, leadGenres, genresOf } from '../scripts/ingest/genres.mjs';
 import { openDb, upsertTitle, recordSource, rebuildSearch } from '../server/db.mjs';
 import { buildPeople, personId } from '../server/people.mjs';
@@ -155,4 +156,13 @@ test('what a summary calls a film settles its genres', () => {
   assert.deepEqual(settle('Presumed Innocent is a 1990 American legal thriller based on the 1987 romance novel.', ['Mystery']), ['Crime', 'Thriller', 'Mystery']);
   assert.deepEqual(settle('Up is a 2009 film directed by Pete Docter.', ['Adventure', 'Horror']), ['Adventure', 'Horror'], 'nothing said: as listed');
   assert.deepEqual(settle(null, ['Drama']), ['Drama']);
+});
+
+test('one score from two kinds of critics', () => {
+  assert.equal(criticScore({ metacritic: 74, rottenTomatoes: 87 }), 74);
+  assert.equal(criticScore({ rottenTomatoes: 100 }), 85);
+  assert.equal(criticScore({ rottenTomatoes: 50 }), 50);
+  assert.equal(criticScore({ rottenTomatoes: 0 }), 22);
+  assert.equal(criticScore({}), null);
+  assert.equal(criticScore(undefined), null);
 });

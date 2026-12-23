@@ -51,11 +51,19 @@ export const COLUMNS = {
   sources: ['title_id', 'source', 'url'],
 };
 
+// What title pages don't show stays out of the live database, which has to fit a free host.
+const UNSHOWN = new Set(['subjects', 'settings', 'awards', 'altTitles', 'score']);
+const compact = (extra) => {
+  if (!extra) return extra;
+  const kept = Object.entries(JSON.parse(extra)).filter(([k, v]) => !UNSHOWN.has(k) && v && !(typeof v === 'object' && !Object.keys(v).length));
+  return JSON.stringify(Object.fromEntries(kept.map(([k, v]) => [k, k === 'tags' ? v.slice(0, 16) : v])));
+};
+
 function titleRow(r) {
   const cast = JSON.parse(r.cast_json || '[]');
   return {
     // Person ids are computed here (Unicode normalisation in PHP varies by host) so cast and crew link reliably.
-    ...r, overview: trim(r.overview, 2000), poster: img(r.poster),
+    ...r, overview: trim(r.overview, 2000), poster: img(r.poster), extra: compact(r.extra),
     cast_json: JSON.stringify(cast.slice(0, 24).map((c) => ({ ...c, personId: personId(c.name) }))),
     crew_json: JSON.stringify((r.director || '').split(', ').filter(Boolean)
       .map((name) => ({ name, role: r.type === 'tv' ? 'Creator' : 'Director', personId: personId(name) }))),

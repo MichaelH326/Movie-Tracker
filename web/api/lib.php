@@ -178,7 +178,7 @@ function to_media(array $r, bool $full = false): array {
 }
 function rating_source(array $r): string {
   $x = jdec($r['extra'] ?? null) ?? [];
-  return isset($x['reviews']['metacritic']) ? 'Metacritic' : (isset($x['reviews']['rottenTomatoes']) ? 'Rotten Tomatoes' : 'Critics');
+  return isset($x['reviews']['metacritic']) ? 'Metacritic' : 'Critics';
 }
 
 function paged(string $where, array $params, string $order, $page): array {
