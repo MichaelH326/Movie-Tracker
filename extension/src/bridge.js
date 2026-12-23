@@ -52,6 +52,7 @@ const does = {
     }));
     return { before, entry, turnedOn, scores: store.getSettings().scoreFormat };
   },
+  resume({ id }) { store.reload(); return store.getEntry(id)?.resume; },
   undo({ id, before }) { change(() => putBack(store, id, before)); },
   rate({ id, score }) { change(() => { const e = store.getEntry(id); if (e) store.saveEntry(e.media, { score }); }); },
   set({ media, status }) { return change(() => store.saveEntry(media, { status })); },

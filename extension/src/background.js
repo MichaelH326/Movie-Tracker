@@ -6,13 +6,15 @@
 //   tracking they said what it is (now, or an earlier time): the library follows along
 //   off      they said it's not a film or show, or not to track it
 import { readClues } from './clues.js';
-import { worthAsking, atTheEnd, reallyWatched } from './rules.js';
+import { worthAsking, atTheEnd, reallyWatched, stoppedAt } from './rules.js';
 import { kinora, kinoraOpened, listen, SITE } from './kinora.js';
 import { norm } from '../../web/js/match.js';
 
 const ASK_AFTER = 30;           // seconds of real playing before asking
 const ASK_BLIND_AFTER = 75;     // and without a guess: many players show the name only now and then
 const SAVE_EVERY = 3 * 60 * 1000;
+const SETTLED = 5;              // seconds: by then a site has jumped to where it thinks they were
+const FROM_THE_START = 10 * 60; // after that long from an earlier place, that's where they are now
 const REMEMBER = 400;           // videos
 
 listen();
@@ -74,7 +76,9 @@ async function onWatch(tabId, frameId, m) {
   }
   const better = clues.names[0]?.text && clues.names[0].text !== w.clues.names[0]?.text;
   if (w.phase !== 'tracking' && (better || clues.e > 0)) w.clues = clues;
-  w.at = m.at; w.state = m.state; w.frameId = frameId; w.played += m.played;
+  w.at = m.at; w.state = m.state; w.frameId = frameId; w.played += m.played; w.here = (w.here || 0) + m.played;
+  if (w.phase === 'tracking' && !w.lookedBack && w.here >= SETTLED && !w.done && await lookBack(w)) await card(tabId, w, 'resume');
+  if (w.from && (w.at > w.from || w.here > w.fromHere + FROM_THE_START)) w.from = 0;
   if (w.phase === 'new' && w.played >= ASK_AFTER) await ask(tabId, w);
   else if (w.phase === 'asking' && !w.guess && better && w.clues.names[0].text !== w.asked) { await guess(w); w.asked = w.clues.names[0].text; if (w.guess) await card(tabId, w, 'ask'); }
   // Not answered while it played (or it filled the screen): once more when they pause or it ends.
@@ -95,6 +99,15 @@ async function recognize(w) {
   }
   const show = w.clues.e && w.clues.names[0] && (await local.get('shows', {}))[showKey(w)];
   if (show) Object.assign(w, { phase: 'tracking', media: show, s: w.clues.s, e: w.clues.e, known: true });
+}
+
+/** Did they get further another time? Then that place is kept, and offered, instead of being written over. */
+async function lookBack(w) {
+  const resume = await kinora('resume', { id: w.media.id }).catch(() => undefined);
+  if (resume === undefined) return 0; // no answer: asked again with the next report
+  w.lookedBack = true;
+  w.fromHere = w.here || 0;
+  return w.from = stoppedAt(resume, w);
 }
 
 async function guess(w) {
@@ -124,11 +137,11 @@ async function ask(tabId, w) {
 
 // ---------- keeping the library up to date ----------
 
-const where = (w, finished) => ({ media: w.media, s: w.s || 0, e: w.e || 0, at: w.at || 0, of: w.of, finished });
+const where = (w, finished) => ({ media: w.media, s: w.s || 0, e: w.e || 0, at: w.from || w.at || 0, of: w.of, finished });
 
 /** Saves w, and what it means for the library if it's time for that. */
 async function progress(tabId, w) {
-  if (w.phase === 'tracking' && !w.done) {
+  if (w.phase === 'tracking' && !w.done && (w.lookedBack || w.here >= SETTLED)) {
     const ending = atTheEnd(w);
     const settled = w.state !== 'playing' && w.state !== w.savedState;
     if (ending && reallyWatched(w)) {
@@ -215,14 +228,22 @@ const answers = {
   async yes(tabId, w, { media, s = 0, e = 0 }) {
     Object.assign(w, { phase: 'tracking', media, s, e, guess: null, done: false, finishAsked: false, savedAt: undefined });
     if (media.type === 'tv' && w.clues.names[0]) await remember('shows', showKey(w), media);
+    await lookBack(w);
     const res = await save(where(w, false));
     w.savedAt = Date.now();
     w.undo = { ...undoOf(w, res), start: true };
     w.waits = !res;
     w.turnedOn = res?.turnedOn;
     await remember('videos', w.key, { of: w.of, media, s, e, played: w.played, href: w.href });
-    await card(tabId, w, 'tracking');
+    await card(tabId, w, w.from ? 'resume' : 'tracking');
   },
+  /** On to where they stopped another time. */
+  async jump(tabId, w) {
+    if (w.from) await chrome.tabs.sendMessage(tabId, { type: 'seek', to: w.from, of: w.of }, { frameId: w.frameId }).catch(() => {});
+    w.card = '';
+  },
+  /** Or from the start again, which is then the place to remember. */
+  async restart(tabId, w) { w.from = 0; w.card = ''; w.savedAt = 0; },
   async no(tabId, w) { w.phase = 'off'; w.card = ''; await remember('videos', w.key, { of: w.of, off: true }); },
   async never(tabId, w) {
     w.phase = 'off'; w.siteOff = true; w.card = '';

@@ -9,7 +9,7 @@ globalThis.window = { addEventListener() {} };
 const store = await import('../web/js/store.js');
 const { parseTitle, readClues, videoKey } = await import('../extension/src/clues.js');
 const { pick } = await import('../extension/src/pick.js');
-const { applyWatch, putBack, episodeNumber, nextEpisode, atTheEnd, reallyWatched, worthAsking } = await import('../extension/src/rules.js');
+const { stoppedAt, applyWatch, putBack, episodeNumber, nextEpisode, atTheEnd, reallyWatched, worthAsking } = await import('../extension/src/rules.js');
 const { searchDocs, titleDoc } = await import('../web/js/match.js');
 
 const parsed = (t) => { const { title, year, s, e } = parseTitle(t); return [title, year, s, e]; };
@@ -142,6 +142,15 @@ test('episodes count across seasons, and the last one completes the show', () =>
   assert.equal(store.getEntry(show.id).progress, 4);
   applyWatch(store, { media: show, n: 5, s: 2, e: 2, finished: true });
   assert.equal(store.getEntry(show.id).status, 'completed');
+});
+test('where someone stopped is offered only when it fits', () => {
+  const r = { at: 3000, of: 6000 };
+  assert.equal(stoppedAt(r, { at: 10, of: 6010 }), 3000);
+  assert.equal(stoppedAt(r, { at: 2950, of: 6000 }), 0); // the site remembered
+  assert.equal(stoppedAt(r, { at: 10, of: 7200 }), 0); // another cut
+  assert.equal(stoppedAt({ ...r, s: 1, e: 2 }, { at: 10, of: 6000, s: 1, e: 3 }), 0);
+  assert.equal(stoppedAt({ ...r, s: 1, e: 2 }, { at: 10, of: 6000, s: 1, e: 2 }), 3000);
+  assert.equal(stoppedAt(undefined, { at: 10, of: 6000 }), 0);
 });
 test('undo puts a title back as it was', () => {
   store.saveEntry(movie, { status: 'planning', notes: 'from Ana' });

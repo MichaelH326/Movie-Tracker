@@ -6,7 +6,7 @@ const host = document.getElementById('card');
 const size = () => parent.postMessage({ kinoraCard: host.offsetHeight }, '*');
 new ResizeObserver(size).observe(host);
 
-const STAY = { tracking: 5000, done: 9000, ask: 30000, finish: 30000 };
+const STAY = { tracking: 5000, done: 9000, ask: 30000, finish: 30000, resume: 20000 };
 let leave = null;
 /** It goes away by itself; a question stays on the toolbar button. Not while someone is using it. */
 function countDown(w) {

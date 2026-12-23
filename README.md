@@ -215,6 +215,8 @@ Then open `chrome://extensions`, turn on Developer mode, click **Load unpacked**
 - A film already watched stays Watched and counts as seen again. Every change offers Undo, and a film that just ended can be rated on the card.
 - Starting in the middle of a show counts the episodes before it, as ticking one on its page does.
 - In the popup, Continue opens the page where you stopped. That address is only kept in the extension.
+- When a video starts well before the place where you stopped, on the same site or another, the card offers to continue there. That place is kept until ten minutes have been watched from the earlier one, or you press Start over. (No jump button on Netflix, whose player breaks when anything else moves it.)
+- Where a site plays every episode at the same address, it asks whether this is the next one.
 - The next time, the same video isn't asked about, nor the next episode of a show on the same site. "Not a movie or show" and "Never ask on this site" are remembered too. On video-sharing sites, a video without a match is only asked about from 40 minutes.
 
 **Whose library.** The one on kinora.xo.je in the same browser. `src/bridge.js` runs on the site inside a hidden frame (an offscreen document) and saves there with the site's own `store.js`; the site then syncs as usual, so the extension never handles a sign-in. When the host's visitor check has run out, a Kinora tab opens in the background for a few seconds. What can't be saved waits in the extension.

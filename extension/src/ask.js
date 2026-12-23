@@ -11,6 +11,8 @@ export const kinora = (does, args) => send({ type: 'kinora', does, args });
 export const stateOf = (tabId) => send({ type: 'state', tabId });
 
 export const clock = (sec) => { const m = Math.floor(sec / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
+/** Netflix's player breaks when anything but its own controls moves it. */
+const SKIPS_ITSELF = /(^|\.)netflix\.com$/;
 const episodeName = (w) => (w.media.type === 'tv' && w.e ? `S${w.s} E${w.e}` : '');
 
 /** Draws what's going on in this tab into host. tabId: which one, for the popup. inPopup leaves out what the card needs only over a page. */
@@ -79,6 +81,8 @@ export function askView(host, { tabId, inPopup = false, onChange = () => {} }) {
     else if (w.phase === 'tracking') {
       const undo = w.undo && button('btn-text', 'Undo', () => answer('undo'));
       if (!inPopup && w.card === 'finish') body = h('div', head('Did you finish it?'), film(w.media, episodeName(w) || metaLine(w.media)), h('div.a-actions', button('btn', 'Mark as watched', () => answer('finished')), button('btn-ghost', 'Not yet', () => answer('shut'))));
+      else if (!inPopup && w.card === 'resume') body = h('div', head(`You stopped at ${clock(w.from)}`), film(w.media, episodeName(w) || metaLine(w.media)),
+        h('div.a-actions', !SKIPS_ITSELF.test(w.host) && button('btn', 'Continue there', () => answer('jump')), button('btn-ghost', 'Start over', () => answer('restart'))), undo && h('div.a-quiet', undo));
       else if (!inPopup) {
         const done = w.card === 'done';
         if (w.rate && w.rate !== getSettings().scoreFormat) updateSettings({ scoreFormat: w.rate }); // the scale they use in Kinora

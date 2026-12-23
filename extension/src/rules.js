@@ -59,6 +59,15 @@ export function applyWatch(store, { media, n = 0, s = 0, e = 0, at = 0, of = 0, 
   return store.getEntry(media.id);
 }
 
+/**
+ * Where they stopped before, when the video now starts well before that: the site forgot, or it's another site.
+ * resume: from the library. w: { s, e, at, of }. Only between copies of about the same length.
+ */
+export function stoppedAt(resume, w) {
+  if (!resume || (w.e && (resume.e !== w.e || resume.s !== w.s))) return 0;
+  return Math.abs(resume.of - w.of) < w.of * 0.05 && resume.at > w.at + 2 * 60 && resume.at < w.of * 0.95 ? resume.at : 0;
+}
+
 /** Puts a title back exactly as it was before(), or takes it out if it wasn't there. */
 export function putBack(store, id, before) {
   const now = store.getEntry(id);

@@ -166,4 +166,5 @@ chrome.runtime.onMessage.addListener((m, _sender, reply) => {
   if (m.type === 'read-page') reply(readPage());
   else if (m.type === 'open-card') reply(open());
   else if (m.type === 'close-card') close();
+  else if (m.type === 'seek' && video && Math.abs(video.duration - m.of) < 5) { video.currentTime = m.to; video.play().catch(() => {}); } // not in an ad
 });
