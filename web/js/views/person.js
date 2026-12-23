@@ -1,7 +1,7 @@
 // Person page, laid out as a film's: who they are, what they're known for, everything they've been in, and the rest
 // of what we know folded away.
 import { getSettings, getEntry, follow, unfollow, isFollowed } from '../store.js';
-import { h, icon, poster, titleHref, personCard, shelf, fold, onImageFail, emptyState, toast, loading, personBefore } from '../ui.js';
+import { h, icon, sideways, poster, titleHref, personCard, shelf, fold, onImageFail, emptyState, toast, loading, personBefore } from '../ui.js';
 import { person } from '../api.js';
 
 const GROUP_ORDER = ['Acting', 'Voice', 'Directing', 'Creating', 'Writing', 'Production', 'Music', 'Camera', 'Editing', 'Crew'];
@@ -75,7 +75,7 @@ export default async function personView({ params: [id], query }) {
 
   if (p.collaborators?.length) {
     page.append(h('section.shelf', h('header.shelf-head', h('h2', 'Often works with')),
-      h('div.people-grid.row-scroll', p.collaborators.slice(0, 12).map((c) => personCard(c, `${c.shared} together`)))));
+      sideways('people', h('div.people-grid.row-scroll', p.collaborators.slice(0, 12).map((c) => personCard(c, `${c.shared} together`))))));
   }
   if (facts.length || links.length) {
     page.append(fold(`about-${id}`, 'Details', h('dl.spec', facts.map(([k, v]) => h('div.spec-row', h('dt', k), h('dd', v)))),

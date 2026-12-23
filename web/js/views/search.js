@@ -1,7 +1,7 @@
 // Search, and the way to everything there is to look through. Results are rows (poster, year, director), so the right
 // film is easy to tell apart, each with one button to add it.
 import { getSettings, updateSettings, getEntries } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, personCard, cardGrid, addButton, emptyState } from '../ui.js';
+import { h, icon, sideways, poster, titleHref, metaLine, personCard, cardGrid, addButton, emptyState } from '../ui.js';
 import { search as searchApi, section, sectionsFor, provider } from '../api.js';
 import { fitsTitle, isNameSearch, norm } from '../match.js';
 
@@ -30,7 +30,7 @@ export default async function search({ query }) {
   const byName = isNameSearch(q, items, people);
   const titles = items.length ? h('section.shelf', h('h2.sr-only', 'Titles'), h('div.result-list', items.map((m) => resultRow(m, q)))) : null;
   const faces = people.length ? h('section.shelf', h('h2.section-title', 'People'),
-    h('div.people-grid.row-scroll', { onclick: (e) => { if (e.target.closest('a')) remember(q); } }, people.map((p) => personCard(p)))) : null;
+    sideways('People', h('div.people-grid.row-scroll', { onclick: (e) => { if (e.target.closest('a')) remember(q); } }, people.map((p) => personCard(p))))) : null;
   // Titles first, unless the words are someone's name and no title has them.
   root.append(...(byName ? [faces, titles] : [titles, faces]).filter(Boolean));
   // Someone typing a show's name should learn that shows are off, not that Kinora doesn't have it. Above the results when

@@ -769,6 +769,8 @@ button.pill { border: 0; cursor: pointer; }
   .rail-btn.ahead .icon { transform: rotate(-90deg); }
   .rail-body:hover .rail-btn, .rail-btn:focus-visible { opacity: 1; }
   .rail-btn[hidden] { display: none; }
+  .people-grid.row-scroll ~ .rail-btn, .rail-btn:has(+ .row-scroll) { top: 0; height: 139px; } /* as tall as a face */
+  .pills { flex-wrap: wrap; }
 }
 
 /* ============================== wide: 1200px and up ============================== */

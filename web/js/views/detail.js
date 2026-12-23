@@ -1,7 +1,7 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
 import { getEntry, getSettings, updateSettings, saveEntry, statusLabel, today } from '../store.js';
-import { h, icon, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, formatScore, drawnBefore, loading, emptyState } from '../ui.js';
+import { h, icon, sideways, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, formatScore, drawnBefore, loading, emptyState } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
 import { seriesOf } from '../series.js';
 import { details, titles, episodeNames, coverSource, personSlug, peopleAvailable } from '../api.js';
@@ -243,7 +243,7 @@ function body(media, staff, series) {
     h('dl.spec', rows.map(([k, v]) => h('div.spec-row', h('dt', k), h('dd', v)))), staff.length ? crewList(staff) : null, linksFooter(media));
   return [
     isTv && (media.episodeList?.length || media.seasonList?.length) && h('a.fold-link', { href: `#/title/${media.id}?tab=episodes` }, 'Episodes', icon('chevron')),
-    cast.length && section('Cast', h('div.people-grid.row-scroll', cast.map((c) => personOf(c, c.voice ? voiceRole(c) : c.character || ''))), media.cast.length > 12 && `#/title/${media.id}?tab=cast`),
+    cast.length && section('Cast', sideways('Cast', h('div.people-grid.row-scroll', cast.map((c) => personOf(c, c.voice ? voiceRole(c) : c.character || '')))), media.cast.length > 12 && `#/title/${media.id}?tab=cast`),
     own && seriesShelf(own, media.id),
     similar.length && shelf('More like this', similar),
     details,

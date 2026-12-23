@@ -286,6 +286,20 @@ export async function loadPages(load, upTo) {
   return { ...results[0], page, items: results.flatMap((r) => r.items) };
 }
 
+/** A row that scrolls sideways. On a computer it gets a button at each end that has more, since a mouse wheel can't move it. */
+export function sideways(title, track) {
+  const page = (dir) => track.scrollBy({ left: dir * track.clientWidth * 0.85, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const prev = h('button.rail-btn.back', { type: 'button', 'aria-label': `Scroll ${title} back`, onclick: () => page(-1) }, icon('chevron'));
+  const next = h('button.rail-btn.ahead', { type: 'button', 'aria-label': `Scroll ${title} forward`, onclick: () => page(1) }, icon('chevron'));
+  const sync = () => {
+    prev.hidden = track.scrollLeft < 8;
+    next.hidden = track.scrollLeft + track.clientWidth > track.scrollWidth - 8;
+  };
+  track.addEventListener('scroll', sync, { passive: true });
+  requestAnimationFrame(sync);
+  return h('div.rail-body', prev, track, next);
+}
+
 /**
  * The button under every long list: adds the next page below what's there. `add(items, page)` draws the new ones, and
  * the address keeps the page number (without a new Back step), so returning here finds the same list.
@@ -314,18 +328,9 @@ export function showMore({ page, totalPages, load, add, hrefFor, label = () => '
 export function shelf(title, items, moreHref) {
   if (!items.length) return document.createDocumentFragment(); // empty shelves are just noise
   const track = h('div.rail-track', items.slice(0, 20).map((m) => card(m)));
-  const page = (dir) => track.scrollBy({ left: dir * track.clientWidth * 0.85, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  const prev = h('button.rail-btn.back', { type: 'button', 'aria-label': `Scroll ${title} back`, onclick: () => page(-1) }, icon('chevron'));
-  const next = h('button.rail-btn.ahead', { type: 'button', 'aria-label': `Scroll ${title} forward`, onclick: () => page(1) }, icon('chevron'));
-  const sync = () => {
-    prev.hidden = track.scrollLeft < 8;
-    next.hidden = track.scrollLeft + track.clientWidth > track.scrollWidth - 8;
-  };
-  track.addEventListener('scroll', sync, { passive: true });
-  requestAnimationFrame(sync);
   return h('section.shelf.rail',
     h('header.shelf-head', h('h2', title), moreHref && h('a.more', { href: moreHref }, 'View all', icon('chevron'))),
-    h('div.rail-body', prev, track, next));
+    sideways(title, track));
 }
 
 const openFolds = new Set();

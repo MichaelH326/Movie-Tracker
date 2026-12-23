@@ -177,7 +177,7 @@ const newKey = () => Math.random().toString(36).slice(2, 10);
 let entryKey = history.state?.k || newKey();
 if (!history.state?.k) history.replaceState({ ...(history.state || {}), k: entryKey }, '');
 function capturePlace() {
-  return { y: window.scrollY, rails: [...document.querySelectorAll('.rail-track')].map((t) => t.scrollLeft) };
+  return { y: window.scrollY, rails: [...document.querySelectorAll('.rail-track, .row-scroll')].map((t) => t.scrollLeft) };
 }
 /**
  * A library change redraws the page under the person's finger. Remember where each row was scrolled sideways, and put
@@ -190,7 +190,7 @@ let touchedRow = '';
 document.addEventListener('pointerdown', (e) => { const row = e.target.closest?.(ROWS); if (row) touchedRow = rowKey(row); }, true);
 function holdPlace() {
   const rows = () => new Map([...main.querySelectorAll(ROWS)].map((el) => [rowKey(el), el]));
-  const track = (el) => el.querySelector('.rail-track');
+  const track = (el) => el.querySelector('.rail-track, .row-scroll');
   const before = [...rows()].map(([key, el]) => ({ key, x: track(el)?.scrollLeft || 0, box: el.getBoundingClientRect() }));
   return () => {
     const now = rows();
@@ -321,7 +321,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
   frame(path);
   if (restore) {
     window.scrollTo({ top: restore.y, behavior: 'instant' });
-    document.querySelectorAll('.rail-track').forEach((t, i) => { if (restore.rails[i]) t.scrollLeft = restore.rails[i]; });
+    document.querySelectorAll('.rail-track, .row-scroll').forEach((t, i) => { if (restore.rails[i]) t.scrollLeft = restore.rails[i]; });
   } else {
     window.scrollTo({ top: previewed ? window.scrollY : keepScroll || samePage ? scrollY : 0, behavior: 'instant' });
     if (!keepScroll && query.at) document.getElementById(query.at)?.scrollIntoView({ behavior: 'instant' }); // a link to one part of a page

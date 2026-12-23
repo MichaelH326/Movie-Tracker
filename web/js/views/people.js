@@ -1,6 +1,6 @@
 // Popular people: actors, directors and creators, ranked by how popular their work is.
 import { getFollows } from '../store.js';
-import { h, personCard, loadPages, showMore, emptyState } from '../ui.js';
+import { h, personCard, sideways, loadPages, showMore, emptyState } from '../ui.js';
 import { popularPeople, peopleAvailable } from '../api.js';
 
 const DEPARTMENTS = [['', 'Everyone'], ['Acting', 'Actors'], ['Voice', 'Voice actors'], ['Directing', 'Directors'], ['Creating', 'Creators']];
@@ -24,7 +24,7 @@ export default async function peopleView({ query }) {
     return root;
   }
   const followed = department ? [] : getFollows();
-  if (followed.length) root.append(h('section.shelf', h('header.shelf-head', h('h2', 'Following')), h('div.people-grid.row-scroll', followed.map((p) => personCard(p, '')))));
+  if (followed.length) root.append(h('section.shelf', h('header.shelf-head', h('h2', 'Following')), sideways('Following', h('div.people-grid.row-scroll', followed.map((p) => personCard(p, ''))))));
   const load = (page) => popularPeople({ department, page });
   const res = await loadPages(load, query.page);
   const grid = h('div.people-grid', res.items.map(face));
