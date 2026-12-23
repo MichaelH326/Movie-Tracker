@@ -9,6 +9,20 @@ const valueOf = (w) => (/^\d{1,2}$/.test(w) ? Number(w) : Math.max(0, WORDS.inde
 /** A series' name down to the words that tell it apart: "the fast & furious" and "fast furious" are the same. */
 export const bare = (text) => norm(text).split(' ').filter((w) => !['the', 'a', 'and', 'part', 'chapter', 'episode', 'volume', 'vol', 'movie', 'film'].includes(w)).join(' ');
 
+// What people call them for short. Only ones that are hard to take for anything else.
+const SHORT = {
+  lotr: 'the lord of the rings', hp: 'harry potter', potc: 'pirates of the caribbean', mcu: 'marvel cinematic universe', marvel: 'marvel cinematic universe', dceu: 'dc extended universe', '007': 'james bond', bond: 'james bond',
+  se7en: 'seven', hsm: 'high school musical', tdk: 'the dark knight', esb: 'the empire strikes back', t2: 'terminator 2', eeaao: 'everything everywhere all at once', got: 'game of thrones', hotd: 'house of the dragon',
+  himym: 'how i met your mother', tbbt: 'the big bang theory', twd: 'the walking dead', snl: 'saturday night live', bcs: 'better call saul', b99: 'brooklyn nine nine', ahs: 'american horror story', atla: 'avatar the last airbender', aot: 'attack on titan',
+  tng: 'star trek the next generation', ds9: 'star trek deep space nine', satc: 'sex and the city', btvs: 'buffy the vampire slayer', oitnb: 'orange is the new black', pll: 'pretty little liars', tvd: 'the vampire diaries', dbz: 'dragon ball z', iasip: "it's always sunny in philadelphia",
+  gbbo: 'the great british bake off', ofmd: 'our flag means death', bsg: 'battlestar galactica',
+};
+/** "himym", "lotr 2": written out, or ''. */
+export function writtenOut(q) {
+  const words = norm(q).split(' '), long = Object.hasOwn(SHORT, words[0]) && SHORT[words[0]];
+  return long && (words.length === 1 || (words.length === 2 && valueOf(words[1]))) ? [long, ...words.slice(1)].join(' ') : '';
+}
+
 /** { name, n } for words that end in a number from 1 to 30, or null. */
 export function numbered(q) {
   const words = norm(q).split(' '), n = valueOf(words.at(-1)), name = bare(words.slice(0, -1).join(' '));

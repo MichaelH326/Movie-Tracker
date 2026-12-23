@@ -9,7 +9,7 @@ import { likeness, traits } from './similar.js';
 import { getSettings, today } from './store.js';
 import { SEED } from './seed.js';
 import { titleDoc, personDoc, searchDocs, norm as plain } from './match.js';
-import { numbered, bare, pickNumber, saysNumber, otherWording } from './numbers.js';
+import { numbered, bare, pickNumber, saysNumber, otherWording, writtenOut } from './numbers.js';
 import { hostFetch } from './host.js';
 import { readSaved, writeSaved, clearSaved } from './saved.js';
 
@@ -485,8 +485,10 @@ export async function search(query, { types = ['movie'] } = {}) {
   const q = query.trim().toLowerCase();
   if (!q) return { items: [], people: [], close: false };
   const ask = (text) => current().search(text, types, true);
-  const [found, sequel] = await Promise.all([ask(q), types.includes('movie') ? sequelNamed(q).catch(() => null) : null]);
+  const long = writtenOut(q); // "himym"
+  const [found, sequel, meant] = await Promise.all([ask(q), types.includes('movie') ? sequelNamed(long || q).catch(() => null) : null, long ? ask(long).catch(() => null) : null]);
   let res = found;
+  if (meant && !meant.close && meant.items.length) res = { ...found, close: false, items: meant.items.concat(found.close ? [] : found.items), people: [] };
   // Another way to write it, when that finds little: "oceans 11", "twelve angry men", "nolan movies".
   const other = !sequel && (res.close || res.items.length < 3) && otherWording(q);
   if (other) {
@@ -495,11 +497,15 @@ export async function search(query, { types = ['movie'] } = {}) {
   }
   // The film with exactly this name comes first, so "the batman" isn't Batman from 1989.
   const tight = (text) => plain(text).replaceAll(' ', ''); // "oceans" is Ocean's
-  const exact = res.items.filter((m) => [tight(q), other && tight(other)].includes(tight(m.title)));
+  const exact = res.items.filter((m) => [tight(q), other && tight(other), long && tight(long)].includes(tight(m.title)));
   // Ocean's Eleven before Ocean's 11 from 1960, but Spider-Man 2 before the second film of a series without numbers.
   if (sequel) exact.push(sequel);
   if (other || (sequel && saysNumber(sequel.title, numbered(q).n))) exact.sort((a, b) => b.popularity - a.popularity);
-  return { ...res, close: res.close && !sequel, items: [...new Map([...exact, ...res.items].map((m) => [m.id, m])).values()] };
+  const items = [...new Map([...exact, ...res.items].map((m) => [m.id, m])).values()];
+  // Unless far more people know the ones that go on after it: "the lord of the rings" is the trilogy, not the cartoon from 1978.
+  const goesOn = (m) => !sequel && `${plain(m.title)} `.startsWith(`${plain(long || q)} `) && m.popularity > items[0].popularity + 12;
+  if (items.some(goesOn)) items.sort((a, b) => goesOn(b) - goesOn(a));
+  return { ...res, close: res.close && !sequel, items };
 }
 
 /** "harry potter 3": the third film of that series, or the one with the number in its title. */

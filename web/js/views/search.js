@@ -2,8 +2,9 @@
 // film is easy to tell apart, each with one button to add it.
 import { getSettings, updateSettings, getEntries } from '../store.js';
 import { h, icon, sideways, poster, titleHref, metaLine, personCard, cardGrid, addButton, emptyState } from '../ui.js';
-import { search as searchApi, section, sectionsFor, discover, genres, top, provider } from '../api.js';
+import { search as searchApi, section, sectionsFor, discover, genres, top, titles as catalogTitles, provider } from '../api.js';
 import { kindOf, kindName } from '../kinds.js';
+import { writtenOut } from '../numbers.js';
 import { seriesNamed, seriesRow } from './series.js';
 import { checklistNamed } from './checklists.js';
 import { fitsTitle, isNameSearch, norm } from '../match.js';
@@ -18,7 +19,8 @@ export default async function search({ query }) {
   const q = (query.q || '').trim();
   if (!q) return start();
   const types = getSettings().showsEnabled ? ['movie', 'tv'] : ['movie'];
-  const showing = hiddenShow(q), naming = seriesNamed(q), kindly = filmsOfKind(q), listed = checklistNamed(q);
+  const name = writtenOut(q) || q; // "lotr"
+  const showing = hiddenShow(name), naming = seriesNamed(name), kindly = filmsOfKind(q), listed = checklistNamed(q);
   let { items, people, close, missing } = await searchApi(q, { types }).catch((err) => mine(q, err));
   const kind = missing ? null : await kindly, studio = await listed;
   if (studio && close) { items = []; people = []; close = false; } // nothing else is called "ghibli"
@@ -29,7 +31,15 @@ export default async function search({ query }) {
   }
   // Asked at the same time, so it's rarely late; when it is, films you can see now matter more.
   const show = await (items.length || people.length ? Promise.race([showing, new Promise((done) => setTimeout(done, 400))]) : showing);
-  const series = await Promise.race([naming, new Promise((done) => setTimeout(done, 400))]);
+  const series = await (items.length ? Promise.race([naming, new Promise((done) => setTimeout(done, 400))]) : naming);
+  // No Bond film has "James Bond" in its name, so what matched is something else. The series is what they mean.
+  if (series && !kind && norm(series.name) === norm(name) && items.filter((m) => norm(m.title).startsWith(norm(name)) && m.type === 'movie').length < 3) {
+    const films = await catalogTitles(series.films).catch(() => []);
+    if (films.length) {
+      items = [...films].sort((a, b) => (b.popularity || 0) - (a.popularity || 0)).slice(0, 12).concat(items.filter((m) => norm(m.title).includes(norm(q)) && !series.films.includes(m.id)));
+      people = []; close = false;
+    }
+  }
   const root = h('div.page', items.length || people.length || kind || studio ? h('h1.sr-only', `Results for “${q}”`) : h('header.page-head', h('h1.search-title', `No results for “${q}”`)));
   if (!items.length && !people.length && !kind && !studio) {
     root.append(...await noResults(q, show));
@@ -42,7 +52,7 @@ export default async function search({ query }) {
   if (studio) root.append(h('div.found-series', { onclick: () => remember(q) }, studio));
   if (series && !kind) root.append(h('div.found-series', { onclick: () => remember(q) }, seriesRow(series)));
 
-  const byName = isNameSearch(q, items, people);
+  const byName = isNameSearch(name, items, people);
   const titles = items.length ? h('section.shelf', h('h2.sr-only', 'Titles'), h('div.result-list', items.map((m) => resultRow(m, q)))) : null;
   const faces = people.length ? h('section.shelf', h('h2.section-title', 'People'),
     sideways('People', h('div.people-grid.row-scroll', { onclick: (e) => { if (e.target.closest('a')) remember(q); } }, people.map((p) => personCard(p))))) : null;

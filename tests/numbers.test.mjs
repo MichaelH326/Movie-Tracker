@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { numbered, bare, pickNumber, otherWording } from '../web/js/numbers.js';
+import { numbered, bare, pickNumber, otherWording, writtenOut } from '../web/js/numbers.js';
 
 const films = (...titles) => titles.map((title) => ({ title }));
 
@@ -27,4 +27,11 @@ test('another way to write a search', () => {
   assert.equal(otherWording('twelve angry men'), '12 angry men');
   assert.equal(otherWording('nolan movies'), 'nolan');
   assert.equal(otherWording('heat'), '');
+});
+
+test('what people call things for short', () => {
+  assert.equal(writtenOut('HIMYM'), 'how i met your mother');
+  assert.equal(writtenOut('lotr 2'), 'the lord of the rings 2');
+  assert.equal(writtenOut('got to believe'), '');
+  assert.equal(writtenOut('constructor'), '');
 });
