@@ -170,7 +170,7 @@ export async function ingestFilmDetails(db, films, { batch = 100, refresh = fals
       for (const id of part) {
         const f = films.get(id);
         const rows = B[id] || [];
-        const title = rows.map((b) => val(b, 'label')).find(Boolean);
+        const title = rows.map((b) => val(b, 'label')).find(Boolean)?.replace(/ \((\d{4} )?film( series)?\)$/i, ''); // some labels are article names
         if (!title) continue; // no English/multilingual label: skip rather than show a QID
         const date = [...f.dates].sort()[0] || null;
         const rawGenres = [...new Set(rows.map((b) => val(b, 'g')).filter(Boolean).map((g) => genreLabels.get(qid(g))).filter(Boolean))];

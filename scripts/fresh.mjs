@@ -14,6 +14,7 @@ import { openDb } from '../server/db.mjs';
 import { buildPeople } from '../server/people.mjs';
 import { listFilms, allDates, ingestFilmDetails } from './ingest/wikidata.mjs';
 import { enrichFromWikipedia } from './ingest/wikipedia.mjs';
+import { fillFromInfoboxes } from './ingest/infobox.mjs';
 import { filmReaders } from './ingest/views.mjs';
 import { wikipediaPosters } from './ingest/wikiposters.mjs';
 import { refineGenres, deriveSubgenres } from './ingest/genres.mjs';
@@ -73,6 +74,7 @@ async function run(dir) {
   await enrichFromWikipedia(db);
   await filmReaders(db);
   await wikipediaPosters(db);
+  await fillFromInfoboxes(db);
   // Scores, writers, studios, trailers and where to watch. A film is worth having without them.
   await extendedMovies(db).then(() => mediaExtras(db, { showLimit: 0 })).catch((err) => log(`extras: left out (${err.message})`));
   // TVmaze being down is no reason to go without the films.

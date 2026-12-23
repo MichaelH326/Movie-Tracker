@@ -44,6 +44,7 @@ import { mediaExtras } from './extras.mjs';
 import { movieVoices, showVoices } from './voices.mjs';
 import { showLinks } from './showlinks.mjs';
 import { extendedMovies } from './extended.mjs';
+import { fillFromInfoboxes } from './infobox.mjs';
 import { filmReaders } from './views.mjs';
 import { wikipediaPosters, removeWikipediaPosters } from './wikiposters.mjs';
 import { log, USER_AGENT } from './http.mjs';
@@ -94,6 +95,7 @@ if (run('movies')) await filmReaders(db); // how many people read about each fil
 if (run('posters') || run('movies')) await freePosters(db);
 // Opt-in: poster links from Wikipedia infoboxes (free API, no key; most posters are non-free images, see wikiposters.mjs).
 if (flag('wiki-posters')) await wikipediaPosters(db, { limit: opt('wp-limit', -1) });
+if (run('movies')) await fillFromInfoboxes(db, { posters: flag('wiki-posters') });
 if (flag('remove-wiki-posters')) removeWikipediaPosters(db);
 // Opt-in: extra title-page data (staff, studios, critic scores, streaming links) from Wikidata.
 // --ext-snapshot limits it to the movies in the bundled catalog (web/data/snapshot.json), which is what a static site shows.
