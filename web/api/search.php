@@ -34,7 +34,10 @@ function reading(array $words): array {
 
 function name_tier(array $r, string $name): int {
   $n = lead($name);
-  if (squash($n) === $r['run']) return $name === implode(' ', $r['words']) || $n === $name ? SEARCH_EXACT : SEARCH_EXACT - 4;
+  if (squash($n) === $r['run']) {
+    $typed = implode(' ', $r['words']); // "the room" is The Room before Room
+    return $name === $typed || ($n === $name && $r['text'] === $typed) ? SEARCH_EXACT : SEARCH_EXACT - 4;
+  }
   $words = explode(' ', $n); $len = strlen($r['run']); $best = 0;
   foreach ($words as $i => $_) {
     $rest = array_slice($words, $i);

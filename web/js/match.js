@@ -39,7 +39,10 @@ export const personDoc = (p, score = 0) => ({ ref: p, names: [norm(p.name)], sco
 function nameTier(r, name) {
   const n = lead(name);
   // Only a little above a name that starts with the words, so "star" finds Star Wars before a forgotten film called Star.
-  if (squash(n) === r.run) return name === r.words.join(' ') || n === name ? EXACT : EXACT - 4;
+  if (squash(n) === r.run) {
+    const typed = r.words.join(' '); // "the room" is The Room before Room
+    return name === typed || (n === name && r.text === typed) ? EXACT : EXACT - 4;
+  }
   const words = n.split(' ');
   let best = 0;
   for (let i = 0; i < words.length; i++) {

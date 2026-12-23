@@ -69,6 +69,12 @@ test('search: a film is found by the other names it goes by', () => {
   assert.equal(searchDocs('zootropolos', docs).items[0].title, 'Zootopia');
 });
 
+test('search: "the" counts when it is typed', () => {
+  const docs = [titleDoc({ title: 'Room', year: 2015, popularity: 84 }), titleDoc({ title: 'The Room', year: 2003, popularity: 79 })];
+  assert.equal(searchDocs('the room', docs).items[0].title, 'The Room');
+  assert.equal(searchDocs('room', docs).items[0].title, 'Room');
+});
+
 test('search: nonsense and punctuation find nothing', () => {
   for (const q of ['zzzzqq', '!!!', '', '   ']) assert.deepEqual(search(q), { items: [], people: [], close: false }, q);
 });
@@ -81,7 +87,7 @@ test('search: edits counts a swap of neighbours as one', () => {
 
 const php = spawnSync('php', ['-r', 'exit(extension_loaded("mysqli") && extension_loaded("mbstring") && extension_loaded("intl") ? 0 : 1);']);
 test('search: the PHP API scores every title the same', { skip: php.status !== 0 && 'needs PHP with mysqli, mbstring and intl' }, () => {
-  const queries = ['spiderman', 'spider-man', 'godfathr', 'godfather 1972', 'godfather 1973', 'star', 'the star', 'tom hanks', 'leonardo dicapro', 'teh godfather',
+  const queries = ['spiderman', 'spider-man', 'godfathr', 'godfather 1972', 'godfather 1973', 'star', 'the star', 'the up', 'tom hanks', 'leonardo dicapro', 'teh godfather',
     'shawshenk redemtion', 'wall e', 'et', 'it', 'up', 'amélie', 'fast & furious', 'jwas', 'blade runner 2049', 'miyazki', 'nolan inception', '千と千尋', 'zootropolis', 'live die repeat', 'zotropolis'];
   const titles = snap.titles.map((t) => ({ id: t.id, title: t.title, original_title: t.originalTitle || null, year: t.year, people: cast(t).join(' '), also: also(t) }));
   const run = spawnSync('php', [new URL('./php-fit.php', import.meta.url).pathname], { input: JSON.stringify({ queries, titles }), maxBuffer: 1 << 28, encoding: 'utf8' });
