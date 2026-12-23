@@ -15,7 +15,7 @@ const fmtDate = (d) => {
   if (!m) return String(y);
   return new Date(Date.UTC(y, m - 1, day || 1)).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: day ? 'numeric' : undefined, timeZone: 'UTC' });
 };
-const money = (n) => (n >= 1e9 ? `$${(n / 1e9).toFixed(2)} billion` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)} million` : `$${n.toLocaleString()}`);
+const money = (n) => (n >= 1e9 ? `$${Number((n / 1e9).toFixed(2))} billion` : n >= 1e6 ? `$${Number((n / 1e6).toFixed(1))} million` : `$${n.toLocaleString()}`);
 
 export default async function detail({ params: [id], query }) {
   // The list of series is a small file; a page never waits long for it.
@@ -164,8 +164,8 @@ function specRows(media, staff) {
     isTv && ['Episode length', media.runtime ? `${media.runtime} min` : ''],
     isTv && ['Episodes', media.episodes ? `${media.episodes}${media.seasons ? ` in ${media.seasons} season${media.seasons > 1 ? 's' : ''}` : ''}` : ''],
     [isTv ? 'Network' : 'Studios', (x.studios?.length ? x.studios : isTv ? [media.network] : []).filter(Boolean).join(', ')],
-    ['Distributors', (x.distributors || []).join(', ')],
     ['Source', (x.source || []).join(', ')],
+    ['Set in', (x.settings || []).slice(0, 4).join(', ')],
     ['Country', (x.countries || []).join(', ')],
     ['Language', (x.languages || []).join(', ') || media.language],
     ['Age rating', x.rating],
@@ -173,7 +173,7 @@ function specRows(media, staff) {
     ['Metacritic', x.reviews?.metacritic != null ? `${x.reviews.metacritic}/100` : ''],
     ['Budget', x.budget ? money(x.budget) : ''],
     ['Box office', x.boxOffice ? money(x.boxOffice) : ''],
-    ['Awards', media.awards ? `${media.awards} won${x.nominations ? `, ${x.nominations} nominations` : ''}` : ''],
+    ['Awards', media.awards ? `${media.awards} won${x.nominations > media.awards ? `, ${x.nominations} nominations` : ''}` : ''],
     ['Original title', media.originalTitle && media.originalTitle !== media.title ? media.originalTitle : ''],
     ['Also known as', (x.altTitles || []).length ? h('span.alt-titles', x.altTitles.slice(0, 4).map((t) => h('span', t))) : ''],
   ].filter((r) => r && r[1] !== '' && r[1] != null && r[1] !== 0);
@@ -189,16 +189,14 @@ function watchLine(media) {
     x.freeVideo && h('a.link', { href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(x.freeVideo)}`, target: '_blank', rel: 'noopener' }, 'Free on Wikimedia Commons'));
 }
 
-/** Links, tags and data sources, small, at the end of the page. */
+/** Links and data sources, small, at the end of the page. */
 function linksFooter(media) {
   const x = media.extra || {};
   const links = Object.entries(media.links || {}).filter(([, url]) => url);
-  const tags = (x.tags || []).filter((t) => !media.genres?.some((g) => g.toLowerCase() === t.toLowerCase())).slice(0, 12);
-  if (!links.length && !x.website && !tags.length && !media.sources?.length) return null;
+  if (!links.length && !x.website && !media.sources?.length) return null;
   return h('footer.t-footer',
     links.length || x.website ? h('div.t-links', x.website && h('a', { href: x.website, target: '_blank', rel: 'noopener' }, 'Official site', icon('ext')),
       links.map(([k, url]) => h('a', { href: url, target: '_blank', rel: 'noopener' }, LINK_NAMES[k] || k, icon('ext')))) : null,
-    tags.length ? h('div.tag-list', tags.map((t) => h('span.tag-item', t))) : null,
     media.sources?.length ? h('div.sources', coverSource() && h('div', 'Cover art from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.'),
       h('div', 'Data: ', media.sources.map((s, i) => [i ? ' ⋅ ' : '',
         h('a', { href: s.sourceUrl || s.url, target: '_blank', rel: 'noopener' }, s.name), ` (${s.license})`]))) : null);

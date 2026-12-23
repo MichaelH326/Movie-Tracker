@@ -52,11 +52,11 @@ export const COLUMNS = {
 };
 
 // What title pages don't show stays out of the live database, which has to fit a free host.
-const UNSHOWN = new Set(['subjects', 'settings', 'awards', 'altTitles', 'score']);
+const UNSHOWN = new Set(['subjects', 'tags', 'distributors', 'awards', 'altTitles', 'score']);
 const compact = (extra) => {
   if (!extra) return extra;
   const kept = Object.entries(JSON.parse(extra)).filter(([k, v]) => !UNSHOWN.has(k) && v && !(typeof v === 'object' && !Object.keys(v).length));
-  return JSON.stringify(Object.fromEntries(kept.map(([k, v]) => [k, k === 'tags' ? v.slice(0, 16) : v])));
+  return JSON.stringify(Object.fromEntries(kept.map(([k, v]) => [k, k === 'settings' ? v.slice(0, 4) : v])));
 };
 
 function titleRow(r) {

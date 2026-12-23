@@ -55,10 +55,10 @@ const titles = [...movies, ...upcoming, ...recent, ...shows, ...extraTitles].map
     // Title-page facts from the extended pass, kept compact (lists capped, empty fields left out).
     const ext = Object.fromEntries(Object.entries({
       reviews: x.reviews && (x.reviews.rottenTomatoes != null || x.reviews.metacritic != null) ? x.reviews : undefined,
-      studios: list(x.studios, 4), distributors: list(x.distributors, 3), source: list(x.source, 2), countries: list(x.countries, 3),
+      studios: list(x.studios, 4), settings: list(x.settings, 4), source: list(x.source, 2), countries: list(x.countries, 3),
       languages: list(x.languages, 3), staff: list(x.staff, 10), series: x.series || undefined, prequel: x.prequel || undefined,
       sequel: x.sequel || undefined, rating: x.rating || undefined, budget: x.budget || undefined, boxOffice: x.boxOffice || undefined,
-      website: x.website || undefined, tags: list(x.tags, 12), nominations: x.nominations || undefined,
+      website: x.website || undefined, nominations: x.nominations || undefined,
     }).filter(([, v]) => v !== undefined));
     return {
       trailer: x.trailer || undefined, watch: x.watch?.length ? x.watch : undefined, freeVideo: x.freeVideo || undefined,

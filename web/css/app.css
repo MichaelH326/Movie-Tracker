@@ -323,8 +323,6 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .t-links { display: flex; flex-wrap: wrap; gap: 0 var(--s5); }
 .t-links a { display: inline-flex; align-items: center; gap: 6px; padding-block: 10px; color: var(--text); font-weight: 500; font-size: var(--t-s); }
 .t-links .icon { width: 13px; height: 13px; opacity: 0.6; }
-.tag-list { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); }
-.tag-item { color: var(--muted); font-size: var(--t-s); text-transform: capitalize; }
 
 /* ============================== rating ============================== */
 .rate { min-width: 0; }
