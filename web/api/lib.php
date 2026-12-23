@@ -10,7 +10,9 @@ const PAGE_SIZE = 30;
 const LIVE = 'k_';      // live tables
 const STAGE = 'kn_';    // staging tables while a new catalog loads
 const OLD = 'ko_';      // previous catalog, dropped after the swap
-const TABLES = ['titles', 'title_genres', 'people', 'credits', 'sources', 'meta'];
+const TABLES = ['titles', 'title_genres', 'people', 'credits', 'sources', 'meta', 'finder'];
+// Search reads every title for each query. finder has just the columns that takes, a tenth of the size. install.php makes it.
+const FINDER_COLS = 'id, type, title, original_title, year, popularity, search_title, search_text';
 // Finer genres (scripts/ingest/genres.mjs SUBGENRES); everything else in title_genres is a broad genre.
 const SUBGENRES = ['Anime', 'Superhero', 'Martial Arts', 'Heist', 'Noir', 'Spy', 'Biopic', 'Musical', 'Sports', 'Coming-of-Age', 'Teen',
   'Romantic Comedy', 'Black Comedy', 'Satire & Parody', 'Buddy', 'Psychological', 'Political', 'Legal', 'Medical', 'Slasher', 'Supernatural',

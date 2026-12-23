@@ -5,6 +5,7 @@ import { h, icon, sideways, poster, titleHref, metaLine, personCard, cardGrid, a
 import { search as searchApi, section, sectionsFor, discover, genres, top, provider } from '../api.js';
 import { kindOf, kindName } from '../kinds.js';
 import { seriesNamed, seriesRow } from './series.js';
+import { checklistNamed } from './checklists.js';
 import { fitsTitle, isNameSearch, norm } from '../match.js';
 
 const RECENT = 'kinora:recent-searches';
@@ -17,9 +18,10 @@ export default async function search({ query }) {
   const q = (query.q || '').trim();
   if (!q) return start();
   const types = getSettings().showsEnabled ? ['movie', 'tv'] : ['movie'];
-  const showing = hiddenShow(q), naming = seriesNamed(q), kindly = filmsOfKind(q);
+  const showing = hiddenShow(q), naming = seriesNamed(q), kindly = filmsOfKind(q), listed = checklistNamed(q);
   let { items, people, close, missing } = await searchApi(q, { types }).catch((err) => mine(q, err));
-  const kind = missing ? null : await kindly;
+  const kind = missing ? null : await kindly, studio = await listed;
+  if (studio && close) { items = []; people = []; close = false; } // nothing else is called "ghibli"
   if (kind && !kind.films && (close || !items.length)) kind.films = await kind.load(); // nothing is called "2026"
   // "Horror movies" is a kind of film, whatever else has those words in its name.
   if (kind?.films) { items = items.filter((m) => norm(m.title).startsWith(norm(q).replace(/s$/, ''))); // but Scary Movie is a name, too
@@ -28,8 +30,8 @@ export default async function search({ query }) {
   // Asked at the same time, so it's rarely late; when it is, films you can see now matter more.
   const show = await (items.length || people.length ? Promise.race([showing, new Promise((done) => setTimeout(done, 400))]) : showing);
   const series = await Promise.race([naming, new Promise((done) => setTimeout(done, 400))]);
-  const root = h('div.page', items.length || people.length || kind ? h('h1.sr-only', `Results for “${q}”`) : h('header.page-head', h('h1.search-title', `No results for “${q}”`)));
-  if (!items.length && !people.length && !kind) {
+  const root = h('div.page', items.length || people.length || kind || studio ? h('h1.sr-only', `Results for “${q}”`) : h('header.page-head', h('h1.search-title', `No results for “${q}”`)));
+  if (!items.length && !people.length && !kind && !studio) {
     root.append(...await noResults(q, show));
     return root;
   }
@@ -37,6 +39,7 @@ export default async function search({ query }) {
   if (close) root.append(h('p.search-note', 'Nothing matches that exactly. These are the closest names.'));
 
   if (kind && !kind.films) root.append(h('div.found-series', { onclick: () => remember(q) }, h('a.fold-link', { href: kind.href }, kindName(kind), icon('chevron'))));
+  if (studio) root.append(h('div.found-series', { onclick: () => remember(q) }, studio));
   if (series && !kind) root.append(h('div.found-series', { onclick: () => remember(q) }, seriesRow(series)));
 
   const byName = isNameSearch(q, items, people);

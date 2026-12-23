@@ -41,7 +41,7 @@ test('checklists and puzzles are made of whole, different films', () => {
   const read = (name) => JSON.parse(readFileSync(new URL(`../web/data/${name}`, import.meta.url), 'utf8'));
   for (const [id, name, films] of read('checklists.json')) {
     assert.match(id, /^[a-z-]+$/);
-    assert.ok(films.length > 20 && new Set(films).size === films.length && films.every(Number.isInteger), name);
+    assert.ok(films.length > 5 && new Set(films).size === films.length && films.every(Number.isInteger), name);
   }
   const puzzles = read('puzzle.json');
   assert.ok(puzzles.length >= 365 && new Set(puzzles).size === puzzles.length && puzzles.every(Number.isInteger));

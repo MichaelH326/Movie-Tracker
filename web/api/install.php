@@ -49,6 +49,10 @@ try {
     $before = $films();
     db()->begin_transaction(); // all of it or nothing: people are using these tables
     foreach (explode("\n--;;\n", $sql) as $stmt) $run($stmt, LIVE);
+    if ($exists(LIVE . 'finder')) {
+      db()->query('REPLACE INTO `' . LIVE . 'finder` (' . FINDER_COLS . ') SELECT ' . FINDER_COLS . ' FROM `' . LIVE . 'titles`');
+      db()->query('DELETE f FROM `' . LIVE . 'finder` f LEFT JOIN `' . LIVE . 'titles` t ON t.id = f.id WHERE t.id IS NULL');
+    }
     db()->query("REPLACE INTO `" . LIVE . "meta` (k, v) VALUES ('fresh', '" . db()->real_escape_string(basename($file)) . "')");
     db()->commit();
     Cache::clear();
@@ -68,6 +72,8 @@ try {
       $have = (int)db()->query("SELECT COUNT(*) AS n FROM `" . STAGE . "$t`")->fetch_assoc()['n'];
       if ($t !== 'meta' && $have !== (int)$n) send(500, ['error' => "Staging table $t has $have rows, expected $n"]);
     }
+    db()->query('DROP TABLE IF EXISTS `' . STAGE . 'finder`');
+    db()->query('CREATE TABLE `' . STAGE . 'finder` (id VARCHAR(40) NOT NULL PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci SELECT ' . FINDER_COLS . ' FROM `' . STAGE . 'titles` ORDER BY id');
     db()->query('DROP TABLE IF EXISTS ' . implode(', ', $tables(OLD)));
     $renames = [];
     foreach (TABLES as $t) {

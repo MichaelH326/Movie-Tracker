@@ -157,6 +157,12 @@ function ranked(iterable $docs, callable $tier, int $limit): array {
 }
 
 const TITLE_COLS = 'id, title, original_title, year, popularity, search_text';
+/** Where search looks titles up. Between a new version of the app and its first catalog there's no finder yet. */
+function finder(): string {
+  static $table = null;
+  if ($table === null) try { q1('SELECT id FROM {T}finder LIMIT 1'); $table = 'finder'; } catch (Throwable $e) { $table = 'titles'; }
+  return $table;
+}
 
 /** Titles that could match a reading as typed; name_tier and strict_tier then score them. */
 function strict_candidates(array $r, array $types, ?int $year = null): array {
@@ -166,7 +172,7 @@ function strict_candidates(array $r, array $types, ?int $year = null): array {
   $run = addcslashes($r['run'], '%_\\');
   $when = $year === null ? '' : ' AND year BETWEEN ? AND ?';
   // Names that start with the words come first, so a short query keeps them inside the limit.
-  return array_map('title_doc', q('SELECT ' . TITLE_COLS . " FROM {T}titles WHERE (($words) OR REPLACE(search_title, ' ', '') LIKE ?) AND type IN ($ph)$when
+  return array_map('title_doc', q('SELECT ' . TITLE_COLS . ' FROM {T}' . finder() . " WHERE (($words) OR REPLACE(search_title, ' ', '') LIKE ?) AND type IN ($ph)$when
     ORDER BY (search_title LIKE ? OR search_title LIKE ? OR search_title LIKE ? OR REPLACE(search_title, ' ', '') LIKE ?) DESC, popularity DESC LIMIT 400",
     array_merge($like, ["%$run%"], $types, $year === null ? [] : [$year - 1, $year + 1],
       [" {$r['text']}%", " the {$r['text']}%", " a {$r['text']}%", "$run%"])));
@@ -193,7 +199,7 @@ function search_catalog(string $text, array $types, bool $typos = true): array {
   if ($typos && (reset($items)[1] ?? 0) < SEARCH_STRONG && (reset($faces)[0] ?? 0) < SEARCH_EXACT) {
     // Typos can be anywhere in a word, which SQL can't look up: compare every title (about 40,000) here.
     $all = function () use ($types, $ph) {
-      foreach (rows('SELECT ' . TITLE_COLS . " FROM {T}titles WHERE type IN ($ph)", $types) as $r) yield title_doc($r);
+      foreach (rows('SELECT ' . TITLE_COLS . ' FROM {T}' . finder() . " WHERE type IN ($ph)", $types) as $r) yield title_doc($r);
     };
     $near = ranked($all(), fn($d) => isset($items[$d['id']]) ? 0 : best_tier($query, $d, 'close_tier'), 20);
     if (!$near && $dated) $near = ranked($all(), fn($d) => isset($items[$d['id']]) ? 0 : close_tier($dated, $d), 20);

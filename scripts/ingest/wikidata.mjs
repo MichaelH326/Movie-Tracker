@@ -100,6 +100,8 @@ export const label = (item, v) => `OPTIONAL { ${item} rdfs:label ?${v}En FILTER(
 
 export const values = (ids, v = 'film') => `VALUES ?${v} { ${ids.map((id) => 'wd:' + id).join(' ')} }`;
 
+// Wikidata's casts now and then name a profession or a list where a person should be.
+const NOBODY = /^list of |^[a-z -]*(director|writer|producer|inspector|leather|actor|actress)$/;
 const castFacts = `?p wikibase:sitelinks ?sl.
     ${label('?p', 'pl')} FILTER(BOUND(?pl))
     OPTIONAL { ?st pq:P453 ?r. ?r rdfs:label ?played FILTER(LANG(?played) = "en") }
@@ -193,6 +195,7 @@ export async function ingestFilmDetails(db, films, { batch = 100, refresh = fals
         const castMap = new Map();
         for (const [c, voice] of [...(C[id] || []).map((c) => [c, false]), ...(V[id] || []).map((c) => [c, true])]) {
           const name = val(c, 'pl');
+          if (NOBODY.test(name)) continue;
           const prev = castMap.get(name);
           const character = characterName(val(c, 'role'));
           if (!prev) castMap.set(name, { name, character, sl: Number(val(c, 'sl')) || 0, voice });

@@ -37,7 +37,7 @@ function find_api(): void {
   $names = [];
   foreach ($want as $w) if ($w['name'] !== '' && !isset($byImdb[$w['imdb']])) $names[$w['name']] = [];
   if ($names) {
-    foreach (rows('SELECT id, type, title, original_title, year FROM {T}titles ORDER BY popularity DESC') as $r) {
+    foreach (rows('SELECT id, type, title, original_title, year FROM {T}' . finder() . ' ORDER BY popularity DESC') as $r) {
       foreach (array_unique([lead(norm_text($r['title'])), lead(norm_text($r['original_title'] ?? ''))]) as $n) if (isset($names[$n])) $names[$n][] = $r;
     }
   }

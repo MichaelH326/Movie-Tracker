@@ -1,22 +1,31 @@
-// Lists to work through: Oscar winners (web/data/checklists.json, built by scripts/lists.mjs) and the Top 100, which has
-// a page of its own.
+// Lists to work through: Oscar winners, animation studios (web/data/checklists.json, built by scripts/lists.mjs) and the
+// Top 100, which has a page of its own.
 import { getEntry } from '../store.js';
 import { h, icon, emptyState } from '../ui.js';
 import { savedFile, titles, top } from '../api.js';
 import { captioned } from './series.js';
+import { norm } from '../match.js';
 
 const seen = (ids) => ids.filter((id) => getEntry(id)?.status === 'completed').length;
 const progress = (ids) => { const n = seen(ids); return n ? `You’ve seen ${n} of ${ids.length}` : `${ids.length} films`; };
-const all = () => savedFile('checklists.json').then((rows) => rows.map(([id, name, films]) => ({ id, name, films: films.map((n) => `movie:Q${n}`) })));
+const all = () => savedFile('checklists.json').then((rows) => rows.map(([id, name, films, group]) => ({ id, name, group, films: films.map((n) => `movie:Q${n}`) })));
 export const checklist = async (id) => (await all()).find((l) => l.id === id) || null;
 
+const checklistRow = (l, kind = '') => h('a.fold-link', { href: `#/checklist/${l.id}` }, h('span', l.name, h('span.muted.small', kind + progress(l.films))), icon('chevron'));
+/** On the search page: the checklist of the studio these words name, "pixar" or "studio ghibli movies". */
+export async function checklistNamed(q) {
+  const plain = (text) => norm(text).split(' ').filter((w) => !/^(studios?|movies?|films?|animation|animated|classics|the)$/.test(w)).join(' ');
+  const l = plain(q) && (await all().catch(() => [])).find((x) => x.group === 'Animation studios' && plain(x.name) === plain(q));
+  return l ? checklistRow(l, 'Checklist. ') : null;
+}
+
 export async function checklists() {
-  const row = (href, name, about) => h('a.fold-link', { href }, h('span', name, h('span.muted.small', about)), icon('chevron'));
   const hundred = h('span.muted.small', '100 films');
   topHundred().then((ids) => { hundred.textContent = progress(ids); }).catch(() => {});
+  const lists = await all(), groups = [...new Set(lists.map((l) => l.group))];
   return h('div.page.series-list', h('header.page-head', h('h1', 'Checklists')),
-    h('section.list-group', h('a.fold-link', { href: '#/top' }, h('span', 'Top 100', hundred), icon('chevron')),
-      (await all()).map((l) => row(`#/checklist/${l.id}`, l.name, progress(l.films)))));
+    h('section.list-group', h('a.fold-link', { href: '#/top' }, h('span', 'Top 100', hundred), icon('chevron')), lists.filter((l) => l.group === groups[0]).map((l) => checklistRow(l))),
+    groups.slice(1).map((g) => h('section.shelf', h('h2.section-title', g), h('div.list-group', lists.filter((l) => l.group === g).map((l) => checklistRow(l))))));
 }
 const topHundred = async () => (await Promise.all([1, 2, 3, 4].map((p) => top('movie', 'rated', p)))).flatMap((r) => r.items).slice(0, 100).map((m) => m.id);
 
