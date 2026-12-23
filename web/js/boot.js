@@ -13,7 +13,7 @@
   const hosted = location.protocol.startsWith('http') && !document.querySelector('meta[name="kinora-static"]');
   if (hosted && !read('kinora:catalog-meta')) {
     const urls = ['/api/meta'];
-    if (/^#?\/?$/.test(location.hash)) urls.push('/api/section/movie/popular?page=1', '/api/section/movie/recent?page=1', '/api/top/movie?by=rated&page=1');
+    if (/^#?\/?$/.test(location.hash)) urls.push('/api/section/movie/recent?page=1', '/api/section/movie/upcoming?page=1', '/api/section/movie/acclaimed?page=1', '/api/top/movie?by=rated&page=1');
     window.kinoraEarly = {};
     for (const url of urls) {
       const answer = fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout?.(10000) });

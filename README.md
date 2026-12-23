@@ -17,7 +17,7 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Library**: posters under Plan to watch and Watched, with your rating below each. Watching, On hold, Dropped, favorites, genres, sorting and a list view are behind the filter button.
 - **Entries**: status, score, episode progress, start and finish dates (filled in automatically), rewatch count, private notes and favourite.
 - **Score formats**: 10 point, 10 point decimal, 100 point or 5 stars. Scores are stored precisely, so switching formats loses nothing.
-- **Home**: your next films in a carousel, and one row of suggestions.
+- **Home**: your next films in a carousel, then rows: For you, Trending, New releases, Coming soon, Top rated and Award winners.
 - **Stats**: time watched, mean score, score distribution, top genres with average score, release decades, titles finished per month, highest rated and favourites.
 - **Search**: one search box, then shortcuts to genres, Top 100, people, new releases, coming soon, award winners and classics, all from Kinora's own catalog.
 - **Your data**: everything is stored in your browser, and no account is needed. Each device has its own library unless you sign in or turn on **sync** (see below). Settings has a backup you can download and restore, here or on another device; a dot on Settings says when a backup is due.

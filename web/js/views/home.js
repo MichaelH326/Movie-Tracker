@@ -1,8 +1,8 @@
-// Home answers one question, "what do I watch next?": your next films to swipe through, and a row of ideas under them.
-// Everything there is to look through (new films, genres, rankings, people) is on Search.
+// Home answers one question, "what do I watch next?": your next films to swipe through, then rows of ideas: some picked
+// from what you liked, then what everyone is watching, what's new, what's coming and the best there is.
 import { getEntries, getEntry, getSettings, librarySize, getSync } from '../store.js';
-import { h, icon, poster, titleHref, shelf, cardGrid, metaLine, episodesSeen } from '../ui.js';
-import { section, provider, top, trending, details } from '../api.js';
+import { h, icon, poster, titleHref, shelf, loading, metaLine, episodesSeen } from '../ui.js';
+import { section, sectionsFor, provider, top, trending, details } from '../api.js';
 import { accountsHere } from '../account.js';
 
 let place = { id: '', at: 0 }; // which of your next films is in the middle; kept while you're in the app
@@ -18,30 +18,57 @@ export default async function home() {
     ...entries.filter((e) => e.status === 'planning' && !(e.media.year > new Date().getFullYear())).sort((a, b) => b.createdAt - a.createdAt),
   ].slice(0, 20); // the whole list is in Library
 
-  // Ideas follow what you rated highly most recently, then what everyone is watching.
+  const page = h('div.page.home', h('h1.sr-only', 'Home'));
+  if (!librarySize()) page.append(welcome());
+  else if (next.length) page.append(upNext(next));
+  // Your own films are on the device, so they never wait for the rows, which come from the server.
+  const box = h('div', loading());
+  page.append(box);
+  const filled = rows(entries, demo, showsEnabled).then((all) => box.replaceChildren(...(all.length ? all : [h('p.muted', 'Couldn’t load ideas right now.')])));
+  await Promise.race([filled, new Promise((done) => { setTimeout(done, 800); })]); // usually in time, so nothing moves
+  return page;
+}
+
+async function rows(entries, demo, showsEnabled) {
+  const byUpdated = (a, b) => b.updatedAt - a.updatedAt;
+  // Ideas follow what you rated highly most recently.
   const loved = entries.filter((e) => e.status === 'completed' && (e.score >= 80 || e.favorite))
     .sort((a, b) => (b.finishedAt || '').localeCompare(a.finishedAt || '') || byUpdated(a, b)).slice(0, 4);
-  const [popular, hot, best, shows, ...similar] = await Promise.all([
-    section('movie', 'popular').catch(() => null),
-    demo ? null : trending('movie').catch(() => null), // recent Wikipedia pageviews
-    loved.length ? top('movie', 'rated').catch(() => null) : null,
-    showsEnabled && !demo ? section('tv', 'popular').catch(() => null) : null,
+  const list = (type, key) => section(type, key).then((r) => r.items).catch(() => []);
+  const has = new Set(sectionsFor('movie').map((s) => s.key));
+  const [hot, recent, upcoming, best, acclaimed, shows, ...similar] = await Promise.all([
+    (demo ? Promise.resolve(null) : trending('movie').catch(() => null)), // recent Wikipedia pageviews
+    has.has('recent') ? list('movie', 'recent') : [],
+    has.has('upcoming') ? list('movie', 'upcoming') : [],
+    top('movie', 'rated').then((r) => r.items).catch(() => []),
+    has.has('acclaimed') ? list('movie', 'acclaimed') : [],
+    showsEnabled && !demo ? list('tv', 'popular') : [],
     ...loved.map((e) => details(e.id).then((d) => d.recommendations || []).catch(() => [])),
   ]);
+  const popular = hot ? [] : await list('movie', 'popular');
+
   // A film you've just added stays in the row until you come back, so it doesn't vanish under your finger.
   const known = (m) => { const e = getEntry(m.id); return e && Date.now() - e.updatedAt > 36e5; };
   const ideas = new Map();
-  const lists = [...similar, hot || popular?.items || [], shows?.items || [], best?.items || []].map((l) => l.filter((m) => m.poster && !known(m)));
-  for (let i = 0; ideas.size < 20 && lists.some((l) => l[i]); i++) for (const l of lists) if (l[i]) ideas.set(l[i].id, l[i]); // in turn, so yours and everyone's mix
+  for (let i = 0; ideas.size < 20 && similar.some((l) => l[i]); i++) for (const l of similar) if (l[i]?.poster && !known(l[i])) ideas.set(l[i].id, l[i]); // in turn, so they mix
 
-  const page = h('div.page.home', h('h1.sr-only', 'Home'));
-  if (!librarySize()) {
-    page.append(welcome(), h('section.shelf', h('header.shelf-head', h('h2', 'Popular')), cardGrid([...ideas.values()].slice(0, 18))));
-    return page;
+  const out = [];
+  const shown = new Set(); // a film is in one row only
+  for (const [title, items, href] of [
+    ['For you', [...ideas.values()]],
+    hot ? ['Trending', hot] : ['Popular', popular, '#/browse?section=popular'],
+    ['New releases', recent, '#/browse?section=recent'],
+    ['Coming soon', upcoming, '#/browse?section=upcoming'],
+    ['Popular shows', shows, '#/browse?type=tv'],
+    ['Top rated', best, '#/top'],
+    ['Award winners', acclaimed, '#/browse?section=acclaimed'],
+  ]) {
+    const row = items.filter((m) => m.poster && !shown.has(m.id)).slice(0, 20);
+    if (row.length < 4) continue;
+    for (const m of row) shown.add(m.id);
+    out.push(shelf(title, row, href));
   }
-  if (next.length) page.append(upNext(next));
-  page.append(shelf(loved.length ? 'For you' : 'Popular', [...ideas.values()]));
-  return page;
+  return out;
 }
 
 /** Your next films side by side. The one in the middle is large, with its name under it; its own page has the rest. */
