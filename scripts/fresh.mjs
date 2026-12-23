@@ -2,6 +2,7 @@
 // Wikidata for films of the last four months onward, Wikipedia for their summaries and posters, and TVmaze for the shows
 // that changed this week, and writes
 //   DIR/fresh-<hash>.sql.gz      statements that add the new ones and bring the known ones up to date
+//                                and posters for titles that had none (posters-missing.mjs)
 //   catalog/fresh-enwiki.json    their Wikipedia articles, for scripts/trending.mjs
 // web/api/install.php (step "fresh") runs the statements on the live tables, in one transaction. What a film
 // has already is only replaced by something newer or longer. Nothing here needs the catalog's SQLite file.
@@ -25,6 +26,7 @@ import { diedLately } from './ingest/people.mjs';
 import { ingestShows, wholeShow } from './ingest/tvmaze.mjs';
 import { addAliases } from './ingest/aliases.mjs';
 import { getJSON, log } from './ingest/http.mjs';
+import { missingPosters } from './posters-missing.mjs';
 import { BETWEEN, COLUMNS, esc, rowsOf, inserts, trim } from './mysql-rows.mjs';
 
 const DAYS = 120;      // released this long ago, or later
@@ -118,8 +120,9 @@ async function run(dir) {
 
   const died = await diedLately().catch((err) => { log(`people: left as they are (${err.message})`); return []; });
   log(`people: ${died.length} died lately`);
+  const posters = await missingPosters().catch((err) => { log(`posters: left as they are (${err.message})`); return []; });
   const twice = [...unDouble(db)];
-  const sql = [...statements(db), ...twice, ...farewells(died)].join(BETWEEN) + '\n';
+  const sql = [...statements(db), ...twice, ...farewells(died), ...posters].join(BETWEEN) + '\n';
   const name = `fresh-${createHash('sha1').update(sql).digest('hex').slice(0, 12)}.sql.gz`;
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });

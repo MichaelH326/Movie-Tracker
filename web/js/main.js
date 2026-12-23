@@ -397,14 +397,28 @@ render();
 startSync();
 setTimeout(catchUp, 4000); // the page they came for goes first
 
-/** Once a day, what's still to watch gets the catalog's news: a poster, another date, new episodes. */
+/** Once a day, what's still to watch gets the catalog's news: a poster, another date, new episodes. So does what's saved without a poster. */
 async function catchUp() {
   if (provider() !== 'kinora' || getDevice().caughtUp === today()) return;
-  const open = getEntries().filter((e) => e.status !== 'completed' && e.status !== 'dropped').sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 240);
+  const open = getEntries().filter((e) => (e.status !== 'completed' && e.status !== 'dropped') || !e.media.poster).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 240);
   const news = await titles(open.map((e) => e.id)).catch(() => null);
   if (!news) return;
   batch(() => { updateDevice({ caughtUp: today() }); refreshMedia(news); });
 }
+
+// A film in the library keeps the poster's address from the day it was added. When that one is gone, the catalog may have another.
+const askedAgain = new Set();
+let withoutPoster = [];
+window.addEventListener('kinora:no-poster', ({ detail: id }) => {
+  if (provider() !== 'kinora' || askedAgain.has(id) || !getEntries().some((e) => e.id === id)) return;
+  askedAgain.add(id);
+  if (withoutPoster.push(id) > 1) return;
+  setTimeout(async () => {
+    const ids = withoutPoster.splice(0);
+    const news = await titles(ids).catch(() => null);
+    if (news) batch(() => refreshMedia(news));
+  }, 1000);
+});
 
 // After an error: from its button, or by itself once the phone is back online.
 async function retry() {
