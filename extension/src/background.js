@@ -46,7 +46,9 @@ function inLine(tabId, fn) {
 
 const close = (a, b) => Math.abs(a - b) <= Math.max(a, b) * 0.03;
 /** The same video as before, or the next one in the same tab? */
-const same = (w, m, page, clues) => w && w.key === page.key && close(w.of, m.of) && !(w.clues.e && clues.e && (w.clues.e !== clues.e || w.clues.s !== clues.s));
+const same = (w, m, page, clues) => w && w.key === page.key && close(w.of, m.of)
+  && !(w.at / w.of > 0.9 && m.at / m.of < 0.1) // from the end back to the start: the next episode, or once more
+  && !(w.clues.e && clues.e && (w.clues.e !== clues.e || w.clues.s !== clues.s));
 
 async function readAround(tabId, frameId, page) {
   if (!frameId) return page;
@@ -65,7 +67,7 @@ async function onWatch(tabId, frameId, m) {
   if (!same(w, m, page, clues)) {
     if (w) await progress(tabId, { ...w, state: 'left' });
     if (m.state !== 'playing') return;
-    const before = w?.phase === 'tracking' ? { media: w.media, s: w.s, e: w.e } : w?.before;
+    const before = w?.phase === 'tracking' ? { media: w.media, s: w.s, e: w.e, host: w.host, of: w.of } : w?.before;
     w = { key: page.key, href: page.href, host: page.host, frameId, of: m.of, played: 0, phase: 'new', clues, before };
     await chrome.tabs.sendMessage(tabId, { type: 'close-card' }).catch(() => {});
     await recognize(w);
@@ -86,10 +88,12 @@ async function recognize(w) {
   const known = (await local.get('videos', {}))[w.key];
   if (known && close(known.of, w.of) && !(known.e && w.clues.e && known.e !== w.clues.e)) {
     if (known.off) { w.phase = 'off'; return; }
+    // Some sites play every episode at one address. They've finished the one from last time, so this is probably the next.
+    if (known.done && known.e && !w.clues.e) { w.before = { media: known.media, s: known.s, e: known.e, host: w.host, of: w.of }; return; }
     Object.assign(w, { phase: 'tracking', media: known.media, s: known.s, e: known.e, played: known.played || 0, done: false, known: true });
     return;
   }
-  const show = w.clues.e && (await local.get('shows', {}))[showKey(w)];
+  const show = w.clues.e && w.clues.names[0] && (await local.get('shows', {}))[showKey(w)];
   if (show) Object.assign(w, { phase: 'tracking', media: show, s: w.clues.s, e: w.clues.e, known: true });
 }
 
@@ -107,7 +111,11 @@ async function ask(tabId, w) {
     // Without an answer from Kinora they can still say what it is; the search on the card then says what's wrong.
     await guess(w).catch((err) => console.warn('Kinora:', err));
     // One episode ran into the next, and the page doesn't say what it is: most likely the same show.
-    if (!w.guess && w.before?.media.type === 'tv' && w.before.media) { w.guess = w.before.media; w.s = w.before.s; w.e = w.before.e + 1; }
+    const b = w.before;
+    if (b?.media.type === 'tv' && b.host === w.host && b.of / w.of > 0.6 && b.of / w.of < 1.6 && !w.clues.e && (!w.guess || w.guess.id === b.media.id)) {
+      const next = await kinora('after', { media: b.media, s: b.s, e: b.e }).catch(() => null);
+      Object.assign(w, { guess: b.media, s: next?.s || b.s, e: next?.e || b.e + 1 });
+    }
   }
   if (!w.guess && (w.played < ASK_BLIND_AFTER || !worthAsking(w.host, w.of))) return;
   w.phase = 'asking';
@@ -126,7 +134,7 @@ async function progress(tabId, w) {
     if (ending && reallyWatched(w)) {
       const res = await save(where(w, true));
       w.done = true;
-      w.undo = { id: w.media.id, before: res?.before ?? null };
+      w.undo = undoOf(w, res);
       askRating(w, res);
       if (w.state !== 'left') await card(tabId, w, 'done');
     } else if (ending && !w.finishAsked && w.state !== 'left') {
@@ -139,11 +147,18 @@ async function progress(tabId, w) {
     }
     if (w.savedAt === undefined || w.done || settled || Date.now() - (w.keptAt || 0) > 60000) {
       w.keptAt = Date.now();
-      await remember('videos', w.key, { of: w.of, media: w.media, s: w.s, e: w.e, played: w.done ? 0 : w.played, href: w.done ? '' : w.href });
+      await remember('videos', w.key, { of: w.of, media: w.media, s: w.s, e: w.e, played: w.done ? 0 : w.played, href: w.done ? '' : w.href, done: w.done });
     }
   }
   if (w.state === 'left') await session.del(tabKey(tabId)); else await session.set(tabKey(tabId), w);
   await badge(tabId, w.state === 'left' ? null : w);
+}
+
+/** What Undo needs. Without an answer from Kinora nothing was changed there yet, so there's only a save to call off. */
+const undoOf = (w, res) => (res ? { id: w.media.id, before: res.before ?? null } : { id: w.media.id, waiting: true });
+async function takeBack({ id, before, waiting }) {
+  if (waiting) await update('waiting', [], (list) => list.filter((x) => x.media.id !== id));
+  else await kinora('undo', { id, before });
 }
 
 /** A film just finished, or a show's last episode, can be rated right on the card, unless it has a rating already. */
@@ -202,7 +217,7 @@ const answers = {
     if (media.type === 'tv' && w.clues.names[0]) await remember('shows', showKey(w), media);
     const res = await save(where(w, false));
     w.savedAt = Date.now();
-    w.undo = { id: media.id, before: res?.before ?? null, start: true };
+    w.undo = { ...undoOf(w, res), start: true };
     w.waits = !res;
     w.turnedOn = res?.turnedOn;
     await remember('videos', w.key, { of: w.of, media, s, e, played: w.played, href: w.href });
@@ -221,17 +236,21 @@ const answers = {
     w.card = 'ask';
   },
   /** It's something else after all: ask, without the wrong guess. */
-  async change(tabId, w) { Object.assign(w, { phase: 'asking', guess: null, card: 'ask' }); },
+  async change(tabId, w) {
+    if (w.undo?.start) await takeBack(w.undo); // the wrong title doesn't stay behind in the library
+    w.undo = null;
+    Object.assign(w, { phase: 'asking', guess: null, card: 'ask', done: false });
+  },
   async finished(tabId, w) {
     const res = await save(where(w, true));
     w.done = true;
-    w.undo = { id: w.media.id, before: res?.before ?? null };
+    w.undo = undoOf(w, res);
     askRating(w, res);
     await card(tabId, w, 'done');
   },
   async undo(tabId, w) {
     if (!w.undo) return;
-    await kinora('undo', w.undo);
+    await takeBack(w.undo);
     w.rate = '';
     if (w.undo.start) await answers.no(tabId, w); // "Tracking" was a mistake. After "Watched", it stays as it was before.
     w.undo = null;

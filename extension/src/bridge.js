@@ -37,6 +37,10 @@ const does = {
     const full = await details(media.id).catch(() => media);
     return nextEpisode(full, store.getEntry(media.id)?.progress || 0);
   },
+  async after({ media, s, e }) {
+    const full = await details(media.id).catch(() => media);
+    return nextEpisode(full, episodeNumber(full, s, e));
+  },
   async track({ media, s, e, ...where }) {
     const full = media.type === 'tv' ? await details(media.id).catch(() => media) : media;
     store.reload();

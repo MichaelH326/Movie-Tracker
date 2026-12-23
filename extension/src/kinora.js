@@ -61,6 +61,7 @@ async function open() {
 
 export async function kinora(does, args) {
   if (!port) await (opening ||= open().finally(() => { opening = null; }));
+  chrome.runtime.sendMessage({ type: 'stay' }).catch(() => {}); // to frame.js
   clearTimeout(idle);
   idle = setTimeout(() => { if (!waiting.size) shut(); }, IDLE);
   return new Promise((resolve, reject) => {
