@@ -1,7 +1,7 @@
 // Search, and the way to everything there is to look through. Results are rows (poster, year, director), so the right
 // film is easy to tell apart, each with one button to add it.
 import { getSettings, updateSettings, getEntries } from '../store.js';
-import { h, icon, sideways, poster, titleHref, metaLine, personCard, cardGrid, addButton, emptyState } from '../ui.js';
+import { h, icon, sideways, poster, titleHref, metaLine, jobName, personCard, cardGrid, addButton, emptyState } from '../ui.js';
 import { search as searchApi, section, sectionsFor, discover, genres, top, titles as catalogTitles, provider } from '../api.js';
 import { kindOf, kindName } from '../kinds.js';
 import { writtenOut } from '../numbers.js';
@@ -55,7 +55,7 @@ export default async function search({ query }) {
   const byName = isNameSearch(name, items, people);
   const titles = items.length ? h('section.shelf', h('h2.sr-only', 'Titles'), h('div.result-list', items.map((m) => resultRow(m, q)))) : null;
   const faces = people.length ? h('section.shelf', h('h2.section-title', 'People'),
-    sideways('People', h('div.people-grid.row-scroll', { onclick: (e) => { if (e.target.closest('a')) remember(q); } }, people.map((p) => personCard(p))))) : null;
+    sideways('People', h('div.people-grid.row-scroll', { onclick: (e) => { if (e.target.closest('a')) remember(q); } }, people.map((p) => personCard(p, whichOne(p, people)))))) : null;
   const ofKind = kind?.films && h('section.shelf.of-kind', h('header.shelf-head', h('h2', kindName(kind)), h('a.more', { href: kind.href, onclick: () => remember(q) }, 'View all', icon('chevron'))),
     h('div.result-list', kind.films.map((m) => resultRow(m, q))));
   // Titles first, unless the words are someone's name and no title has them.
@@ -94,6 +94,9 @@ function mine(q, err) {
   if (!items.length) throw err;
   return { items, people: [], missing: err };
 }
+
+/** Two Harrison Fords: when each was born says which is which. */
+const whichOne = (p, people) => (p.born && people.some((o) => o.id !== p.id && o.name === p.name) ? `${jobName(p.department)} ⋅ born ${p.born.slice(0, 4)}` : undefined);
 
 function resultRow(m, q) {
   const by = m.director?.split(', ').slice(0, 2).join(', ');

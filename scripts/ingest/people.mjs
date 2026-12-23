@@ -9,6 +9,7 @@
 import { sparql, getJSON, chunk, log } from './http.mjs';
 import { transaction } from '../../server/db.mjs';
 import { PEOPLE_SCHEMA, personId } from '../../server/people.mjs';
+import { namesakes } from './namesakes.mjs';
 import { summariesOf } from './wikipedia.mjs';
 import { commonsThumb, credits as fileCredits } from './posters.mjs';
 
@@ -34,6 +35,9 @@ async function matchIds(db, people) {
     WHERE c.person_id = ? AND t.wikidata_id IS NOT NULL ORDER BY t.popularity DESC LIMIT ?`);
   // Someone with a better known namesake has the number in the id already.
   const found = new Map(people.filter((p) => /-q\d+$/.test(p.id)).map((p) => [p.id, p.id.slice(p.id.lastIndexOf('-') + 1).toUpperCase()]));
+  // The best known of a name comes first in the list.
+  const known = new Map([...namesakes()].map(([name, qids]) => [personId(name), qids[0]]));
+  for (const { id } of people) if (known.has(id)) found.set(id, known.get(id));
   for (const part of chunk(people, 100)) {
     // By name first, which the query service finds at once, and then only those who worked on the film.
     const rows = await robust((some) => `SELECT DISTINCT ?p ?name WHERE { hint:Query hint:optimizer "None".
