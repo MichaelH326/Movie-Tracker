@@ -1,9 +1,9 @@
 {
- "version": "a7f11c7cd255",
+ "version": "0cdb24964049",
  "builtAt": "2026-12-20T03:10:06.734Z",
  "counts": {
   "titles": 48248,
-  "title_genres": 135078,
+  "title_genres": 134996,
   "people": 122449,
   "credits": 495131,
   "sources": 105067,
@@ -13,82 +13,82 @@
   {
    "file": "chunk-001.sql.gz",
    "statements": 17,
-   "bytes": 4454083
+   "bytes": 4454049
   },
   {
    "file": "chunk-002.sql.gz",
    "statements": 17,
-   "bytes": 4458460
+   "bytes": 4458407
   },
   {
    "file": "chunk-003.sql.gz",
    "statements": 17,
-   "bytes": 4464717
+   "bytes": 4464691
   },
   {
    "file": "chunk-004.sql.gz",
    "statements": 17,
-   "bytes": 4467211
+   "bytes": 4467150
   },
   {
    "file": "chunk-005.sql.gz",
    "statements": 17,
-   "bytes": 4455175
+   "bytes": 4455141
   },
   {
    "file": "chunk-006.sql.gz",
    "statements": 17,
-   "bytes": 4454134
+   "bytes": 4454108
   },
   {
    "file": "chunk-007.sql.gz",
    "statements": 17,
-   "bytes": 4457800
+   "bytes": 4457774
   },
   {
    "file": "chunk-008.sql.gz",
    "statements": 17,
-   "bytes": 4452669
+   "bytes": 4452634
   },
   {
    "file": "chunk-009.sql.gz",
    "statements": 17,
-   "bytes": 4455993
+   "bytes": 4455950
   },
   {
    "file": "chunk-010.sql.gz",
    "statements": 17,
-   "bytes": 4465161
+   "bytes": 4465135
   },
   {
    "file": "chunk-011.sql.gz",
    "statements": 17,
-   "bytes": 4471466
+   "bytes": 4473844
   },
   {
    "file": "chunk-012.sql.gz",
    "statements": 17,
-   "bytes": 4461291
+   "bytes": 4458817
   },
   {
    "file": "chunk-013.sql.gz",
    "statements": 17,
-   "bytes": 4455438
+   "bytes": 4458287
   },
   {
    "file": "chunk-014.sql.gz",
    "statements": 17,
-   "bytes": 4459095
+   "bytes": 4456124
   },
   {
    "file": "chunk-015.sql.gz",
    "statements": 17,
-   "bytes": 4457652
+   "bytes": 4457574
   },
   {
    "file": "chunk-016.sql.gz",
    "statements": 17,
-   "bytes": 4454824
+   "bytes": 4454770
   },
   {
    "file": "chunk-017.sql.gz",
@@ -128,12 +128,12 @@
   {
    "file": "chunk-024.sql.gz",
    "statements": 17,
-   "bytes": 4297587
+   "bytes": 4297601
   },
   {
    "file": "chunk-025.sql.gz",
    "statements": 17,
-   "bytes": 4415054
+   "bytes": 4412696
   },
   {
    "file": "chunk-026.sql.gz",

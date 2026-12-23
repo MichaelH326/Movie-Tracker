@@ -2,18 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { LANGUAGES, languageOf, SUBGENRE_NAMES, showGenres } from '../scripts/ingest/genres.mjs';
-import { askedFor, kindOf, kindName, topicOf, wordsFor } from '../web/js/kinds.js';
+import { askedFor, kindOf, kindName, pageOf, topicOf, wordsFor } from '../web/js/kinds.js';
 
 const GENRES = ['Game Show', 'Reality', 'Action', 'Animation', 'Christmas', 'Comedy', 'Crime', 'Family', 'Horror', 'Romance', 'Romantic Comedy', 'Science Fiction', 'War', 'Western'];
 const name = (q) => { const k = kindOf(q, GENRES); return k && kindName(k); };
 
 test('words for a kind of film are understood', () => {
   assert.equal(name('horror movies'), 'Horror films');
-  assert.equal(name('best sci-fi movies'), 'Best Science Fiction films');
+  assert.equal(name('best sci-fi movies'), 'Best science fiction films');
   assert.equal(name('90s comedies'), 'Comedy films from the 1990s');
-  assert.equal(name('romantic comedies'), 'Romantic Comedy films');
+  assert.equal(name('romantic comedies'), 'Romantic comedy films');
   assert.equal(name('best movies of 1994'), 'Best films from 1994');
-  assert.equal(name('new horror films'), 'New Horror films');
+  assert.equal(name('new horror films'), 'New horror films');
   assert.equal(name('westerns'), 'Western films');
   assert.equal(name('new movies'), 'New films');
   assert.equal(name('best tv shows'), 'Best shows');
@@ -31,8 +31,8 @@ test('questions about someone, or for more of the same', () => {
 test('films in a language', () => {
   const said = (q) => { const k = kindOf(q, GENRES, ['Korean', 'French', 'Hindi']); return k && kindName(k); };
   assert.equal(said('korean movies'), 'Korean films');
-  assert.equal(said('korean horror'), 'Korean Horror films');
-  assert.equal(said('best french comedies'), 'Best French Comedy films');
+  assert.equal(said('korean horror'), 'Korean horror films');
+  assert.equal(said('best french comedies'), 'Best French comedy films');
   assert.equal(said('k-dramas'), 'Korean shows');
   assert.equal(said('bollywood'), 'Hindi films');
   for (const q of ['the french dispatch', 'french exit', 'the french connection']) assert.equal(said(q), null, q);
@@ -83,4 +83,13 @@ test('what a film is about', () => {
   assert.equal(wordsFor('dinosaur'), 'dinosaur,dinosaurs');
   assert.ok(wordsFor('ww2').includes('World War II') && wordsFor('robots').includes('android'));
   assert.equal(wordsFor('a|(.*'), '');
+});
+
+test('the pages people search for', () => {
+  const page = (q) => pageOf(q)?.name;
+  for (const q of ['coming soon', 'Upcoming movies']) assert.equal(page(q), 'Coming soon', q);
+  for (const q of ['movies in theaters', 'now playing', 'in cinemas', 'new releases', 'What’s new']) assert.equal(page(q), 'New releases', q);
+  for (const q of ['top 100', 'imdb top 250', 'best movies of all time', 'top rated movies']) assert.equal(page(q), 'Top 100', q);
+  for (const q of ['what to watch', 'what should I watch tonight', 'random movie']) assert.equal(page(q), 'Pick for me', q);
+  for (const q of ['top gun', 'in the heights', 'the watch', 'new', 'at the movies with me', 'theater camp', 'popular', 'the top', 'top 5']) assert.equal(page(q), undefined, q);
 });

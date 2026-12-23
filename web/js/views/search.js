@@ -2,8 +2,8 @@
 // film is easy to tell apart, each with one button to add it.
 import { getSettings, updateSettings, getEntries } from '../store.js';
 import { h, icon, sideways, poster, titleHref, metaLine, jobName, personCard, cardGrid, addButton, emptyState } from '../ui.js';
-import { search as searchApi, details, section, sectionsFor, discover, genres, top, titles as catalogTitles, provider } from '../api.js';
-import { askedFor, kindOf, kindName, topicOf, wordsFor } from '../kinds.js';
+import { search as searchApi, details, section, sectionsFor, discover, genres, top, trending, titles as catalogTitles, provider } from '../api.js';
+import { askedFor, kindOf, kindName, pageOf, topicOf, wordsFor } from '../kinds.js';
 import { writtenOut } from '../numbers.js';
 import { seriesNamed, seriesRow } from './series.js';
 import { checklistNamed } from './checklists.js';
@@ -44,11 +44,12 @@ export default async function search({ query }) {
     const page = await filmsAbout(subject, q, types);
     if (page) return page;
   }
-  if (kind && !kind.films && (close || !items.length)) kind.films = await kind.load(); // nothing is called "2026"
+  if (kind?.load && !kind.films && (close || !items.length)) kind.films = await kind.load(); // nothing is called "2026"
   // "Horror movies" is a kind of film, whatever else has those words in its name.
   if (kind?.films) { items = items.filter((m) => norm(m.title).startsWith(norm(q).replace(/^the |s$/g, ''))); // but Scary Movie is a name, too
     people = []; close = false;
   }
+  if (kind?.name) { items = items.filter((m) => norm(m.title).startsWith(norm(q))); people = []; close = false; }
   // Asked at the same time, so it's rarely late; when it is, films you can see now matter more.
   const show = await (items.length || people.length ? Promise.race([showing, new Promise((done) => setTimeout(done, 400))]) : showing);
   const series = await (items.length ? Promise.race([naming, new Promise((done) => setTimeout(done, 400))]) : naming);
@@ -68,7 +69,7 @@ export default async function search({ query }) {
   if (missing) root.append(h('p.search-note.from-library', `${navigator.onLine === false ? 'You’re offline' : 'The catalog didn’t answer'}. These are from your library.`));
   if (close) root.append(h('p.search-note', 'Nothing matches that exactly. These are the closest names.'));
 
-  if (kind && !kind.films) root.append(h('div.found-series', { onclick: () => remember(q) }, h('a.fold-link', { href: kind.href }, kindName(kind), icon('chevron'))));
+  if (kind && !kind.films) root.append(h('div.found-series', { onclick: () => remember(q) }, h('a.fold-link', { href: kind.href }, kind.name || kindName(kind), icon('chevron'))));
   if (studio) root.append(h('div.found-series', { onclick: () => remember(q) }, studio));
   if (series && !kind) root.append(h('div.found-series', { onclick: () => remember(q) }, seriesRow(series)));
 
@@ -77,12 +78,13 @@ export default async function search({ query }) {
   const titles = items.length ? list(items) : null;
   const faces = people.length ? h('section.shelf', h('h2.section-title', 'People'),
     sideways('People', h('div.people-grid.row-scroll', { onclick: (e) => { if (e.target.closest('a')) remember(q); } }, people.map((p) => personCard(p, whichOne(p, people)))))) : null;
-  const ofKind = kind?.films && h('section.shelf.of-kind', h('header.shelf-head', h('h2', kindName(kind)), h('a.more', { href: kind.href, onclick: () => remember(q) }, 'View all', icon('chevron'))),
+  const ofKind = kind?.films && h('section.shelf.of-kind', h('header.shelf-head', h('h2', kind.name || kindName(kind)), kind.href && h('a.more', { href: kind.href, onclick: () => remember(q) }, 'View all', icon('chevron'))),
     h('div.result-list', kind.films.map((m) => resultRow(m, q))));
   // Titles first, unless the words are someone's name and no title has them. "Hitchcock" is a film, but may well be Alfred:
   // a well-known surname comes after the first few, not after all forty.
   const surname = !byName && items.length > 4 && people.some((p) => p.credits >= 10 && norm(p.name).endsWith(` ${norm(name)}`));
-  root.append(...(byName ? [faces, titles] : surname ? [list(items.slice(0, 3)), faces, list(items.slice(3)), ofKind] : [titles, faces, ofKind]).filter(Boolean));
+  root.append(...(byName ? [faces, titles] : surname ? [list(items.slice(0, 3)), faces, list(items.slice(3)), ofKind] : kind?.name ? [ofKind, titles, faces] : [titles, faces, ofKind]).filter(Boolean));
+  if (kind?.name && !kind.films && !items.length) root.append(...[await popularShelf()].filter(Boolean)); // "what to watch": more than a link on an empty page
   // Someone typing a show's name should learn that shows are off, not that Kinora doesn't have it. Above the results when
   // no film has that name, below them when the show is only the better known of the two ("heat" is the film, "fargo" both).
   const rival = items.find((m) => fitsTitle(q, m));
@@ -95,6 +97,11 @@ export default async function search({ query }) {
 /** For words that say what kind of film: a link to all of those, and the first of them when the words can't well be a name. */
 async function filmsOfKind(q) {
   if (provider() === 'tmdb' || provider() === 'demo') return null; // they name genres and orders differently
+  const place = pageOf(q);
+  if (place) {
+    const films = place.list === 'trending' ? await trending().catch(() => null) : place.list && await (place.list === 'top' ? top('movie') : section('movie', place.list)).then((r) => r.items, () => null);
+    return films || place.href ? { ...place, films: films?.slice(0, 20) } : filmsOfKind('popular movies');
+  }
   const named = (type) => genres(type).then((list) => list, () => []);
   const [ofFilms, ofShows] = await Promise.all([named('movie'), getSettings().showsEnabled ? named('tv') : []]);
   const all = [...ofFilms, ...ofShows], called = (list, spoken) => [...new Set(list.filter((g) => (g.kind === 'language') === spoken).map((g) => g.name))];

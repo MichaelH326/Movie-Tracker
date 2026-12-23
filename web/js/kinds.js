@@ -76,10 +76,22 @@ export function kindOf(q, genres, languages = []) {
   return { ...kind, sure: films || said > 1 };
 }
 
+// Searches for one of Kinora's own pages, which no film is called, or none that many know.
+const PAGES = [
+  [/^(coming soon|upcoming|(upcoming|future|unreleased) (movies|films|releases))$/, { href: '#/browse?section=upcoming', name: 'Coming soon', list: 'upcoming' }],
+  [/^((movies |films |now |new |whats )?(playing )?(in|at) (the )?(theaters?|theatres?|cinemas?|movies)( now)?|now (playing|showing)|(new|latest|recent|newest) releases|just released|whats new)$/, { href: '#/browse?section=recent', name: 'New releases', list: 'recent' }],
+  [/^((the )?(imdb )?top (rated|\d{2,3})( movies| films)?( of all time)?|(best|greatest|highest rated) (movies|films) (of all time|ever)|highest rated( movies| films)?)$/, { href: '#/top', name: 'Top 100', list: 'top' }],
+  [/^(trending( now| movies| films)?|whats trending)$/, { name: 'Trending', list: 'trending' }], // only on Home, so no page
+  [/^((popular|most popular|most watched) (movies|films)|whats popular)$/, { href: '#/browse?section=popular', name: 'Popular', list: 'popular' }],
+  [/^((what|which) (movie |film )?(to|should i|should we|can i|do i) watch( next| tonight| now| today)?|something to watch|surprise me|pick for me|(pick )?(a )?random (movie|film)|(movie|film) (picker|tonight))$/, { href: '#/tonight', name: 'Pick for me' }],
+];
+/** The page these words name: { href, name, list }, or null. */
+export const pageOf = (q) => { const text = norm(q.replace(/['’]/g, '')); return PAGES.find(([words]) => words.test(text))?.[1] || null; };
+
 /** "Best horror films of the 1990s", as a heading. */
 export function kindName({ genre, language, year, decade, best, fresh, tv }) {
   const when = year ? ` from ${year}` : decade ? ` from the ${decade}s` : '';
-  const name = `${language ? `${language} ` : ''}${genre ? `${genre} ` : ''}${tv ? 'shows' : 'films'}${when}`;
+  const name = `${language ? `${language} ` : ''}${genre ? `${/^(LGBT|Christmas)/.test(genre) ? genre : genre.toLowerCase()} ` : ''}${tv ? 'shows' : 'films'}${when}`;
   const all = best ? `Best ${name}` : fresh ? `New ${name}` : name;
   return all[0].toUpperCase() + all.slice(1);
 }

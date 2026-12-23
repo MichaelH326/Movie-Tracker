@@ -164,9 +164,17 @@ export function subgenresOf(labels, max = 6) {
 // A few labels are given too freely, so the film's genres or its summary have to agree.
 const NEEDS = { 'Black Comedy': ['Comedy'], 'Romantic Comedy': ['Comedy', 'Romance'], 'Satire & Parody': ['Comedy'], Musical: ['Music'], Slasher: ['Horror', 'Thriller'], Noir: ['Crime', 'Thriller', 'Mystery', 'Drama'] };
 const SAID = { Superhero: /superhero|supervillain|comics?\b|marvel|\bdc\b/i, 'Martial Arts': /martial|kung|karate|judo|samurai|ninja|wuxia|sword|swords|fighter|assassin/i };
+// "LGBTQ-related" on Wikidata covers any film with a gay character in it, or a joke about one, and The Silence of the Lambs
+// for its murderer. These well-known ones aren't what someone looking through that genre is after.
+const ASIDE = new Set([
+  5890, 72450, 128924, 130142, 133654, 135156, 137584, 163038, 217685, 221594, 244975, 257630, 274748, 277457, 313874, 315732, 334179, 340138, 426517, 464252, 469839, 474093, 483852, 509799, 537762, 552036,
+  572903, 577581, 591556, 605453, 607910, 631103, 651060, 656118, 678306, 679023, 740020, 749688, 753899, 754745, 814778, 830295, 836622, 843612, 883773, 908473, 931165, 933798, 979196, 980308, 1075918,
+  1111228, 1129534, 1132535, 1141912, 1165050, 1166161, 1193347, 1212768, 1421593, 1423849, 1473878, 1505923, 4752758, 7765993, 13423790, 14369911, 15929448, 16619265, 17030810, 18149188, 18811608, 19614711,
+  20899742, 21450480, 25431158, 27480769, 39075006, 42726338, 43184957, 104409060, 111684978,
+].map((n) => `movie:Q${n}`));
 const fits = (r) => {
   const genres = JSON.parse(r.genres || '[]');
-  return (s) => (NEEDS[s] || []).every((g, i, all) => (s === 'Romantic Comedy' ? genres.includes(g) : i > 0 || all.some((x) => genres.includes(x))))
+  return (s) => !(s === 'LGBTQ+' && ASIDE.has(r.id)) && (NEEDS[s] || []).every((g, i, all) => (s === 'Romantic Comedy' ? genres.includes(g) : i > 0 || all.some((x) => genres.includes(x))))
     && (!SAID[s] || !r.overview || r.type !== 'movie' || SAID[s].test(r.overview));
 };
 
