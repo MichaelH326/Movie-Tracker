@@ -59,11 +59,22 @@ export default async function personView({ params: [id], query }) {
         p.bio && bio(p.bio))));
   if (knownFor.length) page.append(shelf('Known for', knownFor));
 
-  // Filmography, grouped by role.
+  // Filmography, grouped by role, what they're known for first. A film they wrote, directed and produced is there once, with all three.
   let list = credits.filter((c) => !type || c.media.type === type);
   list = [...list].sort(sort === 'popular' ? (x, y) => (y.media.popularity || 0) - (x.media.popularity || 0)
     : sort === 'oldest' ? (x, y) => (x.media.date || '9').localeCompare(y.media.date || '9') : (x, y) => (y.media.date || '').localeCompare(x.media.date || ''));
-  const groups = GROUP_ORDER.map((g) => [g, list.filter((c) => c.group === g)]).filter(([, l]) => l.length);
+  const byFilm = new Map();
+  const order = [...new Set([p.department, ...GROUP_ORDER])];
+  for (const g of order) {
+    for (const c of list) {
+      if (c.group !== g) continue;
+      const jobs = byFilm.get(c.media.id) || { ...c, jobs: [] };
+      if (!jobs.jobs.includes(jobOf(c))) jobs.jobs.push(jobOf(c));
+      byFilm.set(c.media.id, jobs);
+    }
+  }
+  const films = [...new Set(list.map((c) => c.media.id))].map((film) => byFilm.get(film)).filter(Boolean);
+  const groups = order.map((g) => [g, films.filter((c) => c.group === g)]).filter(([, l]) => l.length);
   const pick = (label, value, options, key) => h('select.quiet', { 'aria-label': label, onchange: (e) => { location.hash = href({ [key]: e.target.value }); } }, options.map(([v, l]) => h('option', { value: v, selected: v === value }, l)));
   page.append(h('section.shelf',
     h('header.shelf-head', h('h2', 'Filmography'), h('div.row',
@@ -113,10 +124,12 @@ function bio(text) {
   return h('div', p, more);
 }
 
+const JOBS = { Screenplay: 'Writer', Music: 'Composer', Cinematography: 'Cinematographer', Editing: 'Editor' };
+const jobOf = (c) => (c.group === 'Acting' ? c.character : c.group === 'Voice' ? (!c.character ? '' : /voice/i.test(c.character) ? c.character : `Voice of ${c.character}`) : JOBS[c.role] || c.role);
+
 function creditRow(c) {
   const m = c.media;
-  const role = c.group === 'Acting' ? c.character : c.group === 'Voice' ? (!c.character ? '' : /voice/i.test(c.character) ? c.character : `Voice of ${c.character}`) : c.role;
   return h('li', h('a.tr', { href: titleHref(m) }, poster(m, 'xs'),
-    h('span.cell-title', h('span.t', m.title), h('span.muted.small', [role, m.type === 'tv' && 'TV'].filter(Boolean).join(' · '))),
+    h('span.cell-title', h('span.t', m.title), h('span.muted.small', [c.jobs.length > 1 ? c.jobs.map((j) => j || 'Actor').join(', ') : c.jobs[0], m.type === 'tv' && 'TV'].filter(Boolean).join(' · '))),
     h('span.muted.small.credit-year', getEntry(m.id)?.status === 'completed' && h('span.seen-mark', { role: 'img', 'aria-label': 'Watched' }, icon('check')), m.year || '')));
 }
