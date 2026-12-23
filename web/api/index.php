@@ -2,7 +2,7 @@
 // Kinora catalog API for PHP + MySQL hosting. Same routes and JSON as server/index.mjs:
 //   /api/meta  /api/genres?type=  /api/section/:type/:key  /api/discover/:type  /api/top/:type
 //   /api/search?q=&types=&typos=  /api/title/:id  /api/find/imdb/:tt  /api/people  /api/person/:id  /api/covers?ids=
-//   /api/sync (POST; sync.php)  /api/poll (POST; poll.php)  /api/calendar/:code  /api/open/… (shared links; open.php)
+//   /api/sync (POST; sync.php)  /api/poll (POST; poll.php)  /api/calendar/:code  /api/open/… (pages for search engines and shared links; open.php)
 // .htaccess rewrites /api/<route> to index.php?route=<route>.
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
@@ -15,10 +15,16 @@ try {
   // ---- synced libraries: written by the app, as polls are ----
   if ($route === 'sync') { require __DIR__ . '/sync.php'; sync_api(); }
 
-  // ---- party polls, and the pages behind shared links ----
+  // ---- party polls, and the pages with an address of their own ----
   if ($route === 'poll') { require __DIR__ . '/poll.php'; poll_api(); }
   if (preg_match('#^calendar/([0-9A-HJKMNP-TV-Z]{8})$#D', $route, $m)) { require __DIR__ . '/poll.php'; poll_calendar($m[1]); }
   if (str_starts_with($route, 'open/')) { require __DIR__ . '/open.php'; open_link(substr($route, 5)); }
+
+  // ---- everything below is the public catalog: from the cache when it's there (cache.php) ----
+  $asked = [];
+  foreach (['by', 'decade', 'department', 'genre', 'ids', 'page', 'q', 'sort', 'status', 'type', 'types', 'typos', 'year'] as $k) if ($g($k) !== '') $asked[$k] = $g($k);
+  // Browsers keep answers for an hour. Not meta: the app asks for it to renew the host's browser check (js/host.js).
+  Cache::start("$route?" . http_build_query($asked), 6 * 3600, $route === 'meta' ? 'no-cache' : 'public, max-age=3600');
 
   // ---- meta ----
   if ($route === 'meta') {
@@ -155,7 +161,9 @@ try {
 
   send(404, ['error' => 'Not found']);
 } catch (Throwable $e) {
-  // Configuration and database errors: the app falls back to its bundled catalog.
+  // Configuration and database errors: an older answer if there is one. Otherwise the app falls back to its bundled catalog.
+  Cache::rescue();
+  if (str_starts_with($route, 'open/')) open_unavailable(substr($route, 5));
   send(503, ['error' => 'Catalog unavailable']);
 }
 

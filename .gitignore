@@ -9,6 +9,8 @@ dist/
 web/api/config.php
 web/api/data/*
 !web/api/data/.htaccess
+web/api/cache/*
+!web/api/cache/.htaccess
 web/data/trending.json
 web/vendor/
 *-debug.log

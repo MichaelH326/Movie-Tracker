@@ -157,6 +157,7 @@ The server (`server/index.mjs`, no dependencies, Node ≥ 22.13 for built-in SQL
 | `POST /api/poll` | Party polls: `create`, `get`, `vote`, `add`, `open` and `delete`, described in `web/api/poll.php` (`server/polls.mjs` for Node) |
 | `GET /api/calendar/:code` | A poll's party as a calendar file |
 | `GET /film/:id`, `/poll/:code`, `/list?n=&f=`, `/match?n=&r=`, `/puzzle` | Shared links: a page with a name and poster for link previews, which then opens the app (`web/api/open.php`, `server/open.mjs`) |
+| `GET /film/:id`, `/person/:id`, `/genre/:name`, `/films`, `/puzzle`, `/sitemap.xml` | PHP only: pages with their content in them, for search engines. The app starts on them and takes over |
 | `POST /api/sync` | Synced libraries: `create`, `pull`, `push` and `delete`, described in `web/api/sync.php` |
 
 ### How the app picks a catalog
@@ -198,6 +199,14 @@ the web app changes on `main` (or on demand from the Actions tab). Add two repos
 Secrets and variables → Actions: `FTP_USERNAME` (your `if0_...` account) and `FTP_PASSWORD` (the FTP password from the
 InfinityFree control panel). It checks every file's size on the server and re-sends any that arrived empty, and
 switches visitors to the new version only once everything else is in place.
+
+### Search engines and busy days
+
+- **Pages:** the app lives after a `#`, which search engines ignore, so `web/api/open.php` serves films, people and genres at addresses of their own, with the content already in the page. The address changes to the app's `#/…` at the first tap.
+- **What's listed:** well-known films and people with a text and a picture (`LISTED_FILM`, `LISTED_PERSON`). Others open normally but ask not to be indexed.
+- **Address:** `KINORA_URL=https://… npm run build:site` names the site's own address for search engines and link previews, and points `robots.txt` to the sitemap.
+- **Ready-made answers:** `web/api/cache.php` keeps catalog answers in `api/cache/` (at most 4096 files). An answer there never opens the database, and an old one is served when the database doesn't answer. Browsers keep answers for an hour.
+- **Tests:** `KINORA_PAGES_URL=http://127.0.0.1:8788 node --test tests/pages.test.mjs`, with the PHP API running as below.
 
 ### The full catalog on PHP + MySQL hosting
 

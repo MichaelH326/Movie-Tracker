@@ -64,12 +64,30 @@ let html = await readFile('dist/site/index.html', 'utf8');
 html = swap(html, 'href="css/app.css"', `href="${A}/css/app.css"`, 'the stylesheet in index.html');
 html = swap(html, 'src="js/main.js"', `src="${A}/js/main.js"`, 'the script in index.html');
 html = swap(html, '<script src="js/boot.js"></script>', '<!--boot-->', 'boot.js in index.html').replace('<!--boot-->', () => `<script>\n${boot}\n</script>`);
+// The site's own address (KINORA_URL, like https://kinora.xo.je), for search engines and link previews. Every page names it,
+// so http and https count as one site. robots.txt points to the list of pages, which needs the PHP API (web/api/open.php).
+const home = (process.env.KINORA_URL || '').replace(/\/+$/, '');
+if (home) {
+  const app = { '@context': 'https://schema.org', '@type': 'WebApplication', name: 'Kinora', url: `${home}/`, applicationCategory: 'EntertainmentApplication', operatingSystem: 'Any', offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' } };
+  html = swap(html, '<!--/about-->', `<link rel="canonical" href="${home}/">
+  <meta property="og:url" content="${home}/"><meta property="og:image" content="${home}/icons/share.png"><meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">${JSON.stringify(app)}</script>
+  <!--/about-->`, 'the page description in index.html');
+}
+await writeFile('dist/site/robots.txt', `# Search engines run the app to read a page, so the catalog API stays open to them.
+User-agent: *
+Disallow: /api/sync
+Disallow: /api/poll
+Disallow: /api/calendar/
+Disallow: /api/install.php
+${home && process.env.KINORA_API === '1' ? `\nSitemap: ${home}/sitemap.xml\n` : ''}`);
 // Without the PHP catalog API (KINORA_API=1 when the deploy has database credentials), tell the app there's no
 // server beside it, so it goes straight to the bundled catalog.
 if (process.env.KINORA_API !== '1') html = html.replace('</title>', '</title>\n  <meta name="kinora-static" content="1">');
 await writeFile('dist/site/index.html', html);
 // Never ship a local database config, or catalog data meant for the separate upload step.
 await rm('dist/site/api/config.php', { force: true });
+for (const f of await readdir('dist/site/api/cache').catch(() => [])) if (f !== '.htaccess') await rm(`dist/site/api/cache/${f}`, { force: true });
 for (const f of await readdir('dist/site/api/data').catch(() => [])) if (f !== '.htaccess') await rm(`dist/site/api/data/${f}`, { force: true });
 console.log(`build id ${v} (assets in ${A}/)`);
 

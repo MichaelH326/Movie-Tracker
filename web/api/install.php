@@ -57,6 +57,7 @@ try {
     }
     db()->query('RENAME TABLE ' . implode(', ', $renames)); // one statement: the swap is atomic
     db()->query('DROP TABLE IF EXISTS ' . implode(', ', $tables(OLD)));
+    Cache::clear();
     send(200, ['ok' => true, 'done' => true, 'version' => $manifest['version']]);
   }
 
