@@ -7,7 +7,6 @@ import { seriesOf } from '../series.js';
 import { details, titles, episodeNames, showCast, coverSource, personSlug, peopleAvailable } from '../api.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
-const SEASONS = ['Winter', 'Winter', 'Spring', 'Spring', 'Spring', 'Summer', 'Summer', 'Summer', 'Fall', 'Fall', 'Fall', 'Winter'];
 
 const fmtDate = (d) => {
   if (!d) return '';
@@ -153,18 +152,16 @@ function specRows(media, staff) {
   const x = media.extra || {};
   const isTv = media.type === 'tv';
   const status = isTv ? media.status : media.date && media.date > today() ? 'Upcoming' : 'Released';
-  const season = isTv && media.date ? `${SEASONS[Number(media.date.slice(5, 7)) - 1]} ${media.date.slice(0, 4)}` : '';
   return [
     media.format && !['Movie', 'TV'].includes(media.format) && ['Format', media.format],
     status !== 'Released' && ['Status', status],
     [isTv ? 'First aired' : 'Release date', fmtDate(media.date)],
     isTv && ['Last aired', fmtDate(x.ended)],
-    isTv && ['Season', season],
     isTv && x.schedule && ['Broadcast', `${x.schedule.days.join(', ')}${x.schedule.time ? ` at ${x.schedule.time}` : ''}`],
     isTv && ['Episode length', media.runtime ? `${media.runtime} min` : ''],
     isTv && ['Episodes', media.episodes ? `${media.episodes}${media.seasons ? ` in ${media.seasons} season${media.seasons > 1 ? 's' : ''}` : ''}` : ''],
     [isTv ? 'Network' : 'Studios', (x.studios?.length ? x.studios : isTv ? [media.network] : []).filter(Boolean).join(', ')],
-    ['Source', (x.source || []).join(', ')],
+    ['Based on', (x.source || []).join(', ')],
     ['Set in', (x.settings || []).slice(0, 4).join(', ')],
     ['Country', (x.countries || []).join(', ')],
     ['Language', (x.languages || []).join(', ') || media.language],
@@ -175,7 +172,6 @@ function specRows(media, staff) {
     ['Box office', x.boxOffice ? money(x.boxOffice) : ''],
     ['Awards', media.awards ? `${media.awards} won${x.nominations > media.awards ? `, ${x.nominations} nominations` : ''}` : ''],
     ['Original title', media.originalTitle && media.originalTitle !== media.title ? media.originalTitle : ''],
-    ['Also known as', (x.altTitles || []).length ? h('span.alt-titles', x.altTitles.slice(0, 4).map((t) => h('span', t))) : ''],
   ].filter((r) => r && r[1] !== '' && r[1] != null && r[1] !== 0);
 }
 
@@ -206,10 +202,11 @@ function linksFooter(media) {
 const personOf = (c, sub) => personCard({ ...c, id: peopleAvailable() ? c.personId || personSlug(c.name) : '' }, sub);
 
 /** Who made it, by job, laid out like Details. Few of them have photos, so names read better than faces. */
+const JOB_ORDER = ['Creator', 'Director', 'Screenplay', 'Producer', 'Music', 'Cinematography', 'Editing'];
 function crewList(staff) {
-  const jobs = new Map();
+  const jobs = new Map(JOB_ORDER.map((role) => [role, []]));
   for (const s of staff) jobs.set(s.role, [...(jobs.get(s.role) || []), s]);
-  return h('dl.spec', [...jobs].map(([role, people]) => h('div.spec-row', h('dt', role), h('dd', people.map((s, i) => {
+  return h('dl.spec', [...jobs].filter(([, people]) => people.length).map(([role, people]) => h('div.spec-row', h('dt', role === 'Screenplay' ? 'Writer' : role), h('dd', people.map((s, i) => {
     const href = personHref(s.name, s.personId);
     return [i ? ', ' : '', href ? h('a', { href }, s.name) : s.name];
   })))));

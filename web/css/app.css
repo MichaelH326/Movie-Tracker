@@ -293,7 +293,6 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .spec dt { color: var(--muted); }
 .spec dd { margin: 0; color: var(--heading); overflow-wrap: anywhere; }
 .spec dd a:hover { text-decoration: underline; text-underline-offset: 3px; }
-.alt-titles { display: grid; }
 .more-details summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); font-weight: 500; cursor: pointer; }
 .season { border-top: 1px solid var(--line); }
 .season:last-child { border-bottom: 1px solid var(--line); }

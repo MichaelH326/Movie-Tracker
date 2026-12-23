@@ -52,7 +52,7 @@ export const COLUMNS = {
 };
 
 // What title pages don't show stays out of the live database, which has to fit a free host.
-const UNSHOWN = new Set(['subjects', 'tags', 'distributors', 'awards', 'altTitles', 'score']);
+const UNSHOWN = new Set(['subjects', 'tags', 'distributors', 'awards', 'altTitles', 'score', 'extrasAt', 'extendedAt']);
 const compact = (extra) => {
   if (!extra) return extra;
   const kept = Object.entries(JSON.parse(extra)).filter(([k, v]) => !UNSHOWN.has(k) && v && !(typeof v === 'object' && !Object.keys(v).length));
