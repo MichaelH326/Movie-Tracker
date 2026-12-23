@@ -137,11 +137,12 @@ npm start                 # app + API at http://localhost:8787
 
 A full build lists notable films from 1920 to next year: by default, films with articles in at least 12 Wikipedia languages, and 4 for unreleased films. It adds Wikipedia summaries, walks TVmaze's show index, and fetches episodes and cast for the 1,500 most-followed shows. It's polite by design: a user agent that identifies the tool, per-host pacing within each API's published limits, and backoff on 429/5xx responses. Expect it to take an hour or two. Wikipedia summaries are the slow part on shared IPs, because Wikimedia rate-limits anonymous clients per IP; the client adapts its pace automatically. They're fetched most popular first, and `--wiki-limit N` caps a run. Re-running it updates titles in place.
 
-Three things about films are settled from Wikipedia rather than Wikidata, because Wikidata alone misleads:
+Four things about films are settled from Wikipedia rather than Wikidata, because Wikidata alone misleads:
 
 - **Popularity** (`scripts/ingest/views.mjs`): half from how many Wikipedias have an article, half from how many people read the English one on an ordinary day of the last sixty.
 - **Genres** (`genres.mjs`): what the summary's first sentence calls the film comes first; of Wikidata's labels only those that fit are added.
 - **Running times** (`infobox.mjs`): from the article's infobox, since Wikidata often has the longest cut or none.
+- **Release dates** (`infobox.mjs`): the day from the infobox where Wikidata only knows the year, and the year the article gives. Casts and directors come from there too when Wikidata has none.
 
 Useful options (see `scripts/ingest/index.mjs`):
 
