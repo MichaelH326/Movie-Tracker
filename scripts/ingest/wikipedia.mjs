@@ -13,7 +13,10 @@ const API = 'https://en.wikipedia.org/w/api.php';
 const COMMONS = /^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\//;
 
 const textOnly = (html) => (html || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-const clean = (text) => (text || '').replace(/\s*\([^()]*(?:pronounced|listen|lit\.)[^()]*\)/gi, '').replace(/\s{2,}/g, ' ').trim();
+/** Text as an article shows it: what stood in templates leaves stray spaces and commas behind. */
+export const tidy = (text) => text.replace(/ ?\(,[,\s]*(?=\w+ )/g, ', ').replace(/\(\s+/g, '(').replace(/ +([,;.])(?=\s|$)/g, '$1').replace(/\s{2,}/g, ' ').trim();
+
+const clean = (text) => tidy((text || '').replace(/\s*\([^()]*(?:pronounced|listen|lit\.)[^()]*\)/gi, ''));
 
 function commonsFile(url) {
   if (!url || !COMMONS.test(url)) return null;
@@ -49,8 +52,8 @@ export async function summariesOf(articles) {
     for (let i = 0; led.has(name) && i < 3; i++) name = led.get(name);
     const p = pages.get(name);
     // Without the brackets after the name, which hold its pronunciation or its original language, and what plain text leaves empty.
-    const overview = clean(firstParagraph(p?.extract || '')).replace(/ ?\([\s,;]*\)/g, '')
-      .replace(/^([^.()]{1,120}?) \((?:[^()]|\([^()]*\))*\)(?=,? (?:is|was|are|also|or|and)\b)/, '$1');
+    const overview = tidy(clean(firstParagraph(p?.extract || '')).replace(/ ?\([\s,;]*\)/g, '')
+      .replace(/^([^.()]{1,120}?) \((?:[^()]|\([^()]*\))*\)(?=,? (?:is|was|are|also|or|and)\b)/, '$1'));
     return [article, overview && !p.pageprops && !aboutMore(p) ? { overview, url: p.fullurl } : null];
   }));
 }
