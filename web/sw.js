@@ -29,8 +29,12 @@ const isPage = (path) => path === './';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(SHELL.map(async (path) => {
-    const res = await fetch(path, { cache: 'reload' }).catch(() => null);
-    if (res && await isReal(res, isPage(path))) return c.put(path, res);
+    // The visit that installs this has just downloaded most of these, so the browser's copy will do if it's a good one.
+    // Each request saved counts: the free host allows a limited number a day.
+    for (const cache of ['default', 'reload']) {
+      const res = await fetch(path, { cache }).catch(() => null);
+      if (res && await isReal(res, isPage(path))) return c.put(path, res);
+    }
     // Kinora works without an icon, and the host has lost one before. Anything else is tried again on the next visit.
     if (!path.startsWith('icons/')) throw new Error(`${path} didn't arrive`);
   }))).then(() => self.skipWaiting()));

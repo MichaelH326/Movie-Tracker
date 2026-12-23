@@ -31,6 +31,7 @@ jobs:
     timeout-minutes: 35 # the host is sometimes several times slower than usual
     env:
       SITE: http://kinora.xo.je
+      KINORA_URL: https://kinora.xo.je # what search engines and link previews are told
       REMOTE_DIR: /kinora.xo.je/htdocs
       MYSQL_HOST: sql110.infinityfree.com
       MYSQL_USER: if0_42124257

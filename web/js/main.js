@@ -63,8 +63,21 @@ const routes = [
 const NAV = [['home', '#/', 'Home'], ['search', '#/search', 'Search'], ['list', '#/list', 'Library']];
 const TAB_ICONS = { home: 'home', search: 'search', list: 'library', settings: 'gear' };
 
+// Films, people and genres also have an address of their own, for search engines and links (api/open.php). The page then
+// arrives with its content in it and says where in the app it belongs. Its address stays until the first tap or key, and
+// from then on everything is after the # as usual. (Changed on arrival, search engines would take it for Home.)
+const served = document.querySelector('meta[name="kinora-page"]')?.content || '';
+let landed = Boolean(served) && !location.hash;
+if (served) {
+  const settle = () => {
+    for (const type of ['pointerdown', 'keydown', 'click']) removeEventListener(type, settle, true);
+    history.replaceState(history.state, '', `/${location.hash || `#${served}`}`);
+  };
+  for (const type of ['pointerdown', 'keydown', 'click']) addEventListener(type, settle, true);
+}
+
 function parseHash() {
-  const raw = location.hash.replace(/^#/, '') || '/';
+  const raw = location.hash.replace(/^#/, '') || served || '/';
   const [path, qs = ''] = raw.split('?');
   return { path, query: Object.fromEntries(new URLSearchParams(qs)) };
 }
@@ -97,6 +110,7 @@ function shell() {
 
   const nav = h('nav.nav', { 'aria-label': 'Main', onclick: scrollTopOnActiveTab }, NAV.map(([key, href, label]) => (navEls[key] = h('a', { href }, label))));
   main = h('main.main', { id: 'main', tabIndex: -1 });
+  if (landed) main.append(...app.querySelector('main').childNodes); // stays up until the app has drawn the same page
   app.replaceChildren(
     h('a.skip', { href: '#main', onclick: (e) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
     h('header.topbar',
@@ -245,7 +259,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
 
   const scrollY = window.scrollY;
   // Only show a spinner when loading is actually slow, so re-renders don't flash.
-  const spin = setTimeout(() => { if (token === renderToken && !keepScroll) main.replaceChildren(loading()); }, 150);
+  const spin = setTimeout(() => { if (token === renderToken && !keepScroll && !landed) main.replaceChildren(loading()); }, 150);
   let node;
   try {
     node = await view({ params, query });
@@ -255,13 +269,14 @@ async function render({ keepScroll = false, restore = null } = {}) {
   }
   clearTimeout(spin);
   if (token !== renderToken) return;
-  if (!keepScroll && !restore && !samePage && node instanceof Element) node.classList.add('view-enter');
+  if (!keepScroll && !restore && !samePage && !landed && node instanceof Element) node.classList.add('view-enter');
   // An update in place keeps keyboard focus on the control that caused it.
   const focusKey = keepScroll && main.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
   const settle = keepScroll ? holdPlace() : null;
   main.replaceChildren(node);
   const name = path === '/' ? '' : main.querySelector('h1')?.textContent;
-  document.title = name ? `${name} · Kinora` : 'Kinora';
+  if (!landed) document.title = name ? `${name} · Kinora` : 'Kinora: keep track of the films you watch';
+  landed = false;
   // The link that brought you here is gone, so screen readers and the keyboard continue from the new page's start.
   if (shownPath && shownPath !== path && document.activeElement === document.body) main.focus({ preventScroll: true });
   shownPath = path;
@@ -310,7 +325,8 @@ shell();
 applySettings();
 showWho();
 onSyncStatus(showWho);
-const slowStart = setTimeout(() => main.replaceChildren(loading()), 150);
+document.documentElement.dataset.app = 'on'; // boot.js: it has arrived
+const slowStart = setTimeout(() => { if (!landed) main.replaceChildren(loading()); }, 150);
 await initCatalog();
 clearTimeout(slowStart);
 let catalogKey = catalogSettingsKey();
@@ -366,5 +382,5 @@ document.addEventListener('keydown', (e) => {
 });
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && location.hostname !== 'localhost') {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  navigator.serviceWorker.register(served ? '/sw.js' : './sw.js').catch(() => {});
 }
