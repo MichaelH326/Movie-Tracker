@@ -1,7 +1,7 @@
 // Home answers one question, "what do I watch next?": your next films to swipe through, then rows of ideas: some picked
 // from what you liked, then what everyone is watching, what's new, what's coming and the best there is.
 import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows, today, isOut } from '../store.js';
-import { h, icon, poster, titleHref, shelf, outline, metaLine, episodesSeen } from '../ui.js';
+import { h, icon, poster, titleHref, shelf, outline, metaLine, episodesSeen, episodeName } from '../ui.js';
 import { section, sectionsFor, provider, top, trending, details, person } from '../api.js';
 import { yearToLookBack } from './year.js';
 import { accountsHere } from '../account.js';
@@ -90,6 +90,12 @@ async function followedFilms(showsEnabled) {
   return [...all.filter((m) => m.date > now).sort((a, b) => a.date.localeCompare(b.date)), ...all.filter((m) => m.date <= now).sort((a, b) => b.date.localeCompare(a.date))];
 }
 
+/** A show you're in the middle of names the episode to put on. */
+const whereYouAre = (e) => {
+  const next = episodeName(e.media, e.progress + 1);
+  return next.startsWith('S') ? `Next: ${next}` : episodesSeen(e);
+};
+
 /** Your next films side by side. The one in the middle is large, with its name under it; its own page has the rest. */
 function upNext(list) {
   // A film that has been watched meanwhile is gone from the list, so the one after it takes its place.
@@ -114,7 +120,7 @@ function upNext(list) {
     ahead.disabled = at === list.length - 1;
     about.replaceChildren(
       h('h2.title', h('a', { href: titleHref(m) }, m.title)),
-      h('p.facts', m.type === 'tv' && e.status === 'watching' ? episodesSeen(e) : metaLine(m)));
+      h('p.facts', m.type === 'tv' && e.status === 'watching' ? whereYouAre(e) : metaLine(m)));
   };
   track.addEventListener('scroll', () => {
     const near = items.reduce((best, el, i) => (Math.abs(middle(el) - track.scrollLeft) < Math.abs(middle(items[best]) - track.scrollLeft) ? i : best), 0);

@@ -232,3 +232,17 @@ test('the catalog’s news reaches the library without counting as a change of y
   store.refreshMedia([{ ...show, episodes: 20 }]);
   assert.equal(store.getEntry(show.id).media.episodes, 10, 'finished stays finished');
 });
+
+test('progress in a show is told as season and episode', () => {
+  store.updateSettings({ showsEnabled: true });
+  const seasonList = [{ n: 1, episodes: 7 }, { n: 2, episodes: 13 }];
+  const e = store.saveEntry({ ...show, episodes: 20, seasons: 2, seasonList }, { status: 'watching' });
+  assert.deepEqual(e.media.perSeason, [7, 13]);
+  assert.deepEqual(store.episodeAt(e.media, 7), { s: 1, e: 7 });
+  assert.deepEqual(store.episodeAt(e.media, 8), { s: 2, e: 1 });
+  assert.equal(store.episodeAt(e.media, 21), null);
+  // Saved again from a list, which doesn't bring the seasons: they stay.
+  assert.deepEqual(store.saveEntry({ ...show, episodes: 20 }, { progress: 3 }).media.perSeason, [7, 13]);
+  // Seasons numbered by year can't be told this way.
+  assert.equal(store.episodeAt({ seasonList: [{ n: 2019, episodes: 5 }] }, 2), null);
+});

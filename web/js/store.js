@@ -182,8 +182,22 @@ export function getActivity(limit = 30) {
 // Only the fields needed to render lists offline.
 function snapshot(media) {
   const { id, tmdbId, type, title, year, poster, backdrop, genres, runtime, episodes, seasons, director } = media;
+  const perSeason = media.seasonList?.length ? inOrder(media.seasonList) : media.perSeason;
   return { id, tmdbId, type, title, year, poster, backdrop, genres: genres || [], runtime: runtime || 0, episodes: episodes || 0, seasons: seasons || 0, director: director || '',
+    ...(perSeason?.length ? { perSeason } : {}),
     ...(media.date > today() ? { date: media.date } : {}) }; // the day it comes out, while that's ahead
+}
+
+/** How many episodes each season has, when seasons count 1, 2, 3. A few shows number them by year: no list, then. */
+const inOrder = (seasons) => (seasons.every((x, i) => x.n === i + 1 && x.episodes > 0) ? seasons.map((x) => x.episodes) : []);
+/** Progress is one number for the whole show. This says which episode that is: 11 of Breaking Bad is { s: 2, e: 4 }. */
+export function episodeAt(media, n) {
+  const list = media.seasonList?.length ? inOrder(media.seasonList) : media.perSeason || [];
+  for (let s = 0; s < list.length; s++) {
+    if (n <= list[s]) return { s: s + 1, e: n };
+    n -= list[s];
+  }
+  return null;
 }
 
 /**
@@ -197,7 +211,7 @@ export function refreshMedia(list) {
     if (!entry) continue;
     const known = Object.fromEntries(Object.entries(media).filter(([, v]) => v && !(Array.isArray(v) && !v.length)));
     // A show finished before its new season stays finished.
-    if (entry.status === 'completed') { delete known.episodes; delete known.seasons; }
+    if (entry.status === 'completed') { delete known.episodes; delete known.seasons; delete known.seasonList; }
     const next = snapshot({ ...entry.media, ...known });
     if (JSON.stringify(next) === JSON.stringify(snapshot(entry.media))) continue;
     state.entries[media.id] = { ...entry, media: next };
