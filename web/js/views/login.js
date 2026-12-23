@@ -55,7 +55,7 @@ function signIn(draw, leave, from) {
     catch (err) { if (!err.kind) console.error(err); say(explain(err), true); } finally { submit.disabled = false; }
   } },
   field('email', { label: 'Email', type: 'email', autocomplete: 'username' }),
-  field('password', { label: create ? 'Choose a password' : 'Password', type: 'password', autocomplete: create ? 'new-password' : 'current-password' }),
+  field('password', { label: create ? 'Choose a password' : 'Password', type: 'password', autocomplete: create ? 'new-password' : 'current-password', ...(create ? { minLength: 6, placeholder: 'At least 6 characters' } : {}) }),
   submit);
   const again = getSync()?.account && getSync().email;
 
@@ -65,7 +65,7 @@ function signIn(draw, leave, from) {
   const byEmail = create || step === 'email' || (step !== 'google' && (homeScreenApp() || failed));
   return [
     h('h1.title', create ? 'Create your account' : again ? 'Welcome back' : 'Your movies, on every device'),
-    h('p.muted', failed && byEmail ? (create ? 'Google didn’t work? Choose a password here instead.' : 'Google didn’t work? Use your email and a password instead. If you’re new, create an account below.') : again ? `Sign in as ${again} to carry on syncing.` : 'Sign in to keep your library safe and the same everywhere.'),
+    h('p.muted', failed && byEmail ? (create ? 'Google didn’t work? Choose a password here instead.' : 'Google didn’t work? Use your email and a password instead. If you’re new, create an account below.') : again ? `Sign in as ${again} to carry on syncing.` : create ? 'It keeps your library safe and the same everywhere.' : 'Sign in to keep your library safe and the same everywhere.'),
     byEmail ? form : google,
     homeScreenApp() && !byEmail && h('p.small.muted', 'If Google doesn’t come back to Kinora, use your email. Signed up with Google? Open Kinora in Safari first and add a password in Settings, under Manage account.'),
     message,

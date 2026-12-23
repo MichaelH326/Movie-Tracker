@@ -8,11 +8,14 @@ const seen = (id) => getEntry(id)?.status === 'completed';
 const progress = (films) => { const n = films.filter(seen).length; return n ? `You’ve seen ${n} of ${films.length}` : `${films.length} films`; };
 const today = () => new Date().toISOString().slice(0, 10);
 
+const unreachable = (text) => Object.assign(new Error(navigator.onLine === false ? `You’re offline. ${text}` : text), { unreachable: true });
+
 export async function seriesView({ params: [id] }) {
   const s = await seriesById(id);
+  if (!s && !(await allSeries()).length) throw unreachable('This series couldn’t be loaded.');
   if (!s) return h('div.page', h('header.page-head', h('h1', 'Series')), emptyState('This series isn’t in Kinora.', h('a.btn-ghost', { href: '#/series' }, 'All series')));
   const films = await titles(s.films);
-  if (!films.length) throw Object.assign(new Error('These films couldn’t be loaded.'), { unreachable: true });
+  if (!films.length) throw unreachable('These films couldn’t be loaded.');
   const out = films.filter((m) => !m.date || m.date <= today()), coming = films.filter((m) => m.date > today());
   const ids = films.map((m) => m.id);
   const next = out.find((m) => !seen(m.id));
@@ -38,12 +41,12 @@ function plan(films) {
 /** Every series: the ones you've started first, then the best known. */
 export async function seriesList() {
   const all = await allSeries();
+  if (!all.length) throw unreachable('The list of series couldn’t be loaded.');
   const watched = new Set(getEntries({ type: 'movie' }).filter((e) => e.status === 'completed').map((e) => e.id));
   const count = (s) => s.films.filter((id) => watched.has(id)).length;
   const started = all.filter((s) => count(s) && count(s) < s.films.length).sort((a, b) => count(b) / b.films.length - count(a) / a.films.length);
   const rest = all.filter((s) => !started.includes(s));
   const row = (s) => h('a.fold-link', { href: `#/series/${s.id}` }, h('span', s.name, h('span.muted.small', progress(s.films))), icon('chevron'));
-  if (!all.length) return h('div.page', h('header.page-head', h('h1', 'Series')), emptyState('The list of series couldn’t be loaded. Try again in a moment.'));
   return h('div.page.series-list', h('header.page-head', h('h1', 'Series')),
     started.length > 0 && h('section.list-group', h('h2.group-title', 'You’ve started'), started.map(row)),
     h('section.list-group', started.length > 0 && h('h2.group-title', 'All series'), longList('div', rest, row, (n) => n * 68, { name: 'series' })));

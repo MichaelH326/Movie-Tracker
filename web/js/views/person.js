@@ -1,7 +1,7 @@
 // Person page, laid out as a film's: who they are, what they're known for, everything they've been in, and the rest
 // of what we know folded away.
 import { getSettings, getEntry, follow, unfollow, isFollowed } from '../store.js';
-import { h, icon, poster, titleHref, personCard, shelf, fold, onImageFail, emptyState, toast } from '../ui.js';
+import { h, icon, poster, titleHref, personCard, shelf, fold, onImageFail, emptyState, toast, loading, personBefore } from '../ui.js';
 import { person } from '../api.js';
 
 const GROUP_ORDER = ['Acting', 'Voice', 'Directing', 'Creating', 'Writing', 'Production', 'Music', 'Camera', 'Editing', 'Crew'];
@@ -48,13 +48,10 @@ export default async function personView({ params: [id], query }) {
   // The dates have a line of their own, so they're dropped here: "American filmmaker (born 1946)".
   const about = p.description?.replace(/\s*\((born |\d{4}\s*[–-])[^)]*\)\s*$/, '') || p.occupations?.join(', ') || role;
 
-  const initials = p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
-  const face = h('div.person-face', h('span', initials),
-    p.photo && (() => { const img = h('img', { src: p.photo, alt: '' }); onImageFail(img, () => img.remove()); return img; })());
   const links = Object.entries(p.links || {}).filter(([, u]) => u);
   const page = h('div.page.film.person',
     h('section.film-head',
-      h('div.film-art', face),
+      h('div.film-art', face(p)),
       h('div.film-copy',
         h('h1.title', p.name),
         h('p.facts', about, titles > 0 && h('span.by', seen ? `You’ve seen ${seen} of ${titles}` : `${titles} ${titles === 1 ? 'title' : 'titles'}`)),
@@ -86,6 +83,18 @@ export default async function personView({ params: [id], query }) {
   }
   return page;
 }
+
+function face(p) {
+  const img = p.photo && h('img', { src: p.photo, alt: '' });
+  if (img) onImageFail(img, () => img.remove());
+  return h('div.person-face', h('span', p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('')), img);
+}
+
+/** The face and name from the page you came from, while the rest is on its way. */
+personView.preview = ({ params: [id] }) => {
+  const p = personBefore(id);
+  return p ? h('div.page.film.person', h('section.film-head', h('div.film-art', face(p)), h('div.film-copy', h('h1.title', p.name))), loading()) : null;
+};
 
 /** Following someone puts their new films on Home. */
 function followButton(p) {

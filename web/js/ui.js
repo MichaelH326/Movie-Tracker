@@ -174,7 +174,16 @@ function loadNearby(img, src) {
   nearby.observe(img);
 }
 
+const drawn = new Map();
+/** A title as it was last on screen, for its own page to start with while the rest is on its way. */
+export const drawnBefore = (id) => drawn.get(id);
+
 export function poster(media, size = '') {
+  if (media.id) {
+    drawn.delete(media.id);
+    drawn.set(media.id, media);
+    if (drawn.size > 500) drawn.delete(drawn.keys().next().value);
+  }
   const wrap = h(`div.poster${size ? '.poster-' + size : ''}`);
   if (media.poster) {
     const img = h('img.loading', { alt: '', decoding: 'async' });
@@ -577,11 +586,17 @@ export function statusPicker(media, anchor, { onDone, onShare } = {}) {
     onDone?.();
   }
   const outside = (e) => { if (!menu.contains(e.target) && !anchor.contains(e.target)) close(); };
-  const esc = (e) => { if (e.key === 'Escape') { close(); anchor.focus({ preventScroll: true }); } };
+  // The keys of any menu: arrows, Home and End move along it, Escape and Tab leave it for the button it came from.
+  const esc = (e) => {
+    const items = [...menu.querySelectorAll('.picker-item')], at = items.indexOf(document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[e.key];
+    if (to !== undefined) { e.preventDefault(); items.at(to % items.length).focus(); }
+    if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); close(); anchor.focus({ preventScroll: true }); }
+  };
   if (sheet) {
     menu.classList.add('sheet');
     document.querySelector('.toasts')?.replaceChildren(); // they'd cover its buttons
-    menu.prepend(h('header.modal-head', ...about(media)));
+    menu.prepend(h('div.modal-head', { 'aria-hidden': 'true' }, about(media))); // the menu's own label says it
     document.body.append(backdrop, menu);
   } else {
     // Fixed to the viewport, measured off-screen first, so opening it never scrolls or shifts the page.
@@ -654,17 +669,27 @@ export function ratePrompt(media, { undo } = {}) {
       h('button.rp-undo', { type: 'button', onclick: () => { close(); openEditor(media); } }, 'Add a note'),
       h('button.rp-undo', { type: 'button', onclick: () => { close(); setDate(first); undo(); } }, 'Undo')));
   const esc = (e) => { if (e.key === 'Escape') close(); };
-  function close() { el.remove(); closePrompt = null; document.removeEventListener('keydown', esc); window.removeEventListener('hashchange', close); }
+  // Opened from the keyboard, it takes the focus, and gives it back to the page when it's done.
+  const byKey = document.activeElement?.matches(':focus-visible');
+  function close() {
+    if (el.contains(document.activeElement)) document.getElementById('main')?.querySelector('.entry-bar button')?.focus({ preventScroll: true });
+    el.remove(); closePrompt = null; document.removeEventListener('keydown', esc); window.removeEventListener('hashchange', close);
+  }
   document.addEventListener('keydown', esc);
   window.addEventListener('hashchange', close);
   document.body.append(el);
+  if (byKey) el.querySelector('.rate-cell.current, .rate-cell, .rate-slider')?.focus({ preventScroll: true });
   closePrompt = close;
 }
 
 // ---------- people ----------
 
+const drawnPeople = new Map();
+export const personBefore = (id) => drawnPeople.get(id);
+
 /** Person tile: portrait photo (or initials), name, and what they're known for. */
 export function personCard(p, sub) {
+  if (p.id) drawnPeople.set(p.id, p);
   const initials = p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
   const face = h('div.person-face', h('span', initials));
   if (p.photo) {

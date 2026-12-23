@@ -1,7 +1,7 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
-import { getEntry, getSettings, saveEntry, statusLabel } from '../store.js';
-import { h, icon, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, formatScore } from '../ui.js';
+import { getEntry, getSettings, updateSettings, saveEntry, statusLabel } from '../store.js';
+import { h, icon, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, formatScore, drawnBefore, loading } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
 import { seriesOf } from '../series.js';
 import { details, titles, coverSource, personSlug, peopleAvailable } from '../api.js';
@@ -19,13 +19,13 @@ const money = (n) => (n >= 1e9 ? `$${(n / 1e9).toFixed(2)} billion` : n >= 1e6 ?
 
 export default async function detail({ params: [id], query }) {
   // The list of series is a small file; a page never waits long for it.
-  const [media, series] = await Promise.all([details(id), Promise.race([seriesOf(id), new Promise((done) => { setTimeout(done, 1500, []); })])]);
+  const [media, series] = await Promise.all([details(id).catch((err) => partly(id, err)), Promise.race([seriesOf(id), new Promise((done) => { setTimeout(done, 1500, []); })])]);
   const isTv = media.type === 'tv';
   const x = media.extra || {};
 
   if (isTv && !getSettings().showsEnabled) {
-    return h('div.page', h('div.notice', h('div', h('strong', 'Shows are turned off.'), ' Turn them on in Settings to track ', media.title, '.'),
-      h('a.btn.small', { href: '#/settings' }, 'Settings')));
+    return h('div.page', h('div.notice', h('div', h('strong', 'Shows are turned off.'), ' Turn them on to track ', media.title, '.'),
+      h('button.btn.small', { type: 'button', onclick: () => updateSettings({ showsEnabled: true }) }, 'Turn on TV shows')));
   }
 
   // Directors / creators (with person ids and photos from the server's crew list when present), then other staff.
@@ -40,8 +40,28 @@ export default async function detail({ params: [id], query }) {
   }
   const directors = staff.filter((s) => s.role === 'Director' || s.role === 'Creator').map((s) => s.name);
 
-  return h('div.page.film',
-    h('section.film-head',
+  return h('div.page.film', head(media, directors),
+    ...(media.missing ? [h('div.empty-state.film-rest', h('p', media.missing.message), h('button.btn-ghost', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:retry')) }, 'Try again'))] : body(media, staff, series)));
+}
+
+/** What this device already knows about a title, from your library or the page you came from. */
+const known = (id) => { const m = getEntry(id)?.media || drawnBefore(id); return m?.title && m.type ? m : null; };
+/** Shown while the catalog answers: the poster, the name and the button, which are what most visits are for. */
+detail.preview = ({ params: [id], query }) => {
+  const media = known(id);
+  if (!media || query.tab || (media.type === 'tv' && !getSettings().showsEnabled)) return null;
+  return h('div.page.film', head(media, (media.director || '').split(', ').filter(Boolean)), loading());
+};
+/** Without an answer, a title we know still opens, so it can be rated on a plane. */
+function partly(id, err) {
+  const media = err.unreachable && known(id);
+  if (!media) throw err;
+  return { ...media, missing: err };
+}
+
+function head(media, directors) {
+  const isTv = media.type === 'tv';
+  return h('section.film-head',
       h('div.film-art', poster(media, 'lg')),
       h('div.film-copy',
         h('h1.title', media.title),
@@ -49,8 +69,7 @@ export default async function detail({ params: [id], query }) {
           directors.length ? h('span.by', names(directors.slice(0, 2))) : null),
         entryBar(media),
         description(media.overview || media.description || ''),
-        watchLine(media))),
-    ...body(media, staff, series));
+        watchLine(media)));
 }
 
 const genreLink = (g, type) => `#/genre/${encodeURIComponent(g)}${type === 'tv' ? '?type=tv' : ''}`;
@@ -95,9 +114,11 @@ function entryBar(media) {
     : button('btn', 'star', 'Rate', () => ratePrompt(media))];
   else if (entry.status === 'watching') steps = [isTv ? plusOne(entry, '.btn') : watched('btn')];
   else steps = [planned(media)];
+  steps = steps.filter(Boolean);
+  steps[0].dataset.focusKey = 'entry-step'; // a change redraws the page, and the keyboard stays where it was
   return h('div.entry-bar',
     h('div.actions', steps,
-      h('button.icon-btn.ring', { type: 'button', 'aria-haspopup': 'menu', 'aria-label': `More for ${media.title}`, onclick: (e) => statusPicker(media, e.currentTarget, { onShare: shareable(media.id) && (() => shareLink(media.title, filmLink(media.id))) }) }, icon('dots'))),
+      h('button.icon-btn.ring', { type: 'button', dataset: { focusKey: 'entry-more' }, 'aria-haspopup': 'menu', 'aria-label': `More for ${media.title}`, onclick: (e) => statusPicker(media, e.currentTarget, { onShare: shareable(media.id) && (() => shareLink(media.title, filmLink(media.id))) }) }, icon('dots'))),
     entry && isTv && entry.status !== 'planning' && h('a.muted.small', { href: `#/title/${media.id}?tab=episodes` }, episodesSeen(entry)),
     entry && logLine(media, entry));
 }

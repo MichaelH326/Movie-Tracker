@@ -239,13 +239,27 @@ function showWho() {
   navEls.settings.title = label;
 }
 
-let shownPath = '';
+/** What surrounds a page: the back button on pages inside, no top bar where the title is the top of the page. */
+function frame(path) {
+  document.body.classList.toggle('signing-in', path === '/signin');
+  document.body.classList.toggle('deep', !TOP_LEVEL.has(path) && path !== '/search');
+  document.body.classList.toggle('no-bar', path === '/list' || path === '/settings');
+}
+
+async function notFound() {
+  return h('div.page', h('header.page-head', h('h1', 'Page not found')), emptyState('The link may be old or mistyped.', h('a.btn-ghost', { href: '#/' }, 'Go to Home')));
+}
+
+let shownPath = '', arriving = null; // arriving: where to scroll on the page that's still on its way
 async function render({ keepScroll = false, restore = null } = {}) {
   const token = ++renderToken;
   const { path, query } = parseHash();
+  // A library change while the next page is still loading draws that page, which has no place to keep yet.
+  if (!keepScroll) arriving = restore;
+  else if (path !== shownPath) { keepScroll = false; restore = arriving; }
   // Overview, Cast and Episodes are parts of one page: switching leaves you where you are, with the tabs in view.
   const samePage = path === shownPath && path.startsWith('/title/');
-  let view = null, params = [], navKey = '';
+  let view = notFound, params = [], navKey = '';
   for (const [re, fn, key] of routes) {
     const m = path.match(re);
     if (m) { view = fn; params = m.slice(1); navKey = key; break; }
@@ -259,11 +273,20 @@ async function render({ keepScroll = false, restore = null } = {}) {
   if (document.activeElement !== searchInput) searchInput.value = path === '/search' ? query.q || '' : '';
   document.body.classList.toggle('searching', path === '/search' || (document.activeElement === searchInput && document.body.classList.contains('searching')));
 
-  if (!view) { main.replaceChildren(h('div.page', h('header.page-head', h('h1', 'Page not found')), emptyState('The link may be old or mistyped.', h('a.btn-ghost', { href: '#/' }, 'Go to Home')))); return; }
-
   const scrollY = window.scrollY;
   // Only show a spinner when loading is actually slow, so re-renders don't flash.
-  const spin = setTimeout(() => { if (token === renderToken && !keepScroll && !landed) main.replaceChildren(loading()); }, 150);
+  // A page that can already show part of itself does that instead (`preview`).
+  let previewed = false;
+  const spin = setTimeout(() => {
+    if (token !== renderToken || keepScroll || landed) return;
+    const early = samePage ? null : view.preview?.({ params, query });
+    main.replaceChildren(early || loading());
+    if (!early || restore) return;
+    previewed = true;
+    early.classList.add('view-enter');
+    frame(path);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, 150);
   let node;
   try {
     node = await view({ params, query });
@@ -273,7 +296,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
   }
   clearTimeout(spin);
   if (token !== renderToken) return;
-  if (!keepScroll && !restore && !samePage && !landed && node instanceof Element) node.classList.add('view-enter');
+  if (!keepScroll && !restore && !samePage && !landed && !previewed && node instanceof Element) node.classList.add('view-enter');
   // An update in place keeps keyboard focus on the control that caused it.
   const focusKey = keepScroll && main.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
   const settle = keepScroll ? holdPlace() : null;
@@ -289,14 +312,12 @@ async function render({ keepScroll = false, restore = null } = {}) {
     el?.focus({ preventScroll: true });
     if (el?.matches('input[type=search]')) el.setSelectionRange(el.value.length, el.value.length);
   }
-  document.body.classList.toggle('signing-in', path === '/signin');
-  document.body.classList.toggle('deep', !TOP_LEVEL.has(path) && path !== '/search');
-  document.body.classList.toggle('no-bar', path === '/list' || path === '/settings'); // on phones their title is the top of the page
+  frame(path);
   if (restore) {
     window.scrollTo({ top: restore.y, behavior: 'instant' });
     document.querySelectorAll('.rail-track').forEach((t, i) => { if (restore.rails[i]) t.scrollLeft = restore.rails[i]; });
   } else {
-    window.scrollTo({ top: keepScroll || samePage ? scrollY : 0, behavior: 'instant' });
+    window.scrollTo({ top: previewed ? window.scrollY : keepScroll || samePage ? scrollY : 0, behavior: 'instant' });
     if (!keepScroll && query.at) document.getElementById(query.at)?.scrollIntoView({ behavior: 'instant' }); // a link to one part of a page
   }
   settle?.();
@@ -371,7 +392,7 @@ async function retry() {
 window.addEventListener('kinora:retry', retry);
 window.addEventListener('kinora:redraw', () => render({ keepScroll: true }));
 window.addEventListener('pageshow', (e) => { if (e.persisted) render({ keepScroll: true }); }); // Back from Google's page: its button works again
-window.addEventListener('online', () => { if (main.querySelector('.error-box')) retry(); });
+window.addEventListener('online', () => { if (main.querySelector('.error-box, .film-rest, .from-library')) retry(); });
 
 // iPhones only show the pressed look of buttons and cards on pages that listen for touches.
 document.addEventListener('touchstart', () => {}, { passive: true });

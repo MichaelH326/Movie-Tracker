@@ -11,6 +11,7 @@ const SHELL = [
   'js/views/stats.js', 'js/views/settings.js', 'js/views/top.js', 'js/views/people.js', 'js/views/person.js',
   'js/views/tonight.js', 'js/views/series.js', 'js/views/poll.js', 'js/views/year.js', 'js/views/shared.js',
   'js/views/start.js', 'js/views/checklists.js', 'js/views/puzzle.js', 'js/views/match.js', 'js/views/privacy.js',
+  'data/checklists.json', 'data/series.json',
 ];
 const MAX_IMAGES = 400;
 const IMAGE_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org', 'static.tvmaze.com', 'image.tmdb.org'];

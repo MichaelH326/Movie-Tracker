@@ -1,6 +1,6 @@
 // Search, and the way to everything there is to look through. Results are rows (poster, year, director), so the right
 // film is easy to tell apart, each with one button to add it.
-import { getSettings, updateSettings } from '../store.js';
+import { getSettings, updateSettings, getEntries } from '../store.js';
 import { h, icon, poster, titleHref, metaLine, personCard, cardGrid, addButton, emptyState } from '../ui.js';
 import { search as searchApi, section, sectionsFor, provider } from '../api.js';
 import { fitsTitle, isNameSearch, norm } from '../match.js';
@@ -16,7 +16,7 @@ export default async function search({ query }) {
   if (!q) return start();
   const types = getSettings().showsEnabled ? ['movie', 'tv'] : ['movie'];
   const showing = hiddenShow(q);
-  const { items, people, close } = await searchApi(q, { types });
+  const { items, people, close, missing } = await searchApi(q, { types }).catch((err) => mine(q, err));
   // Asked at the same time, so it's rarely late; when it is, films you can see now matter more.
   const show = await (items.length || people.length ? Promise.race([showing, new Promise((done) => setTimeout(done, 400))]) : showing);
   const root = h('div.page', items.length || people.length ? h('h1.sr-only', `Results for “${q}”`) : h('header.page-head', h('h1.search-title', `No results for “${q}”`)));
@@ -24,6 +24,7 @@ export default async function search({ query }) {
     root.append(...await noResults(q, show));
     return root;
   }
+  if (missing) root.append(h('p.search-note.from-library', `${navigator.onLine === false ? 'You’re offline' : 'The catalog didn’t answer'}. These are from your library.`));
   if (close) root.append(h('p.search-note', 'Nothing matches that exactly. These are the closest names.'));
 
   const byName = isNameSearch(q, items, people);
@@ -37,6 +38,14 @@ export default async function search({ query }) {
   // Titles first, unless the words are someone's name and no title has them.
   root.append(...(byName ? [faces, titles] : [titles, faces]).filter(Boolean));
   return root;
+}
+
+/** With no answer from the catalog, the matches in your own library, which is on the device. */
+function mine(q, err) {
+  const words = norm(q);
+  const items = err.unreachable && words ? getEntries().map((e) => e.media).filter((m) => norm(`${m.title} ${m.director || ''}`).includes(words)).slice(0, 30) : [];
+  if (!items.length) throw err;
+  return { items, people: [], missing: err };
 }
 
 function resultRow(m, q) {
