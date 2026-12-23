@@ -28,6 +28,9 @@ function commonsFile(url) {
 // Summaries written before a release ("is an upcoming film", "will be released") go stale once it's out.
 const STALE = "(overview LIKE '%upcoming%' OR overview LIKE '%scheduled to be released%' OR overview LIKE '%will be released%' OR overview LIKE '%is set to be released%')";
 
+/** A film that's only announced may lead to the article about its whole series, which says little about the film. */
+const aboutMore = (s) => /\b(franchise|film series|trilogy)\b/i.test(s.description || '');
+
 export async function enrichFromWikipedia(db, { concurrency = 4, limit = Infinity, stale = false } = {}) {
   const rows = (stale
     ? db.prepare(`SELECT id, enwiki FROM titles WHERE enwiki IS NOT NULL AND date <= ? AND ${STALE} ORDER BY popularity DESC`).all(new Date().toISOString().slice(0, 10))
@@ -41,7 +44,7 @@ export async function enrichFromWikipedia(db, { concurrency = 4, limit = Infinit
       const r = rows[next++];
       try {
         const s = await getJSON(REST + encodeURIComponent(r.enwiki.replace(/ /g, '_')), { paceKey: 'en.wikipedia.org/rest', retries: 6 });
-        if (s && s.type !== 'disambiguation' && s.extract) {
+        if (s && s.type !== 'disambiguation' && s.extract && !aboutMore(s)) {
           const file = commonsFile(s.originalimage?.source || s.thumbnail?.source);
           found.push({ id: r.id, overview: clean(s.extract), url: s.content_urls?.desktop?.page, file, image: file ? s.thumbnail?.source : null });
         }

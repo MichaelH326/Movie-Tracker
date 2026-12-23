@@ -60,13 +60,16 @@ export async function listShows({ minWeight = 70, maxPages = 400 } = {}) {
   return kept.sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0));
 }
 
+/** One show with its episodes, cast, crew and other names. */
+export const wholeShow = (id) => getJSON(`${API}/shows/${id}?embed[]=episodes&embed[]=cast&embed[]=crew&embed[]=akas`);
+
 /** Pass 2: write shows; fetch episodes and cast for the top `detailLimit`. */
 export async function ingestShows(db, shows, { detailLimit = 1000 } = {}) {
   let i = 0;
   for (const s of shows) {
     const row = baseRow(s);
     if (i < detailLimit) {
-      const full = await getJSON(`${API}/shows/${s.id}?embed[]=episodes&embed[]=cast&embed[]=crew&embed[]=akas`).catch(() => null);
+      const full = s._embedded ? s : await wholeShow(s.id).catch(() => null);
       const eps = (full?._embedded?.episodes || []).filter((e) => e.type === 'regular' || !e.type);
       if (eps.length) {
         const seasons = new Map();

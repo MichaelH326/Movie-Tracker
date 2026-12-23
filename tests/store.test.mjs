@@ -215,3 +215,20 @@ test('a film that comes out later this year isn’t out yet', () => {
   assert.equal(store.isOut({ year: 2027 }, '2026-12-23'), false);
   assert.equal(store.isOut({ year: 2026 }, '2026-12-23'), true);
 });
+
+test('the catalog’s news reaches the library without counting as a change of yours', () => {
+  const later = `${Number(store.today().slice(0, 4)) + 1}-05-01`;
+  const planned = store.saveEntry({ ...movie, poster: '', date: later }, { status: 'planning' });
+  assert.equal(planned.media.date, later, 'a day that’s still ahead is kept');
+  assert.equal(store.isOut(planned.media), false);
+  store.saveEntry(show, { status: 'watching', progress: 2 });
+  assert.equal(store.refreshMedia([{ ...movie, poster: 'https://x/p.jpg', runtime: 0, date: '2020-02-01' }, { ...show, episodes: 10 }, { id: 'movie:9', title: 'Not mine' }]), true);
+  const now = store.getEntry(movie.id);
+  assert.deepEqual([now.media.poster, now.media.runtime, now.media.date, now.updatedAt], ['https://x/p.jpg', 100, undefined, planned.updatedAt]);
+  store.bumpProgress(show.id);
+  assert.equal(store.getEntry(show.id).status, 'watching', 'there are more episodes now');
+  assert.equal(store.refreshMedia([{ ...show, episodes: 10 }]), false);
+  store.saveEntry({ ...show, episodes: 10 }, { status: 'completed' });
+  store.refreshMedia([{ ...show, episodes: 20 }]);
+  assert.equal(store.getEntry(show.id).media.episodes, 10, 'finished stays finished');
+});

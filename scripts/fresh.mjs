@@ -1,11 +1,12 @@
-// New and coming films, between full builds of the catalog. The daily run of the deploy workflow calls this: it asks
-// Wikidata for films of the last four months onward, and Wikipedia for their summaries and posters, and writes
+// New films and episodes, between full builds of the catalog. The daily run of the deploy workflow calls this: it asks
+// Wikidata for films of the last four months onward, Wikipedia for their summaries and posters, and TVmaze for the shows
+// that changed this week, and writes
 //   DIR/fresh-<hash>.sql.gz      statements that add the new ones and bring the known ones up to date
 //   catalog/fresh-enwiki.json    their Wikipedia articles, for scripts/trending.mjs
 // web/api/install.php (step "fresh") runs the statements on the live tables, in one transaction. What only the full
 // build knows about a film (trailer, where to watch, staff) stays as it is. Nothing here needs the catalog's SQLite file.
 //   node scripts/fresh.mjs DIR
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
@@ -15,11 +16,13 @@ import { listFilms, allDates, ingestFilmDetails } from './ingest/wikidata.mjs';
 import { enrichFromWikipedia } from './ingest/wikipedia.mjs';
 import { wikipediaPosters } from './ingest/wikiposters.mjs';
 import { refineGenres, deriveSubgenres } from './ingest/genres.mjs';
-import { log } from './ingest/http.mjs';
+import { ingestShows, wholeShow } from './ingest/tvmaze.mjs';
+import { getJSON, log } from './ingest/http.mjs';
 import { COLUMNS, rowsOf, inserts } from './mysql-rows.mjs';
 
 const DAYS = 120;      // released this long ago, or later
 const SITELINKS = 4;   // as many Wikipedia languages as the full build asks of new films
+const SHOWS = 300;     // the best known shows with news, a request each: about three minutes
 const FEWEST = 20;     // fewer films than this means something went wrong at the source
 
 // What a film that's in the catalog already gets. A column missing here keeps its value.
@@ -29,6 +32,7 @@ const longer = (c) => `${c} = IF(CHAR_LENGTH(VALUES(${c})) > CHAR_LENGTH(IFNULL(
 export const UPDATES = {
   titles: [...['title', 'year', 'date', 'runtime', 'overview', 'description', 'popularity'].map(renew),
     ...['poster_credit', 'poster', 'imdb_id', 'tmdb_id', 'enwiki', 'director'].map(keep),
+    ...['seasons', 'episodes', 'season_json', 'status', 'network'].map(renew),
     ...['cast_json', 'crew_json', 'search_title', 'search_text'].map(longer)].join(', '),
   people: '', title_genres: '', credits: '', sources: '',
 };
@@ -36,6 +40,20 @@ export const UPDATES = {
 /** Everything in db as statements, in the order they have to run. */
 export function* statements(db) {
   for (const [table, cols] of Object.entries(COLUMNS)) yield* inserts(table, cols, rowsOf(db, table), UPDATES[table]);
+}
+
+/** Shows still being made that TVmaze changed something about this week, with their seasons as they are now. */
+async function showsWithNews(db) {
+  const changed = await getJSON('https://api.tvmaze.com/updates/shows?since=week');
+  const known = JSON.parse(readFileSync('catalog/shows.json', 'utf8')); // the best known first
+  const ids = known.filter((id) => changed[id]).slice(0, SHOWS);
+  const shows = [];
+  for (const id of ids) {
+    const show = await wholeShow(id).catch(() => null);
+    if (show?.name) shows.push(show);
+  }
+  await ingestShows(db, shows);
+  db.exec('UPDATE titles SET episode_json = NULL'); // the live site only counts episodes; their names come from TVmaze itself
 }
 
 async function run(dir) {
@@ -48,6 +66,8 @@ async function run(dir) {
   await ingestFilmDetails(db, films);
   await enrichFromWikipedia(db);
   await wikipediaPosters(db);
+  // TVmaze being down is no reason to go without the films.
+  await showsWithNews(db).catch((err) => log(`shows: left as they are (${err.message})`));
   refineGenres(db);
   deriveSubgenres(db);
   buildPeople(db);

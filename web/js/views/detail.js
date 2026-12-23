@@ -1,6 +1,6 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
-import { getEntry, getSettings, updateSettings, saveEntry, statusLabel, today } from '../store.js';
+import { getEntry, getSettings, updateSettings, saveEntry, refreshMedia, statusLabel, today } from '../store.js';
 import { h, icon, sideways, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, formatScore, drawnBefore, loading, emptyState } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
 import { seriesOf } from '../series.js';
@@ -22,6 +22,7 @@ export default async function detail({ params: [id], query }) {
   const [media, series] = await Promise.all([details(id).catch((err) => partly(id, err)), Promise.race([seriesOf(id), new Promise((done) => { setTimeout(done, 1500, []); })])]);
   const isTv = media.type === 'tv';
   const x = media.extra || {};
+  if (!media.missing) refreshMedia([media]);
 
   if (isTv && !getSettings().showsEnabled) {
     return h('div.page', h('header.page-head', h('h1', media.title)), emptyState('This is a TV show, and shows are turned off.',

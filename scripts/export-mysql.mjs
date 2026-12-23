@@ -103,3 +103,8 @@ for (const r of db.prepare("SELECT id, enwiki FROM titles WHERE enwiki IS NOT NU
 }
 writeFileSync('catalog/enwiki.json', JSON.stringify(wiki));
 console.log(`catalog/enwiki.json: ${Object.keys(wiki).length} articles`);
+
+// The shows still being made, the best known first: scripts/fresh.mjs looks for news about them.
+const making = db.prepare("SELECT tvmaze_id FROM titles WHERE type = 'tv' AND tvmaze_id IS NOT NULL AND IFNULL(status, '') != 'Ended' ORDER BY popularity DESC").all().map((r) => r.tvmaze_id);
+writeFileSync('catalog/shows.json', JSON.stringify(making));
+console.log(`catalog/shows.json: ${making.length} shows`);

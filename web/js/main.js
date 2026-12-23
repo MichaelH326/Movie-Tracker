@@ -1,9 +1,9 @@
-import { subscribe, getSettings, getSync, getDevice, librarySize, updateDevice, backupDue, themeNow, libraryDamaged, damagedCopy, today } from './store.js';
+import { subscribe, batch, getSettings, getEntries, refreshMedia, getSync, getDevice, librarySize, updateDevice, backupDue, themeNow, libraryDamaged, damagedCopy, today } from './store.js';
 import { h, icon, loading, outline, errorBox, emptyState, toast } from './ui.js';
 import { downloadBackup, saveFile } from './backup.js';
 import './hold.js';
 import './install.js';
-import { findByImdb, provider, init as initCatalog } from './api.js';
+import { findByImdb, provider, titles, init as initCatalog } from './api.js';
 import { arriveOnHttps, leaveHttp } from './move.js';
 import { startSync, readCode, setInvitation, syncStatus, onSyncStatus } from './sync.js';
 import { initial } from './views/account.js';
@@ -390,6 +390,16 @@ subscribe(debounce(async () => {
 }, 30));
 render();
 startSync();
+setTimeout(catchUp, 4000); // the page they came for goes first
+
+/** Once a day, what's still to watch gets the catalog's news: a poster, another date, new episodes. */
+async function catchUp() {
+  if (provider() !== 'kinora' || getDevice().caughtUp === today()) return;
+  const open = getEntries().filter((e) => e.status !== 'completed' && e.status !== 'dropped').sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 240);
+  const news = await titles(open.map((e) => e.id)).catch(() => null);
+  if (!news) return;
+  batch(() => { updateDevice({ caughtUp: today() }); refreshMedia(news); });
+}
 
 // After an error: from its button, or by itself once the phone is back online.
 async function retry() {

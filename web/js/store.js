@@ -40,6 +40,7 @@ const DEFAULT_DEVICE = {
   httpCopy: null,     // the library that came from the http address, as merge.js's baseOf() describes it (move.js)
   syncEnded: false,   // the synced copy was deleted from another device ('account': with its account), and Settings should say so
   lastAccount: '',    // the account this library was last synced with (account.js)
+  caughtUp: '',       // the day the catalog's news about this library was last fetched (main.js)
   loginSeen: false,   // the sign-in page has been shown to this new visitor
   tryAccounts: false, // opened with ?accounts=on, before accounts are open to everyone
 };
@@ -181,7 +182,29 @@ export function getActivity(limit = 30) {
 // Only the fields needed to render lists offline.
 function snapshot(media) {
   const { id, tmdbId, type, title, year, poster, backdrop, genres, runtime, episodes, seasons, director } = media;
-  return { id, tmdbId, type, title, year, poster, backdrop, genres: genres || [], runtime: runtime || 0, episodes: episodes || 0, seasons: seasons || 0, director: director || '' };
+  return { id, tmdbId, type, title, year, poster, backdrop, genres: genres || [], runtime: runtime || 0, episodes: episodes || 0, seasons: seasons || 0, director: director || '',
+    ...(media.date > today() ? { date: media.date } : {}) }; // the day it comes out, while that's ahead
+}
+
+/**
+ * The catalog knows more than when a title was added: a poster, a new date, another season. Updates the saved copies
+ * and says whether anything changed. It isn't something the person did, so the entry's own time stays, for sync.
+ */
+export function refreshMedia(list) {
+  let changed = false;
+  for (const media of list) {
+    const entry = state.entries[media.id];
+    if (!entry) continue;
+    const known = Object.fromEntries(Object.entries(media).filter(([, v]) => v && !(Array.isArray(v) && !v.length)));
+    // A show finished before its new season stays finished.
+    if (entry.status === 'completed') { delete known.episodes; delete known.seasons; }
+    const next = snapshot({ ...entry.media, ...known });
+    if (JSON.stringify(next) === JSON.stringify(snapshot(entry.media))) continue;
+    state.entries[media.id] = { ...entry, media: next };
+    changed = true;
+  }
+  if (changed) persist();
+  return changed;
 }
 
 function log(entry, text) {
