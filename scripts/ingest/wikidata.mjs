@@ -9,15 +9,21 @@ import { characterName } from './characters.mjs';
 import { upsertTitle, recordSource, transaction } from '../../server/db.mjs';
 
 // film, feature film, animated feature film, animated film, anime film, documentary film, silent film
-const FILM_CLASSES = 'wd:Q11424 wd:Q24869 wd:Q29168811 wd:Q202866 wd:Q20650540 wd:Q93204 wd:Q226730';
+const FILMS = 'wd:Q11424 wd:Q24869 wd:Q29168811 wd:Q202866 wd:Q20650540 wd:Q93204 wd:Q226730';
+// Many well-known ones are only filed under something narrower. Television films: High School Musical, Threads. Television
+// specials: A Charlie Brown Christmas. Short films: Sherlock Jr. Films in two parts, a double feature (Grindhouse) and
+// films still being made. Not video albums, music videos or advertisements.
+export const NARROWER = `wd:Q506240 wd:Q98807719 wd:Q98701476 wd:Q1261214 wd:Q123126551 wd:Q104775758 wd:Q24862 wd:Q24865 wd:Q17517379 wd:Q20667187
+  wd:Q127402430 wd:Q1251417 wd:Q7751682 wd:Q229390 wd:Q120243801 wd:Q25110269 wd:Q20442589 wd:Q18011172`;
 const qid = (uri) => uri.slice(uri.lastIndexOf('/') + 1);
 const val = (b, k) => b[k]?.value;
 
-function listQuery(fromYear, toYear, minSitelinks) {
+function listQuery(fromYear, toYear, minSitelinks, classes) {
   return `SELECT ?film ?sl ?date ?imdb ?tmdb ?dur ?article WHERE {
-    VALUES ?cls { ${FILM_CLASSES} }
+    VALUES ?cls { ${classes} }
     ?film wdt:P31 ?cls; wikibase:sitelinks ?sl.
     FILTER(?sl >= ${minSitelinks})
+    FILTER NOT EXISTS { ?film wdt:P31 wd:Q21191270 } # an episode of a series, such as Treehouse of Horror
     ?film wdt:P577 ?date. FILTER(YEAR(?date) >= ${fromYear} && YEAR(?date) <= ${toYear})
     OPTIONAL { ?film wdt:P345 ?imdb }
     OPTIONAL { ?film wdt:P4947 ?tmdb }
@@ -27,19 +33,19 @@ function listQuery(fromYear, toYear, minSitelinks) {
 }
 
 // If a range is too heavy for the query service's time limit, split it and try the halves.
-async function fetchRange(a, z, min) {
+async function fetchRange(a, z, min, classes) {
   try {
-    return await sparql(listQuery(a, z, min));
+    return await sparql(listQuery(a, z, min, classes));
   } catch (err) {
     if (a === z) throw err;
     const mid = Math.floor((a + z) / 2);
     log(`  ${a}–${z} failed (${err.message.slice(0, 60)}); splitting`);
-    return [...(await fetchRange(a, mid, min)), ...(await fetchRange(mid + 1, z, min))];
+    return [...(await fetchRange(a, mid, min, classes)), ...(await fetchRange(mid + 1, z, min, classes))];
   }
 }
 
 /** Pass 1. Returns Map<QID, partial film>. */
-export async function listFilms({ from, to, minSitelinks, futureMinSitelinks }) {
+export async function listFilms({ from, to, minSitelinks, futureMinSitelinks, classes = `${FILMS} ${NARROWER}` }) {
   const films = new Map();
   const thisYear = new Date().getFullYear();
   // One query per decade: query cost is dominated by scanning all films, not by the year range.
@@ -48,7 +54,7 @@ export async function listFilms({ from, to, minSitelinks, futureMinSitelinks }) 
   for (let y = from; y < Math.min(to + 1, thisYear); y += 10) ranges.push([y, Math.min(y + 9, thisYear - 1, to), minSitelinks]);
   if (to >= thisYear) ranges.push([Math.max(from, thisYear), to, futureMinSitelinks]);
   for (const [a, z, min] of ranges) {
-    const rows = await fetchRange(a, z, min);
+    const rows = await fetchRange(a, z, min, classes);
     for (const b of rows) {
       const id = qid(val(b, 'film'));
       const date = val(b, 'date')?.slice(0, 10);

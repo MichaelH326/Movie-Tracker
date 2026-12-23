@@ -145,6 +145,10 @@ Four things about films are settled from Wikipedia rather than Wikidata, because
 - **Running times** (`infobox.mjs`): from the article's infobox, since Wikidata often has the longest cut or none.
 - **Release dates** (`infobox.mjs`): the day from the infobox where Wikidata only knows the year, and the year the article gives. Casts and directors come from there too when Wikidata has none.
 
+"Film" there includes television films and specials, and short films (`NARROWER` in `wikidata.mjs`): High School Musical, A Charlie Brown Christmas, Sherlock Jr.
+
+Two more things are kept for search and lists. Other names (`aliases.mjs`): Zootropolis is Zootopia, and Letterboxd's Se7en is Seven. Languages (`languageOf` in `genres.mjs`): a film in Korean is under Korean, as a row in `title_genres` that isn't one of its own genres. English isn't listed, being most of the catalog.
+
 Useful options (see `scripts/ingest/index.mjs`):
 
 ```bash
@@ -153,6 +157,7 @@ npm run ingest -- --min-sitelinks 6                   # a bigger, less selective
 npm run ingest -- --min-sitelinks 5 --read-by 30      # those too, but only if 30 people a day read about them (what the live catalog has)
 npm run ingest -- --shows --min-weight 50 --show-details 3000
 npm run ingest -- --wikipedia                         # fill in missing summaries (resumes)
+npm run ingest -- --aliases                           # the other names titles go by, for search and imports (resumes)
 npm run ingest -- --posters                           # free posters linked from Wikidata
 npm run snapshot                                      # refresh web/data/snapshot.json
 node scripts/series.mjs                               # refresh web/data/series.json, the film series
