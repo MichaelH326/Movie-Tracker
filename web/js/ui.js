@@ -157,12 +157,29 @@ export function onImageFail(img, giveUp) {
   });
 }
 
+/**
+ * Asks for a picture only when it's nearly on screen. The browser's own loading="lazy" reaches several screens ahead: on
+ * Home that was 100 posters at once, and Wikimedia refuses such a burst. A picture that has been shown before is still
+ * on the device, so it comes back at once and a redraw doesn't flash.
+ */
+const shownPictures = new Set();
+const nearby = 'IntersectionObserver' in window && new IntersectionObserver((seen) => {
+  for (const { target, isIntersecting } of seen) if (isIntersecting) { nearby.unobserve(target); target.src = target.dataset.src; }
+}, { rootMargin: '300px 0px', scrollMargin: '0px 150px' }); // scrollMargin: rows that scroll sideways, where it's supported
+function loadNearby(img, src) {
+  img.addEventListener('load', () => shownPictures.add(src), { once: true });
+  if (!nearby || shownPictures.has(src)) { img.src = src; return; }
+  img.dataset.src = src;
+  nearby.observe(img);
+}
+
 export function poster(media, size = '') {
   const wrap = h(`div.poster${size ? '.poster-' + size : ''}`);
   if (media.poster) {
-    const img = h('img.loading', { src: media.poster, alt: '', loading: 'lazy', decoding: 'async' });
+    const img = h('img.loading', { alt: '', decoding: 'async' });
     img.addEventListener('load', () => img.classList.remove('loading'), { once: true });
-    if (img.complete) img.classList.remove('loading');
+    loadNearby(img, media.poster);
+    if (img.src && img.complete) img.classList.remove('loading');
     // A dead or blocked image falls back to generated art instead of a broken-image icon.
     onImageFail(img, () => { img.remove(); posterArt(media, wrap); });
     wrap.append(img);
@@ -622,7 +639,8 @@ export function personCard(p, sub) {
   const initials = p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
   const face = h('div.person-face', h('span', initials));
   if (p.photo) {
-    const img = h('img', { src: p.photo, alt: '', loading: 'lazy', decoding: 'async' });
+    const img = h('img', { alt: '', decoding: 'async' });
+    loadNearby(img, p.photo);
     onImageFail(img, () => img.remove());
     face.append(img);
   }
