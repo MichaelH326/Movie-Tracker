@@ -1,6 +1,6 @@
 import { getEntries, getActivity, getSettings, STATUS_ORDER, STATUSES, statusLabel, SCORE_FORMATS } from '../store.js';
 import { yearsWatched } from './year.js';
-import { h, icon, poster, shelf, fold, scoreBucket, emptyLibrary } from '../ui.js';
+import { h, icon, poster, shelf, fold, scoreBucket, emptyLibrary, emptyState } from '../ui.js';
 
 /** Minutes watched for one entry, counting rewatches. */
 export function minutesWatched(e) {
@@ -91,7 +91,7 @@ export default async function stats() {
   const buckets = scoreFormat === 'point100' ? 10 : f.max;
   const dist = Array.from({ length: buckets }, (_, i) => ({ label: scoreFormat === 'point100' ? `${(i + 1) * 10}` : String(i + 1), name: `Rated ${scoreFormat === 'point100' ? `up to ${(i + 1) * 10}` : i + 1}`, value: 0, href: inLibrary({ score: i + 1 }) }));
   for (const e of entries) if (e.score) dist[scoreBucket(e.score) - 1].value++;
-  const scores = h('section.panel', h('h2', 'Your ratings'), st.scored ? columns(dist) : h('p.empty', 'No ratings yet.'));
+  const scores = h('section.panel', h('h2', 'Your ratings'), st.scored ? columns(dist) : st.completed ? emptyState('No ratings yet.', h('a.btn-ghost', { href: '#/rate' }, 'Rate your films')) : h('p.empty', 'No ratings yet.'));
 
   // Genres by count, with mean score.
   const genreMap = {};

@@ -4,7 +4,7 @@ import { getEntry, getSettings, updateSettings, saveEntry, statusLabel } from '.
 import { h, icon, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, formatScore, drawnBefore, loading } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
 import { seriesOf } from '../series.js';
-import { details, titles, coverSource, personSlug, peopleAvailable } from '../api.js';
+import { details, titles, episodeNames, coverSource, personSlug, peopleAvailable } from '../api.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
 const SEASONS = ['Winter', 'Winter', 'Spring', 'Spring', 'Spring', 'Summer', 'Summer', 'Summer', 'Fall', 'Fall', 'Fall', 'Winter'];
@@ -36,7 +36,7 @@ export default async function detail({ params: [id], query }) {
   // The full cast and the episode guide are pages of their own, one tap from here.
   if (query.tab === 'cast' || query.tab === 'episodes') {
     return h('div.page.part', h('header.page-head', h('div', h('h1', query.tab === 'cast' ? 'Cast and crew' : 'Episodes'), h('a.muted', { href: `#/title/${id}` }, media.title))),
-      ...(query.tab === 'cast' ? castPage(media, staff) : [episodes(media)]));
+      ...(query.tab === 'cast' ? castPage(media, staff) : [episodes(media, media.episodeList?.length ? new Map() : await episodeNames(id))]));
   }
   const directors = staff.filter((s) => s.role === 'Director' || s.role === 'Creator').map((s) => s.name);
 
@@ -268,12 +268,12 @@ function section(title, body, moreHref) {
 const personHref = (name, id) => (peopleAvailable() ? `#/person/${id || personSlug(name)}` : null);
 
 /** Episode guide with watched state: clicking an episode sets progress to it (MAL-style episode list). */
-function episodes(media) {
+function episodes(media, names) {
   const entry = getEntry(media.id);
   const progress = entry?.progress || 0;
   const list = media.episodeList?.length
     ? media.episodeList
-    : (media.seasonList || []).flatMap((s) => Array.from({ length: s.episodes }, (_, i) => ({ s: s.n, e: i + 1, name: '' })));
+    : (media.seasonList || []).flatMap((s) => Array.from({ length: s.episodes }, (_, i) => ({ s: s.n, e: i + 1, name: '', ...names.get(`${s.n}x${i + 1}`) })));
   const bySeason = Map.groupBy ? Map.groupBy(list, (e) => e.s) : list.reduce((m, e) => m.set(e.s, [...(m.get(e.s) || []), e]), new Map());
   /** Episodes are watched in order, so ticking one ticks those before it. Going back on a finished show reopens it. */
   const setProgress = (n, done) => {

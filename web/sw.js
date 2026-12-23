@@ -10,7 +10,7 @@ const SHELL = [
   'js/views/home.js', 'js/views/browse.js', 'js/views/genres.js', 'js/views/search.js', 'js/views/detail.js', 'js/views/library.js',
   'js/views/stats.js', 'js/views/settings.js', 'js/views/top.js', 'js/views/people.js', 'js/views/person.js',
   'js/views/tonight.js', 'js/views/series.js', 'js/views/poll.js', 'js/views/year.js', 'js/views/shared.js',
-  'js/views/start.js', 'js/views/checklists.js', 'js/views/puzzle.js', 'js/views/match.js', 'js/views/privacy.js',
+  'js/views/start.js', 'js/views/checklists.js', 'js/views/puzzle.js', 'js/views/match.js', 'js/views/privacy.js', 'js/views/rate.js',
   'data/checklists.json', 'data/series.json',
 ];
 const MAX_IMAGES = 400;

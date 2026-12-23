@@ -20,6 +20,7 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Home**: your next films in a carousel, then rows: From people you follow, For you, Trending, New releases, Coming soon, Top rated and Award winners.
 - **Pick for me**: one film for tonight from your list, by length and mood (`#/tonight`).
 - **Fast start**: tap the well-known films you've seen, and they're in your library, without a date (`#/start`).
+- **Rate one by one**: the films you've watched and not rated, one at a time (`#/rate`). Fast start leads there.
 - **Checklists**: every Best Picture, Best Animated Feature and Best International Feature winner to tick off, and the Top 100 (`#/checklists`).
 - **Daily puzzle**: guess the film from a blurred poster in six tries. Everyone gets the same film, and the score can be shared (`#/puzzle`).
 - **Taste match**: send your film ratings as a link. Your friend sees how well you match, what you both love and where you disagree. The ratings are only in the link, never on the server (`#/match`).

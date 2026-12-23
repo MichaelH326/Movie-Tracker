@@ -91,5 +91,5 @@ function invite() {
   return h('div.page', h('header.page-head', h('h1', 'Taste match')),
     ratings.size >= ENOUGH
       ? emptyState('Send a friend your film ratings. They see which films you both love and where you disagree, and can send theirs back.', h('button.btn', { type: 'button', onclick: () => send(ratings) }, icon('share'), 'Send my ratings'))
-      : emptyState(`Rate at least ${ENOUGH} films, and you can compare your taste with a friend’s.`, h('a.btn', { href: ratings.size || getEntries({ type: 'movie' }).some((e) => e.status === 'completed') ? '#/list?status=completed' : '#/start' }, 'Rate films you’ve seen')));
+      : emptyState(`Rate at least ${ENOUGH} films, and you can compare your taste with a friend’s.`, h('a.btn', { href: ratings.size || getEntries({ type: 'movie' }).some((e) => e.status === 'completed') ? '#/rate' : '#/start' }, 'Rate films you’ve seen')));
 }

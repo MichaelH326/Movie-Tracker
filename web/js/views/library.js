@@ -136,6 +136,7 @@ export default async function library({ query }) {
 
   // Two lists, and whichever other one you're looking at.
   const tabs = ['planning', 'completed', ...(['planning', 'completed'].includes(status) ? [] : [status])];
+  const rateThem = unrated && pool.length > 1 && h('div.row.rate-them', h('a.btn-ghost', { href: '#/rate' }, 'Rate them one by one'));
   const root = h('div.page.library',
     h('header.page-head', h('h1', 'Library'), find,
       h('button.icon-btn', { type: 'button', 'aria-haspopup': 'dialog', 'aria-label': 'Filter and sort', onclick: () => openFilters({ share: () => shareList(chips.length === 1 && !genre ? chips[0][1] : genre ? `${genre} films` : status === 'planning' ? 'Films to watch' : status === 'completed' ? 'Films I’ve watched' : 'My films', shown), all, status, sort, view, genre, query, settings, labelType, href }) }, icon('filter'))),
@@ -143,7 +144,7 @@ export default async function library({ query }) {
       h(`a${status === s ? '.on' : ''}`, { href: href({ status: s, sort: '', ...(s === 'all' ? {} : { month: '', score: '', unrated: '' }) }), 'aria-current': status === s ? 'page' : null }, s === 'all' ? 'Everything' : statusLabel(s, labelType)))),
     findBar,
     chips.length ? h('div.active-filters', chips.map(([k, label]) => h('a.filter-chip', { href: href({ [k]: '' }), title: 'Remove filter' }, label, icon('x')))) : null,
-    listHost);
+    rateThem, listHost);
   draw();
   return root;
 }

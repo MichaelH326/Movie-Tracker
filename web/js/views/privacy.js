@@ -15,7 +15,7 @@ export default async function privacy() {
     part('With a sync code', 'The same copy is saved under your code instead. Anyone who has the code can open and change that library.'),
     part('Polls and links', 'Votes are anonymous: a poll shows only totals. So you can change your vote later, your device sends a random number that says nothing about you. Polls are deleted after 60 days.',
       'A film, list or taste match you share is in the link itself. Whoever has the link can see it.'),
-    part('Other companies', 'Posters and photos come straight from Wikimedia and TVmaze, so they see your internet address, as any website does. A trailer comes from YouTube, and only once you press Trailer. The company that hosts Kinora sets a cookie to tell browsers from bots, and may keep ordinary visit logs.',
+    part('Other companies', 'Posters, photos and episode names come straight from Wikimedia and TVmaze, so they see your internet address, as any website does. A trailer comes from YouTube, and only once you press Trailer. The company that hosts Kinora sets a cookie to tell browsers from bots, and may keep ordinary visit logs.',
       accounts && 'If you save a backup to Google Drive, Kinora can only see the file it made there.'),
     h('section', h('h2', 'Deleting everything'),
       h('p', accounts ? 'Manage account, in Settings, deletes your account and the library saved with it. ' : '', 'Clear library, under Backup in Settings, empties this browser. ', 'Before that, you can download everything as one file.'),

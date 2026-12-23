@@ -542,7 +542,7 @@ export function plusOne(entry, cls = '.btn-ghost.small.plus-one') {
       if (episodes && n > episodes) return;
       change(entry.media, () => bumpProgress(entry.id, 1), n === episodes ? `${entry.media.title}: ${statusLabel('completed', 'tv')}` : `${entry.media.title}: episode ${n}`);
     },
-  }, icon('check'), `Ep ${next}`);
+  }, icon('check'), cls === '.btn' ? `Watched episode ${next}` : `Ep ${next}`);
 }
 
 export { formatScore, statusLabel };

@@ -501,6 +501,17 @@ export async function trending(type = 'movie', min = 8) {
   return items.length >= min ? items : null;
 }
 
+/**
+ * Names and dates for a show's episodes, by season and number ("2x5"). The catalog on the live site only counts them, so
+ * they come from TVmaze itself, once someone opens the episode list. Without an answer they're just numbered.
+ */
+export async function episodeNames(id) {
+  const n = id.match(/^tv:tvm(\d+)$/)?.[1];
+  if (!n) return new Map();
+  const rows = await answer(`https://api.tvmaze.com/shows/${n}/episodes`, 5000).catch(() => []);
+  return new Map(rows.map((x) => [`${x.season}x${x.number}`, { name: x.name, date: x.airdate || '', rating: x.rating?.average || 0 }]));
+}
+
 /** One of the small files published beside the app, in data/. */
 export const savedFile = (name) => answer(new URL('../data/' + name + new URL(import.meta.url).search, import.meta.url).href, 8000);
 

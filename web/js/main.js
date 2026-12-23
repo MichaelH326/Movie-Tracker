@@ -26,6 +26,7 @@ import startView from './views/start.js';
 import { checklists, checklistView } from './views/checklists.js';
 import puzzle from './views/puzzle.js';
 import match from './views/match.js';
+import rateView from './views/rate.js';
 import privacy from './views/privacy.js';
 import genresView, { genreView } from './views/genres.js';
 
@@ -54,6 +55,7 @@ const routes = [
   [/^\/list$/, library, 'list'],
   [/^\/stats$/, stats, 'list'],
   [/^\/settings$/, settings, 'settings'],
+  [/^\/rate$/, rateView, 'list'],
   [/^\/privacy$/, privacy, 'settings'],
   [/^\/signin$/, login, ''],
   [/^\/imdb\/(tt\d+)$/, async ({ params: [imdb] }) => {
