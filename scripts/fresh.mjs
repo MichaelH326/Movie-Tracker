@@ -52,6 +52,17 @@ export function* statements(db) {
   for (const [table, cols] of Object.entries(COLUMNS)) yield* inserts(table, cols, rowsOf(db, table), UPDATES[table]);
 }
 
+/**
+ * Wikidata sometimes has a film twice and later joins the two, under either number. The one people have in their
+ * libraries stays, so a film whose title and IMDb number are there already under another id goes again.
+ */
+export function* unDouble(db) {
+  db.exec(`DELETE FROM titles WHERE type = 'movie' AND imdb_id != '' AND EXISTS (SELECT 1 FROM titles o WHERE o.type = 'movie'
+    AND o.imdb_id = titles.imdb_id AND o.title = titles.title AND (o.popularity > titles.popularity OR (o.popularity = titles.popularity AND o.id < titles.id)))`);
+  const ids = db.prepare("SELECT id FROM titles WHERE type = 'movie' AND imdb_id != ''").all().map((r) => esc(r.id)).join(', ');
+  if (ids) yield `DELETE n FROM {P}titles n JOIN {P}titles o ON o.imdb_id = n.imdb_id AND o.title = n.title AND o.type = 'movie' AND o.id != n.id WHERE n.id IN (${ids})`;
+}
+
 /** Someone who died isn't "is an American actor" the next day. People who aren't in the catalog match nothing. */
 export const farewells = (people) => people.map((p) =>
   `UPDATE {P}people SET died = ${esc(p.died)}, description = IFNULL(${esc(p.description)}, description), bio = ${esc(trim(p.bio, 1500))}
@@ -97,7 +108,8 @@ async function run(dir) {
 
   const died = await diedLately().catch((err) => { log(`people: left as they are (${err.message})`); return []; });
   log(`people: ${died.length} died lately`);
-  const sql = [...statements(db), ...farewells(died)].join(BETWEEN) + '\n';
+  const twice = [...unDouble(db)];
+  const sql = [...statements(db), ...twice, ...farewells(died)].join(BETWEEN) + '\n';
   const name = `fresh-${createHash('sha1').update(sql).digest('hex').slice(0, 12)}.sql.gz`;
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });

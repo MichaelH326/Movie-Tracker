@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb, upsertTitle, recordSource } from '../server/db.mjs';
 import { buildPeople } from '../server/people.mjs';
-import { farewells, statements, UPDATES } from '../scripts/fresh.mjs';
+import { farewells, statements, unDouble, UPDATES } from '../scripts/fresh.mjs';
 import { eachTitle } from '../scripts/fill-summaries.mjs';
 import { COLUMNS, inserts, rowsOf } from '../scripts/mysql-rows.mjs';
 import { allDates, firstDate } from '../scripts/ingest/wikidata.mjs';
@@ -37,6 +37,17 @@ test('a film back in cinemas keeps its first release', async (t) => {
   assert.equal(firstDate(['1982', '1982-09', '1983-01-04']), '1982-09');
   assert.equal(firstDate(['1982']), '1982');
   assert.equal(firstDate([]), null);
+});
+
+test('a film that Wikidata has twice is there once', () => {
+  const db = openDb(':memory:');
+  const film = { type: 'movie', title: 'Maatrubhumi', genres: [], imdb_id: 'tt1' };
+  upsertTitle(db, { ...film, id: 'movie:Q1', popularity: 60 });
+  upsertTitle(db, { ...film, id: 'movie:Q2', popularity: 66 });
+  upsertTitle(db, { ...film, id: 'movie:Q3', imdb_id: null, popularity: 1 });
+  const [sql] = unDouble(db);
+  assert.deepEqual(db.prepare('SELECT id FROM titles ORDER BY id').all().map((r) => r.id), ['movie:Q2', 'movie:Q3']);
+  assert.match(sql, /^DELETE n FROM .* WHERE n\.id IN \('movie:Q2'\)$/);
 });
 
 test('someone who died: their dates and biography, and nobody else’s', () => {

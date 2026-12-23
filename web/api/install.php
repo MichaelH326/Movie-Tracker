@@ -29,7 +29,7 @@ try {
   $run = function (string $sql, string $prefix): void {
     $sql = trim($sql);
     if ($sql === '') return;
-    db()->query(preg_replace('/\{P\}/', $prefix, $sql, 1)); // only the table name, never data inside the statement
+    db()->query(preg_replace('/\{P\}/', $prefix, $sql, str_starts_with($sql, 'DELETE') ? -1 : 1)); // only the table name, never data inside a statement that adds or changes
   };
 
   if ($step === 'status') {

@@ -88,6 +88,9 @@ export async function fillFromInfoboxes(db, { posters: wanted = true, known = {}
   const films = db.prepare("SELECT id, enwiki, overview, year, date, runtime, poster, director, genres, NULLIF(cast_json, '[]') AS cast FROM titles WHERE type = 'movie' AND enwiki IS NOT NULL ORDER BY popularity DESC").all();
   const time = db.prepare('UPDATE titles SET runtime = ? WHERE id = ?'), poster = db.prepare('UPDATE titles SET poster = ?, poster_credit = ? WHERE id = ?'),
     cast = db.prepare('UPDATE titles SET cast_json = ? WHERE id = ?'), director = db.prepare('UPDATE titles SET director = ? WHERE id = ?'), day = db.prepare('UPDATE titles SET date = ?, year = ? WHERE id = ?');
+  // A sequel without an article of its own leads to the first film's, which says when that one came out.
+  const about = new Map();
+  for (const f of films) about.set(f.overview, (about.get(f.overview) || 0) + 1);
   let times = 0, posters = 0, people = 0, days = 0;
   for (const part of chunk(films, 50)) {
     const ask = part.filter((f) => !known[f.id] || (wanted && !f.poster)).map((f) => f.enwiki);
@@ -99,7 +102,7 @@ export async function fillFromInfoboxes(db, { posters: wanted = true, known = {}
       for (const f of part) {
         const { runtime, image, starring = [], directors = [], released = '' } = boxes.get(f.enwiki), src = pictures.get(image);
         if (runtime && runtime !== f.runtime && likely(runtime, f.runtime)) { time.run(runtime, f.id); times++; }
-        const when = settled(f, yearSaid(f.overview), released);
+        const when = about.get(f.overview) === 1 && settled(f, yearSaid(f.overview), released);
         if (when) { day.run(when.date, when.year, f.id); days++; }
         if (!f.cast && starring.length) {
           const voice = /Animation/.test(f.genres || '');
