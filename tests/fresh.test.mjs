@@ -5,6 +5,7 @@ import { openDb, upsertTitle, recordSource } from '../server/db.mjs';
 import { buildPeople } from '../server/people.mjs';
 import { farewells, statements, unDouble, UPDATES } from '../scripts/fresh.mjs';
 import { eachTitle } from '../scripts/fill-summaries.mjs';
+import { isPoster, posterStatement, withoutPoster } from '../scripts/posters-missing.mjs';
 import { COLUMNS, inserts, rowsOf } from '../scripts/mysql-rows.mjs';
 import { allDates, dropOthers, firstDate } from '../scripts/ingest/wikidata.mjs';
 
@@ -79,4 +80,18 @@ test('a television special isn’t a film when Wikipedia says it’s an episode'
   assert.equal(dropOthers(db), 2);
   assert.deepEqual(db.prepare('SELECT title FROM titles ORDER BY id').all().map((r) => r.title), ['A Charlie Brown Christmas', 'This Is Spinal Tap']);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM title_genres').get().n, 2);
+});
+
+test('titles without a poster are found, and only those get one', () => {
+  const db = openDb(':memory:');
+  const film = { type: 'movie', genres: [], popularity: 9 };
+  upsertTitle(db, { ...film, id: 'movie:Q1', title: "It's (a, 'b')", enwiki: "It's" });
+  upsertTitle(db, { ...film, id: 'movie:Q2', title: 'Two', enwiki: 'Two', poster: 'https://upload.wikimedia.org/two.jpg' });
+  upsertTitle(db, { ...film, id: 'tv:tvm3', type: 'tv', title: 'Three' });
+  const sql = [...inserts('titles', COLUMNS.titles, rowsOf(db, 'titles'))].join('\n--;;\n') + '\n';
+  assert.deepEqual(withoutPoster(sql).sort((a, b) => a.id.localeCompare(b.id)), [{ id: 'movie:Q1', enwiki: "It's" }, { id: 'tv:tvm3', enwiki: '' }]);
+  assert.equal(posterStatement({ id: 'movie:Q1', poster: "https://upload.wikimedia.org/It's.jpg", credit: 'c' }),
+    "UPDATE {P}titles SET poster = 'https://upload.wikimedia.org/It\\'s.jpg', poster_credit = 'c' WHERE id = 'movie:Q1' AND (poster IS NULL OR poster = '')");
+  assert.ok(isPoster('https://upload.wikimedia.org/wikipedia/en/a/ab/ID_dvd_cover.jpg') && isPoster('https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Title.png/500px-Title.png'));
+  assert.ok(!isPoster('https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/The_director.jpg/500px-The_director.jpg'), 'a portrait');
 });

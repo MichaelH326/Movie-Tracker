@@ -149,35 +149,70 @@ function posterArt(media, wrap) {
 }
 
 /**
- * When an image fails, try once more after a short random pause before giving up. Image hosts (Wikimedia) briefly
- * refuse a burst of thumbnail requests and answer a moment later; without this, a page of 30 faces loses a few.
+ * Pictures are asked for only when they're nearly on screen, a few at a time. The browser's own loading="lazy" reaches
+ * several screens ahead: on Home that was 100 posters at once, and Wikimedia refuses such a burst (429). One scrolled
+ * past before its turn isn't asked for until it's back in view. A picture that has been shown before is still on the
+ * device, so it comes back at once and a redraw doesn't flash.
  */
-export function onImageFail(img, giveUp) {
-  let retried = false;
-  img.addEventListener('error', function retry() {
-    if (retried) { img.removeEventListener('error', retry); giveUp(); return; }
-    retried = true;
-    img.style.visibility = 'hidden'; // no broken-image icon while waiting
-    img.addEventListener('load', () => { img.style.visibility = ''; }, { once: true });
-    const src = img.src;
-    setTimeout(() => { if (img.isConnected) { img.removeAttribute('src'); img.src = src; } else giveUp(); }, 1200 + Math.random() * 1800);
-  });
+const AT_ONCE = 6;
+const SLOW = 8000; // a picture this slow no longer keeps the next one waiting
+const shownPictures = new Set();
+const waiting = new Set();
+let loadingNow = 0, restUntil = 0, refusals = 0;
+const nearby = 'IntersectionObserver' in window && new IntersectionObserver((seen) => {
+  for (const { target, isIntersecting } of seen) if (isIntersecting) waiting.add(target); else waiting.delete(target);
+  loadWaiting();
+}, { rootMargin: '300px 0px', scrollMargin: '0px 150px' }); // scrollMargin: rows that scroll sideways, where it's supported
+
+function loadWaiting() {
+  if (!waiting.size || loadingNow >= AT_ONCE) return;
+  const rest = restUntil - Date.now();
+  if (rest > 0) { setTimeout(loadWaiting, rest + 20); return; }
+  for (const img of waiting) {
+    if (loadingNow >= AT_ONCE) return;
+    waiting.delete(img);
+    nearby.unobserve(img);
+    if (!img.isConnected) continue;
+    loadingNow++;
+    let over = false;
+    const done = (e) => {
+      if (over) return;
+      over = true;
+      clearTimeout(timer);
+      loadingNow--;
+      if (e?.type === 'load') refusals = 0;
+      // One failure can be a dead link. Several in a row is a host that wants a pause, longer each time.
+      else if (e && ++refusals > 1) restUntil = Date.now() + Math.min(500 * 2 ** (refusals - 1), 8000);
+      loadWaiting();
+    };
+    const timer = setTimeout(done, SLOW);
+    img.addEventListener('load', done, { once: true });
+    img.addEventListener('error', done, { once: true });
+    img.src = img.dataset.src;
+  }
 }
 
-/**
- * Asks for a picture only when it's nearly on screen. The browser's own loading="lazy" reaches several screens ahead: on
- * Home that was 100 posters at once, and Wikimedia refuses such a burst. A picture that has been shown before is still
- * on the device, so it comes back at once and a redraw doesn't flash.
- */
-const shownPictures = new Set();
-const nearby = 'IntersectionObserver' in window && new IntersectionObserver((seen) => {
-  for (const { target, isIntersecting } of seen) if (isIntersecting) { nearby.unobserve(target); target.src = target.dataset.src; }
-}, { rootMargin: '300px 0px', scrollMargin: '0px 150px' }); // scrollMargin: rows that scroll sideways, where it's supported
 function loadNearby(img, src) {
   img.addEventListener('load', () => shownPictures.add(src), { once: true });
   if (!nearby || shownPictures.has(src)) { img.src = src; return; }
   img.dataset.src = src;
   nearby.observe(img);
+}
+
+/**
+ * A picture that fails is asked for again, after a longer pause each time, before giving up. Image hosts (Wikimedia)
+ * refuse requests for a while when there were many, and a picture given up on too soon stays missing.
+ */
+const PAUSES = [1200, 3000, 7000, 15000];
+export function onImageFail(img, giveUp) {
+  let tries = 0;
+  img.addEventListener('error', function retry() {
+    if (tries >= PAUSES.length) { img.removeEventListener('error', retry); giveUp(); return; }
+    img.style.visibility = 'hidden'; // no broken-image icon while waiting
+    img.addEventListener('load', () => { img.style.visibility = ''; }, { once: true });
+    const { src } = img;
+    setTimeout(() => { if (img.isConnected) { img.removeAttribute('src'); loadNearby(img, src); } else giveUp(); }, PAUSES[tries++] * (1 + Math.random() / 2));
+  });
 }
 
 const drawn = new Map();
@@ -201,7 +236,11 @@ export function poster(media, size = '') {
     loadNearby(img, media.poster);
     if (img.src && img.complete) img.classList.remove('loading');
     // A dead or blocked image falls back to generated art instead of a broken-image icon.
-    onImageFail(img, () => { wrap.replaceChildren(); posterArt(media, wrap); });
+    onImageFail(img, () => {
+      wrap.replaceChildren();
+      posterArt(media, wrap);
+      if (media.id && wrap.isConnected) window.dispatchEvent(new CustomEvent('kinora:no-poster', { detail: media.id }));
+    });
     // Until it arrives, the film's name: on a slow connection a page of posters is otherwise a page of grey boxes.
     if (img.classList.contains('loading') && media.title) {
       const name = h('span.poster-name', { 'aria-hidden': 'true' }, media.title);

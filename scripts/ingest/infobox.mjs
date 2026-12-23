@@ -74,7 +74,7 @@ export async function boxesOf(articles) {
 }
 
 /** File name → a picture 500 pixels wide. */
-async function picturesOf(files) {
+export async function picturesOf(files) {
   const params = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', prop: 'imageinfo', iiprop: 'url', iiurlwidth: '500', titles: files.map((f) => `File:${f}`).join('|') });
   const { query } = await getJSON(`${API}?${params}`, { retries: 6 });
   return new Map(query.pages.filter((p) => p.imageinfo?.[0]).map((p) => [p.title.replace(/^File:/, ''), (p.imageinfo[0].thumburl || p.imageinfo[0].url).replace(/\?.*$/, '')]));
