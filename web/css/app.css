@@ -388,9 +388,10 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 
 /* ============================== browse & search ============================== */
 .page-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-height: 48px; margin-bottom: var(--s4); }
-.page-head h1 { margin-right: auto; font-size: var(--t-3xl); font-weight: 650; letter-spacing: -0.025em; }
+.page-head h1 { margin-right: auto; padding-block: 8px; font-size: var(--t-3xl); font-weight: 650; letter-spacing: -0.025em; }
 .page-head > div:first-child { margin-right: auto; }
-.page-head > .segmented { order: 5; flex-basis: 100%; margin-top: calc(-1 * var(--s3)); }
+.page-head > div:first-child > h1 + * { display: block; margin-top: -8px; } /* a name starts at the same height with or without a line under it */
+.page-head > .segmented { order: 5; flex-basis: 100%; margin-top: calc(-1 * var(--s3) - 8px); }
 .filter-bar { margin-bottom: var(--s4); }
 .filter-bar:not(.open) { display: none; }
 .filter-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } /* the menu's own first line names it */

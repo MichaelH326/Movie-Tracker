@@ -451,7 +451,7 @@ export function ratingScale(value100, onChange, { label = 'Your rating' } = {}) 
     cells.forEach((c, i) => { c.classList.toggle('on', i < whole); c.classList.toggle('current', i + 1 === whole); c.setAttribute('aria-pressed', String(i + 1 === whole)); });
     if (half) { half.disabled = !value || value >= f.max; half.classList.toggle('current', !Number.isInteger(value)); half.setAttribute('aria-pressed', String(!Number.isInteger(value))); }
     if (slider) slider.value = value;
-    word.textContent = !value ? 'Not rated' : stars ? `${value} of 5` : fmt === 'point100' ? String(value)
+    word.textContent = !value ? '' : stars ? `${value} of 5` : fmt === 'point100' ? String(value)
       : `${fmt === 'point10d' ? value.toFixed(1) : value}${SCORE_WORDS[value] ? ` · ${SCORE_WORDS[value]}` : ''}`;
     word.classList.toggle('set', value > 0);
     clear.hidden = !value;
