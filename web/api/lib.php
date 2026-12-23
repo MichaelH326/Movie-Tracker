@@ -216,6 +216,7 @@ function paged(string $where, array $params, string $order, $page): array {
 const KIND_WEIGHT = ['Drama' => 3, 'Comedy' => 6, 'Thriller' => 6, 'Romance' => 7, 'Action' => 7, 'Crime' => 8, 'History' => 8, 'Adventure' => 8, 'Music' => 9, 'Family' => 9, 'Fantasy' => 10, 'Mystery' => 10, 'Horror' => 12,
   'War' => 12, 'Science Fiction' => 13, 'Animation' => 14, 'Western' => 14, 'Reality' => 14, 'Talk Show' => 14, 'News' => 14, 'Game Show' => 16, 'Documentary' => 16];
 const TONGUE = 16;
+const GROWN = 14;
 /** The language each of these titles is in, unless that's English: [id => language]. */
 function tongues(array $ids): array {
   $in = fn(array $a) => implode(',', array_fill(0, count($a), '?'));
@@ -234,9 +235,11 @@ function similar_traits(array $r, string $tongue = ''): array {
 function likeness(array $a, array $b): float {
   $s = $b['popularity'] * 0.6;
   foreach ($b['kinds'] as $k) $s += in_array($k, $a['kinds'], true) ? similar_weight($k) : -0.4 * similar_weight($k);
+  $cast = count(array_intersect($b['leads'], $a['leads']));
+  if (in_array('Family', $a['kinds'], true) && !array_intersect(['Family', 'Animation'], $b['kinds']) && $cast < 2) $s -= GROWN;
   if (array_intersect($b['directors'], $a['directors'])) $s += 15;
   if ($a['tongue'] !== '' && $a['tongue'] === $b['tongue']) $s += TONGUE;
-  $s += 2 * count(array_intersect($b['leads'], $a['leads']));
+  $s += 2 * $cast;
   if ($a['rating']) $s -= $b['rating'] ? min(8, abs($a['rating'] - $b['rating']) * 0.2) : 5;
   return $a['year'] && $b['year'] ? $s - min(10, abs($a['year'] - $b['year']) / 3) : $s;
 }
