@@ -98,8 +98,8 @@ export default async function search({ query }) {
 async function filmsOfKind(q) {
   if (provider() === 'tmdb' || provider() === 'demo') return null; // they name genres and orders differently
   const place = pageOf(q);
-  if (place) {
-    const films = place.list === 'trending' ? await trending().catch(() => null) : place.list && await (place.list === 'top' ? top('movie') : section('movie', place.list)).then((r) => r.items, () => null);
+  if (place && (!place.tv || getSettings().showsEnabled)) {
+    const films = place.list === 'trending' ? await trending().catch(() => null) : place.list && await (place.list === 'top' ? top('movie') : section(place.tv ? 'tv' : 'movie', place.list)).then((r) => r.items, () => null);
     return films || place.href ? { ...place, films: films?.slice(0, 20) } : filmsOfKind('popular movies');
   }
   const named = (type) => genres(type).then((list) => list, () => []);

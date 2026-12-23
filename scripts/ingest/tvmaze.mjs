@@ -4,10 +4,14 @@
 
 import { getJSON, log } from './http.mjs';
 import { normalizeGenres, showGenres } from './genres.mjs';
+import { UNSUGGESTED } from './views.mjs';
 import { upsertTitle, recordSource, transaction } from '../../server/db.mjs';
 
 const API = 'https://api.tvmaze.com';
 const stripHtml = (html) => (html || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
+
+/** The Boys and Three Women are "Adult" on TVmaze, too, but next to a genre that says more. */
+export const onlyAdult = (genres = []) => genres.includes('Adult') && genres.every((g) => ['Adult', 'Anime', 'Romance', 'Medical'].includes(g));
 
 function baseRow(s) {
   const genres = showGenres(normalizeGenres(s.genres || []), s.type);
@@ -29,7 +33,7 @@ function baseRow(s) {
     language: s.language || null,
     network: s.network?.name || s.webChannel?.name || null,
     rating: s.rating?.average ? Math.round(s.rating.average * 10) : null,
-    popularity: s.weight ?? 0,
+    popularity: Math.min(s.weight ?? 0, onlyAdult(s.genres) ? UNSUGGESTED : 100), // found by name, but not suggested
     imdb_id: s.externals?.imdb || null,
     tvmaze_id: s.id,
     extra: {

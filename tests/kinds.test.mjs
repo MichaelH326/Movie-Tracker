@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { LANGUAGES, languageOf, SUBGENRE_NAMES, showGenres } from '../scripts/ingest/genres.mjs';
+import { onlyAdult } from '../scripts/ingest/tvmaze.mjs';
 import { askedFor, kindOf, kindName, pageOf, topicOf, wordsFor } from '../web/js/kinds.js';
 
 const GENRES = ['Game Show', 'Reality', 'Action', 'Animation', 'Christmas', 'Comedy', 'Crime', 'Family', 'Horror', 'Romance', 'Romantic Comedy', 'Science Fiction', 'War', 'Western'];
@@ -62,6 +63,11 @@ test('shows for children', () => {
   assert.equal(k('kids movies'), 'Family');
 });
 
+test('what TVmaze calls adult is only held back when it is nothing else', () => {
+  assert.ok(onlyAdult(['Adult']) && onlyAdult(['Romance', 'Adult']));
+  assert.ok(!onlyAdult(['Action', 'Fantasy', 'Adult']) && !onlyAdult(['Romance']) && !onlyAdult());
+});
+
 test('a name stays a name', () => {
   for (const q of ['the horror of dracula', 'movie 43', 'love actually', 'new york', 'the best man', 'new', 'classic', 'tom hanks movies', 'scary movie 2', '', 'all of us', 'the show', 'series 7']) assert.equal(name(q), null, q);
   // These could be either, so the title comes first and the kind is only a link.
@@ -97,6 +103,7 @@ test('the pages people search for', () => {
   for (const q of ['coming soon', 'Upcoming movies']) assert.equal(page(q), 'Coming soon', q);
   for (const q of ['movies in theaters', 'now playing', 'in cinemas', 'new releases', 'What’s new']) assert.equal(page(q), 'New releases', q);
   for (const q of ['top 100', 'imdb top 250', 'best movies of all time', 'top rated movies']) assert.equal(page(q), 'Top 100', q);
+  assert.equal(page('popular tv shows'), 'Popular shows');
   for (const q of ['what to watch', 'what should I watch tonight', 'random movie']) assert.equal(page(q), 'Pick for me', q);
   for (const q of ['top gun', 'in the heights', 'the watch', 'new', 'at the movies with me', 'theater camp', 'popular', 'the top', 'top 5']) assert.equal(page(q), undefined, q);
 });

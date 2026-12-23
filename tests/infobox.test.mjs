@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayIn, minutesIn, namesIn, settled, yearSaid } from '../scripts/ingest/infobox.mjs';
+import { dayIn, minutesIn, namesIn, secondsMeant, settled, yearSaid } from '../scripts/ingest/infobox.mjs';
 
 test('running times are read from the ways Wikipedia writes them', () => {
   for (const [text, minutes] of [
@@ -8,6 +8,14 @@ test('running times are read from the ways Wikipedia writes them', () => {
     ['2 hours 12 minutes', 132], ['2 hours', 120], ['1h 40m', 100], ['{{Plainlist|\n* 117 minutes (theatrical)\n* 142 minutes (director\'s cut)\n}}', 117], ['95&nbsp;min.', 95],
     ['90–95 minutes', 90], ['', 0], ['unknown', 0], ['8 reels', 0], ['12000 minutes', 0],
   ]) assert.equal(minutesIn(text), minutes, text);
+});
+
+test('a short film of 635 minutes was measured in seconds', () => {
+  const is = (runtime, overview) => secondsMeant({ runtime, overview });
+  assert.ok(is(635, 'Big Buck Bunny is a 2008 animated comedy short film by the Blender Institute.'));
+  assert.ok(!is(566, 'Shoah is a 1985 French documentary film about the Holocaust.'));
+  assert.ok(!is(210, 'It is a 2011 anthology film consisting of ten short films.'));
+  assert.ok(!is(25, 'La Jetée is a 1962 French short film.'));
 });
 
 test('names are read from the lists Wikipedia writes', () => {

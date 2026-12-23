@@ -12,7 +12,7 @@ const EVERYONE = 6000; // readers a day that count as 100: what the best known f
 const PROPAGANDA = /^[^.]{0,250}\b(nazi|antisemitic)\b[^.]{0,60}\bpropaganda\b|^[^.]{0,80}\banti-Islamic\b/i;
 const PORN = /\b(?:is|was) an? (?:(?!\b(?:films?|movie|documentary|about|series)\b)[^.]){0,90}\b(?:pornographic|porn|softcore)\b(?! industry| star| actor)|\b(?:19|20)\d\d\b[^.]{0,60}\bpornographic (?:\w+ )?(?:film|movie)\b(?! industry| star| actor)/i;
 export const suggestable = (overview) => !PROPAGANDA.test(overview || '') && !PORN.test((overview || '').slice(0, 300));
-const UNSUGGESTED = 30;
+export const UNSUGGESTED = 30;
 
 /** Popularity from both, 0–100. Unread or without an English article, a title keeps half of what it had. */
 export const popularityOf = (before, readers) => Math.round(10 * (before * 0.5 + 50 * Math.min(1, Math.log1p(readers) / Math.log1p(EVERYONE)))) / 10;

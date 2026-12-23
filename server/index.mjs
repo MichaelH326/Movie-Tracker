@@ -157,7 +157,7 @@ const SECTIONS = {
   },
   // Curated show lists leave out talk, news, game, sports and award shows (still searchable).
   tv: {
-    popular: [`type = 'tv' AND ${SERIES}`, () => [], 'popularity DESC, rating IS NULL, rating DESC'],
+    popular: [`type = 'tv' AND date <= ? AND ${SERIES}`, () => [today()], 'popularity DESC, rating IS NULL, rating DESC'],
     airing: [`type = 'tv' AND status = 'Running' AND ${SERIES}`, () => [], 'popularity DESC, rating IS NULL, rating DESC'],
     top_rated: [`type = 'tv' AND rating IS NOT NULL AND popularity >= 75 AND ${SERIES} AND IFNULL(subtype, '') != 'Reality' AND date <= ?`, () => [shiftYears(-1)], SETTLED],
     recent: [`type = 'tv' AND date >= ? AND date <= ? AND ${SERIES}`, () => [shiftYears(-2), today()], 'popularity DESC'],

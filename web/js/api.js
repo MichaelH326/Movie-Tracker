@@ -393,7 +393,7 @@ const snapshot = {
     const all = snapList(type);
     const t = today();
     const pick = {
-      popular: () => all.filter((x) => !x.date || x.date <= t).sort(byPop),
+      popular: () => all.filter((x) => (x.date ? x.date <= t : type === 'movie')).sort(byPop),
       recent: () => all.filter((x) => x.date && x.date <= t && x.year >= new Date().getFullYear() - 3).sort((a, b) => b.date.localeCompare(a.date)),
       upcoming: () => all.filter((x) => x.date > t).sort(byPop),
       acclaimed: () => all.filter((x) => x.awards).sort((a, b) => Math.min(b.awards, 20) * b.popularity - Math.min(a.awards, 20) * a.popularity),

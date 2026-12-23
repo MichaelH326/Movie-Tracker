@@ -69,7 +69,7 @@ try {
         'classics' => ["type = 'movie' AND year < 1980", [], 'popularity DESC'],
       ],
       'tv' => [
-        'popular' => ["type = 'tv' AND " . SERIES, [], 'popularity DESC, rating IS NULL, rating DESC'],
+        'popular' => ["type = 'tv' AND date <= ? AND " . SERIES, [today()], 'popularity DESC, rating IS NULL, rating DESC'],
         'airing' => ["type = 'tv' AND status = 'Running' AND " . SERIES, [], 'popularity DESC, rating IS NULL, rating DESC'],
         'top_rated' => ["type = 'tv' AND rating IS NOT NULL AND popularity >= 75 AND " . SERIES . " AND IFNULL(subtype, '') != 'Reality' AND date <= ?", [shift_years(-1)], $settled],
         'recent' => ["type = 'tv' AND date >= ? AND date <= ? AND " . SERIES, [shift_years(-2), today()], 'popularity DESC'],

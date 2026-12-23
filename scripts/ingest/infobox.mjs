@@ -83,6 +83,9 @@ async function picturesOf(files) {
 /** A box may have the time of a film's first part, or of a cut that's lost. Those are far off, unlike another version. */
 const likely = (now, before) => !before || (now / before >= 0.5 && now / before <= 1.5 && Math.abs(now - before) > 3);
 
+/** Wikidata has a few shorts in seconds: Big Buck Bunny took ten and a half hours. */
+export const secondsMeant = ({ runtime, overview }) => runtime > 200 && /^[^.]{0,160}\bshort film\b/.test(overview || '') && !/^[^.]*\b(based on|adapt|anthology|consisting)/.test(overview);
+
 /** Posters are the part people may not want (see wikiposters.mjs): `posters: false` leaves them alone. `known`: boxes read before, by id. */
 export async function fillFromInfoboxes(db, { posters: wanted = true, known = {} } = {}) {
   const films = db.prepare("SELECT id, enwiki, overview, year, date, runtime, poster, director, genres, NULLIF(cast_json, '[]') AS cast FROM titles WHERE type = 'movie' AND enwiki IS NOT NULL ORDER BY popularity DESC").all();
@@ -92,6 +95,7 @@ export async function fillFromInfoboxes(db, { posters: wanted = true, known = {}
   const about = new Map();
   for (const f of films) about.set(f.overview, (about.get(f.overview) || 0) + 1);
   let times = 0, posters = 0, people = 0, days = 0;
+  for (const f of films) if (secondsMeant(f)) { f.runtime = Math.max(1, Math.round(f.runtime / 60)); time.run(f.runtime, f.id); times++; }
   for (const part of chunk(films, 50)) {
     const ask = part.filter((f) => !known[f.id] || (wanted && !f.poster)).map((f) => f.enwiki);
     const boxes = ask.length ? await boxesOf(ask) : new Map();

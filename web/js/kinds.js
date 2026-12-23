@@ -85,6 +85,7 @@ const PAGES = [
   [/^((the )?(imdb )?top (rated|\d{2,3})( movies| films)?( of all time)?|(best|greatest|highest rated) (movies|films) (of all time|ever)|highest rated( movies| films)?)$/, { href: '#/top', name: 'Top 100', list: 'top' }],
   [/^(trending( now| movies| films)?|whats trending)$/, { name: 'Trending', list: 'trending' }], // only on Home, so no page
   [/^((popular|most popular|most watched) (movies|films)|whats popular)$/, { href: '#/browse?section=popular', name: 'Popular', list: 'popular' }],
+  [/^(popular|trending|most popular|most watched) (tv )?(shows|series)$/, { href: '#/browse?section=popular&type=tv', name: 'Popular shows', list: 'popular', tv: true }],
   [/^((what|which) (movie |film )?(to|should i|should we|can i|do i) watch( next| tonight| now| today)?|something to watch|surprise me|pick for me|(pick )?(a )?random (movie|film)|(movie|film) (picker|tonight))$/, { href: '#/tonight', name: 'Pick for me' }],
 ];
 /** The page these words name: { href, name, list }, or null. */
