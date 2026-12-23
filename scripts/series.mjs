@@ -50,7 +50,7 @@ const TOGETHER = {
   Chinatown: ['Q644987', 'Q961829'], 'Saturday Night Fever': ['Q47654', 'Q155458'], 'The Fugitive': ['Q156309', 'Q499535'], Yojimbo: ['Q20475', 'Q575014'], 'Wings of Desire': ['Q156911', 'Q657477'], 'Peter Pan': ['Q270470', 'Q610262'],
   'The Muppets': ['Q1518589', 'Q1218526', 'Q1214915', 'Q714721', 'Q1788520', 'Q1458649', 'Q550558', 'Q4120951'], Enthiran: ['Q283490', 'Q21095433'], 'Once Upon a Time in Hollywood': ['Q47300912', 'Q134236545'],
   'In the Heat of the Night': ['Q622240', 'Q2437383'], 'The Last Picture Show': ['Q1218959', 'Q1757908'], 'Monty Python': ['Q16403', 'Q25043'], 'Planet of the Apes': ['Q59534', 'Q469624'],
-  'Scooby-Doo': ['Q2275539', 'Q2607912'],
+  'Wallace & Gromit': ['Q1783701', 'Q1969617', 'Q400097', 'Q318428', 'Q501348', 'Q126390903'], 'Scooby-Doo': ['Q2275539', 'Q2607912'],
 };
 const COMMON = new Set('the and part with from movie film chapter volume three four five dead last first love night home life little world black white story death return house game blood great road secret king'.split(' '));
 const telling = (title) => norm(title).split(' ').filter((w) => w.length > 3 && !COMMON.has(w));
@@ -77,6 +77,13 @@ const NEITHER = /^(Godzilla, King|Godzilla vs|Ghidorah|Destroy All Monsters|Mick
 const inOne = (set) => list.some((s) => [...set].filter((f) => s.set.has(f)).length >= set.size / 2);
 const pairs = [...new Set(group.values())].filter((set) => !inOne(set) && [...set].some((f) => films.get(f).popularity > 30));
 list.push(...pairs.map((set) => { const ids = byDate(set); const name = nameFor(ids); return { id: ids[0], raw: CALLED[name] || name, set }; }).filter((s) => !NEITHER.test(s.raw)));
+
+// Toy Story is five films. The shorts and Christmas specials in between are for looking up, not for "Next" and "3 of 5". Wallace & Gromit are mostly shorts.
+const short = (f) => films.get(f).runtime > 0 && films.get(f).runtime < 45;
+for (const s of list) {
+  const long = [...s.set].filter((f) => !short(f));
+  if (long.length > 1 && long.length >= s.set.size / 2) s.set = new Set(long);
+}
 
 const out = list.map((s) => {
   const inOrder = [...s.set].sort((a, b) => films.get(a).date.localeCompare(films.get(b).date) || Number(a.slice(1)) - Number(b.slice(1)));
