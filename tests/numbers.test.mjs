@@ -35,3 +35,8 @@ test('what people call things for short', () => {
   assert.equal(writtenOut('got to believe'), '');
   assert.equal(writtenOut('constructor'), '');
 });
+
+test('brothers and sisters who work together are found by their surname', () => {
+  assert.deepEqual(['the coen brothers', 'Wachowskis', 'Duffer Bros'].map(writtenOut), ['coen', 'wachowski', 'duffer']);
+  assert.deepEqual(['coen', 'blood brothers', 'the brothers grimm'].map(writtenOut), ['', '', '']);
+});

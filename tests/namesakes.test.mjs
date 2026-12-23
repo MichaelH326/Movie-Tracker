@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { openDb } from '../server/db.mjs';
-import { buildPeople, characterName, departmentOf, personDetail, personId } from '../server/people.mjs';
+import { buildPeople, characterName, departmentOf, each, personDetail, personId } from '../server/people.mjs';
 import { note, shared } from '../scripts/ingest/namesakes.mjs';
 
 test('two people with one name keep their own pages', () => {
@@ -57,4 +57,12 @@ test('old links to someone now spelled another way still open', () => {
   assert.equal(personDetail(db, 'person:nobody', (r) => r), null);
   const moved = JSON.parse(readFileSync(new URL('../web/api/moved-people.json', import.meta.url), 'utf8'));
   for (const to of Object.values(moved)) assert.ok(!moved[to], `${to} leads on, maybe in a circle`);
+});
+
+test('two people credited under one name are two people', () => {
+  assert.deepEqual(each('Phil Lord and Christopher Miller'), ['Phil Lord', 'Christopher Miller']);
+  assert.deepEqual(each('Paolo and Vittorio Taviani'), ['Paolo Taviani', 'Vittorio Taviani']);
+  assert.deepEqual(each('Guido and Maurizio De Angelis'), ['Guido De Angelis', 'Maurizio De Angelis']);
+  assert.deepEqual(each('Coen brothers'), ['Joel Coen', 'Ethan Coen']);
+  for (const one of ['Huey Lewis and the News', 'Louis Cato and The Late Show Band!', 'Sly and Robbie', 'Siegfried & Roy', 'Princess Theodora of Greece and Denmark', '4 Poofs and a Piano', 'Ferdinand']) assert.deepEqual(each(one), [one]);
 });

@@ -64,6 +64,20 @@ export const characterName = (text = '') => {
 export const isCompany = (name = '') => /\b(Television|Pictures|Studios?|Productions?|Entertainment|Films?|Film4|Animation|Cine Vision|Film Festival)\b/.test(name)
   || /^(Netflix|HBO|BBC|TF1|NBC|CBS|ITV|Televisión Española|Roc-A-Fella Records|The (Walt Disney|Jim Henson) Company|Percept Picture Company|The Cannon Group|SHOWBOX Co\., Ltd\.)$/.test(name);
 
+// Two people under one name have no page of their own to go to.
+const DUOS = { 'Coen brothers': ['Joel Coen', 'Ethan Coen'], 'the Wachowskis': ['Lana Wachowski', 'Lilly Wachowski'], 'Russo brothers': ['Anthony Russo', 'Joe Russo'], 'Sherman Brothers': ['Robert B. Sherman', 'Richard M. Sherman'],
+  'The Hageman Brothers': ['Dan Hageman', 'Kevin Hageman'], 'Hughes brothers': ['Albert Hughes', 'Allen Hughes'], 'Safdie brothers': ['Josh Safdie', 'Benny Safdie'], 'Dardenne brothers': ['Jean-Pierre Dardenne', 'Luc Dardenne'],
+  'Pang brothers': ['Oxide Pang Chun', 'Danny Pang Phat'], 'Thomas brothers': ['Jim Thomas', 'John Thomas'], 'The Duffer Brothers': ['Matt Duffer', 'Ross Duffer'] };
+/** "Phil Lord and Christopher Miller" and "Paolo and Vittorio Taviani" are two people each. "Huey Lewis and the News" is a band. */
+export function each(name) {
+  if (DUOS[name]) return DUOS[name];
+  const two = /^(\p{Lu}\S*(?: \S+)*) and (\p{Lu}\S* \S.*)$/u.exec(name || '');
+  if (!two || /^(The|A) /.test(two[2])) return [name];
+  if (two[1].includes(' ')) return [two[1], two[2]];
+  return [`${two[1]} ${two[2].slice(two[2].indexOf(' ') + 1)}`, two[2]];
+}
+const wrong = (name) => isCompany(name) || each(name).length > 1;
+
 /** Rebuild people and credits from the catalog. Enrichment fields of existing people are kept. */
 export function buildPeople(db) {
   db.exec(PEOPLE_SCHEMA);
@@ -74,13 +88,14 @@ export function buildPeople(db) {
     const tidy = JSON.stringify(JSON.parse(cast_json).map((c) => (c.character ? { ...c, character: characterName(c.character) } : c)));
     if (tidy !== cast_json) recast.run(tidy, id);
   }
-  const withoutCompanies = db.prepare('UPDATE titles SET cast_json = ?, director = ?, extra = ? WHERE id = ?');
+  const recredit = db.prepare('UPDATE titles SET cast_json = ?, director = ?, extra = ? WHERE id = ?');
   for (const t of db.prepare('SELECT id, cast_json, director, extra FROM titles').all()) {
     const cast = JSON.parse(t.cast_json || '[]'), directors = (t.director || '').split(', '), extra = t.extra ? JSON.parse(t.extra) : {};
-    const people = (list) => list.filter((p) => !isCompany(p.name));
-    if (!cast.some((c) => isCompany(c.name)) && !directors.some(isCompany) && !extra.staff?.some((s) => isCompany(s.name))) continue;
+    if (![...cast, ...(extra.staff || [])].some((p) => wrong(p.name)) && !directors.some(wrong)) continue;
+    const people = (list) => list.flatMap((p) => (isCompany(p.name) ? [] : each(p.name).map((name) => ({ ...p, name }))))
+      .filter((p, i, all) => all.findIndex((o) => o.name === p.name && o.role === p.role && o.character === p.character) === i);
     if (extra.staff) extra.staff = people(extra.staff);
-    withoutCompanies.run(JSON.stringify(people(cast)), directors.filter((d) => !isCompany(d)).join(', '), t.extra ? JSON.stringify(extra) : t.extra, t.id);
+    recredit.run(JSON.stringify(people(cast)), [...new Set(directors.filter((d) => !isCompany(d)).flatMap(each))].join(', '), t.extra ? JSON.stringify(extra) : t.extra, t.id);
   }
 
   const people = new Map(); // id -> { name, score, credits, roles: Map, photo }

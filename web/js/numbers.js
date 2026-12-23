@@ -18,8 +18,12 @@ const SHORT = {
   rdj: 'robert downey jr', jlo: 'jennifer lopez', scarjo: 'scarlett johansson', srk: 'shah rukh khan', pta: 'paul thomas anderson',
   gbbo: 'the great british bake off', ofmd: 'our flag means death', bsg: 'battlestar galactica',
 };
-/** "himym", "lotr 2": written out, or ''. */
+// Each of them has a page of their own, found by their surname.
+const FAMILY = /^(?:the )?(coen|russo|wachowski|duffer|safdie|dardenne|taviani|farrelly|spierig|philippou|hughes|maysles|quay|hageman|sherman)s? ?(?:brothers|bros|sisters|siblings)?$/;
+/** "himym", "lotr 2", "the coen brothers": written out, or ''. */
 export function writtenOut(q) {
+  const family = FAMILY.exec(norm(q))?.[1];
+  if (family && family !== norm(q)) return family;
   const words = norm(q).split(' '), long = Object.hasOwn(SHORT, words[0]) && SHORT[words[0]];
   return long && (words.length === 1 || (words.length === 2 && valueOf(words[1]))) ? [long, ...words.slice(1)].join(' ') : '';
 }
