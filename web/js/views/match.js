@@ -75,7 +75,8 @@ export default async function match({ query }) {
       shared.length >= ENOUGH
         ? h('section.match-score', h('p.y-big', `${percent}%`), h('p.muted', `match, from ${shared.length} films you’ve both rated`))
         : h('p.muted', `You haven’t rated enough of the same films yet to say how well you match.`),
-      h('div.actions.match-actions', mine().size > 0 && h('button.btn', { type: 'button', onclick: () => send(mine()) }, icon('share'), 'Send mine back')),
+      h('div.actions.match-actions', mine().size > 0 && h('button.btn', { type: 'button', onclick: () => send(mine()) }, icon('share'), 'Send mine back'),
+        !mine().size && h('a.btn', { href: '#/start' }, 'Add films you’ve seen')),
       row('You both love', both, (a, b, m) => m.year),
       row('You disagree', apart, (a, b) => `You ${formatScore(a)}, ${name || 'they'} ${formatScore(b)}`),
       row(`${They} loves, and you haven’t seen`, tips, (a, b, m) => m.year),
