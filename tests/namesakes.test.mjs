@@ -26,6 +26,7 @@ test('two people with one name keep their own pages', () => {
 test('a director who also produces is a director', () => {
   assert.equal(departmentOf([['Production', 140], ['Directing', 36], ['Writing', 20]]), 'Directing'); // Steven Spielberg
   assert.equal(departmentOf([['Acting', 70], ['Directing', 6]]), 'Acting'); // Mel Gibson
+  assert.equal(departmentOf([['Acting', 8], ['Directing', 3], ['Writing', 5]]), 'Acting'); // Bruce Lee
   assert.equal(departmentOf([['Production', 90], ['Writing', 2]]), 'Production');
 });
 

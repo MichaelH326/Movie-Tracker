@@ -10,8 +10,8 @@ const ROLE_GROUP = {
 export const groupOf = (role) => ROLE_GROUP[role] || 'Crew';
 
 // What someone is known as. Directing a film is a year's work and producing one may be a phone call, so counted alike
-// Spielberg is a producer, Kurosawa a writer and Tarantino an actor. (web/js/api.js has the same.)
-const WEIGHT = { Directing: 3, Production: 0.5 };
+// Spielberg is a producer, Kurosawa a writer and Tarantino an actor. Much more, and Bruce Lee is a director. (web/js/api.js has the same.)
+const WEIGHT = { Directing: 2.5, Production: 0.5 };
 const weight = ([group, n]) => n * (WEIGHT[group] || 1);
 export const departmentOf = (roles) => roles.reduce((a, b) => (weight(b) > weight(a) ? b : a))[0];
 

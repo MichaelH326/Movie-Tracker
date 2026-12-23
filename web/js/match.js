@@ -182,5 +182,13 @@ export function fit(q, doc) {
 }
 /** Whether q fits a title's own name, rather than its director or cast. */
 export const fitsTitle = (q, media) => { const f = fit(q, titleDoc(media)); return f.strict > 0 || f.close > 0; };
-/** Whether the words are someone's name rather than a title: the best title doesn't have them in its own name. */
-export const isNameSearch = (q, items, people) => people.length > 0 && !(items.length && fitsTitle(q, items[0]));
+/**
+ * Whether the words are someone's name rather than a title: it's exactly theirs, and at most a little known film's too
+ * ("bruce lee" is a biopic), or the best title doesn't have them in its own name.
+ */
+export const isNameSearch = (q, items, people) => {
+  if (!people.length) return false;
+  const same = (name) => norm(name) === norm(q);
+  if (people.some((p) => same(p.name)) && !items.some((m) => same(m.title.replace(/^(the|an?) /i, '')) && m.popularity > 60)) return true;
+  return !(items.length && fitsTitle(q, items[0]));
+};
