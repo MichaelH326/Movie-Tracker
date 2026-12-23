@@ -47,6 +47,7 @@ export const icon = (name) => {
   const paths = {
     plus: 'M12 5v14M5 12h14',
     check: 'M5 12.5l4.5 4.5L19 7.5',
+    bookmark: 'M7 4h10v16l-5-4-5 4z',
     search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4.2-4.2',
     edit: 'M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4',
     heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
@@ -624,11 +625,11 @@ export function statusPicker(media, anchor, { onDone, onShare } = {}) {
   openPicker = menu;
 }
 
-/** On a search result: add the film to a list, or change the one it's on. Everywhere else a film is just its poster. */
+/** On a search result: add the film to a list, or change the one it's on. A tick means seen, as on posters; a bookmark, on another list. Everywhere else a film is just its poster. */
 export function addButton(media, { onAdd } = {}) {
   const entry = getEntry(media.id);
   return h(`button.icon-btn.add${entry ? '.added' : ''}`, { type: 'button', 'aria-haspopup': 'menu', 'aria-label': entry ? `${media.title}: ${statusLabel(entry.status, media.type)}. Change it` : `Add ${media.title}`,
-    onclick: (e) => { onAdd?.(); statusPicker(media, e.currentTarget); } }, icon(entry ? 'check' : 'plus'));
+    onclick: (e) => { onAdd?.(); statusPicker(media, e.currentTarget); } }, icon(!entry ? 'plus' : entry.status === 'completed' ? 'check' : 'bookmark'));
 }
 
 // ---------- one-tap watched & rating ----------
