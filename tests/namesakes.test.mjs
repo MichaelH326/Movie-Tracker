@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../server/db.mjs';
-import { buildPeople, departmentOf, personId } from '../server/people.mjs';
+import { buildPeople, characterName, departmentOf, personId } from '../server/people.mjs';
 import { note, shared } from '../scripts/ingest/namesakes.mjs';
 
 test('two people with one name keep their own pages', () => {
@@ -27,4 +27,10 @@ test('a director who also produces is a director', () => {
   assert.equal(departmentOf([['Production', 140], ['Directing', 36], ['Writing', 20]]), 'Directing'); // Steven Spielberg
   assert.equal(departmentOf([['Acting', 70], ['Directing', 6]]), 'Acting'); // Mel Gibson
   assert.equal(departmentOf([['Production', 90], ['Writing', 2]]), 'Production');
+});
+
+test('a character is a name, not the story', () => {
+  assert.equal(characterName('Komaram Bheem, a Gond tribal leader from Telangana who fought against the Nizam'), 'Komaram Bheem');
+  assert.equal(characterName('Bhargav, a student who later turns her best friend.[3]'), 'Bhargav');
+  assert.equal(characterName('Peter Parker / Spider-Man'), 'Peter Parker / Spider-Man');
 });

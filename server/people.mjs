@@ -51,11 +51,24 @@ CREATE INDEX IF NOT EXISTS credits_title ON credits(title_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS people_fts USING fts5(id UNINDEXED, name, tokenize = 'unicode61 remove_diacritics 2');
 `;
 
+/** "Komaram Bheem, a Gond tribal leader who …" → "Komaram Bheem": the rest is the plot, and often how it ends. */
+export const characterName = (text = '') => {
+  const name = text.replace(/\[\d+\]/g, '').trim();
+  const told = name.length > 60 || (name.length > 40 && /[,;] ([a-z]|.*['’]s )/.test(name)); // but "Georgiana Cavendish, Duchess of Devonshire" is a name
+  return told ? name.split(/[,;–—]| who | the last /)[0].trim().slice(0, 80) : name;
+};
+
 /** Rebuild people and credits from the catalog. Enrichment fields of existing people are kept. */
 export function buildPeople(db) {
   db.exec(PEOPLE_SCHEMA);
   // Names are divided by commas, so "George Tillman, Jr." would be two people.
   for (const jr of ['Jr.', 'Sr.']) db.prepare("UPDATE titles SET director = REPLACE(director, ', ' || ?1, ' ' || ?1) WHERE director LIKE '%, ' || ?1 || '%'").run(jr);
+  const recast = db.prepare('UPDATE titles SET cast_json = ? WHERE id = ?');
+  for (const { id, cast_json } of db.prepare("SELECT id, cast_json FROM titles WHERE type = 'movie' AND cast_json LIKE '%\"character\"%'").all()) {
+    const tidy = JSON.stringify(JSON.parse(cast_json).map((c) => (c.character ? { ...c, character: characterName(c.character) } : c)));
+    if (tidy !== cast_json) recast.run(tidy, id);
+  }
+
   const people = new Map(); // id -> { name, score, credits, roles: Map, photo }
   const credits = [];
   const add = (who, name, titleId, role, character, ord, popularity, photo) => {
