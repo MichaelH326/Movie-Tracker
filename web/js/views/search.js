@@ -26,20 +26,24 @@ export default async function search({ query }) {
   if (like || (who && !(await filmsOfKind(q)))) q = like || who; // "movies with zombies" is a kind of film
   const name = writtenOut(q) || q; // "lotr"
   const showing = hiddenShow(name), naming = seriesNamed(name), kindly = filmsOfKind(q), listed = checklistNamed(q);
+  const topic = topicOf(q), subject = topic && !(await kindly) && !(await listed) ? topic : null;
+  if (subject) { // these need no search by name
+    const page = subject.told ? await filmsAbout(subject, q, types) : await filmsOf(subject.topic, q);
+    if (page) return page;
+  }
   let { items, people, close, missing } = await searchApi(q, { types }).catch((err) => mine(q, err));
   const kind = missing ? null : await kindly, studio = await listed;
   if (studio && close) { items = []; people = []; close = false; } // nothing else is called "ghibli"
-  const subject = !kind && !studio && !missing && topicOf(q);
   // "Tarantino movies" are someone's, and Scary Movie is a name.
   const named = subject && items.some((m) => norm(m.title).startsWith(norm(q).replace(/s$/, ''))), theirs = subject && !named && isNameSearch(subject.topic, items, people);
   if (theirs) ({ items, people, close } = await searchApi(subject.topic, { types }).catch(() => ({ items, people, close })));
-  if (subject && !named && !theirs) {
-    const page = (!subject.told && await filmsOf(subject.topic, q)) || await filmsAbout(subject, q, types);
+  if (subject && !subject.told && !missing && !named && !theirs) {
+    const page = await filmsAbout(subject, q, types);
     if (page) return page;
   }
   if (kind && !kind.films && (close || !items.length)) kind.films = await kind.load(); // nothing is called "2026"
   // "Horror movies" is a kind of film, whatever else has those words in its name.
-  if (kind?.films) { items = items.filter((m) => norm(m.title).startsWith(norm(q).replace(/s$/, ''))); // but Scary Movie is a name, too
+  if (kind?.films) { items = items.filter((m) => norm(m.title).startsWith(norm(q).replace(/^the |s$/g, ''))); // but Scary Movie is a name, too
     people = []; close = false;
   }
   // Asked at the same time, so it's rarely late; when it is, films you can see now matter more.
