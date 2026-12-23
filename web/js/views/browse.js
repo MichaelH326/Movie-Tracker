@@ -1,9 +1,8 @@
-// Browse, after AniList's search page: a labelled filter bar (genre, year, status, sort, format), active-filter
-// chips, then either section rows or a results grid. Finding something by name is the search box's job (search.js).
+// All films as one wall of posters, narrowed by the filters behind one button. Finding something by name is the search
+// box's job (search.js).
 import { getSettings } from '../store.js';
-import { h, icon, shelf, card, cardGrid, loadPages, showMore } from '../ui.js';
-import { genreTile, varied } from './genres.js';
-import { sectionsFor, sortsFor, section, genres, discover, provider } from '../api.js';
+import { h, icon, card, cardGrid, loadPages, showMore } from '../ui.js';
+import { sectionsFor, sortsFor, section, genres, discover } from '../api.js';
 
 /** Movies | Shows switch, shown only when shows are enabled. */
 export function typeSwitch(current, hrefFor) {
@@ -69,50 +68,21 @@ export default async function browse({ query }) {
       field('Status', select('status', status, STATUS[type], 'Any status')),
       field('Sort', select('sort', sort, sortsFor(type), 'Popularity'))));
 
-  const chips = active.length ? h('div.active-filters', active.map(([k, label]) => h('a.filter-chip', { href: href({ [k]: '', page: '' }), title: 'Remove filter' }, label, icon('x'))),
-    h('a.clear-all', { href: href({ genre: '', year: '', decade: '', status: '', sort: '', page: '' }) }, 'Clear all')) : null;
+  const chips = active.length ? h('div.active-filters', active.map(([k, label]) => h('a.filter-chip', { href: href({ [k]: '', page: '' }), title: 'Remove filter' }, label, icon('x')))) : null;
 
-  const root = h('div.page.browse', h('header.page-head', h('h1', 'Browse'), typeSwitch(type, (t) => href({ type: t, genre: '', page: '' })),
-    h('button.btn-ghost.small.filter-toggle', { type: 'button', 'aria-expanded': String(filtersOpen), onclick: (e) => {
+  const part = sectionKey ? sectionsFor(type).find((s) => s.key === sectionKey)?.title : '';
+  const root = h('div.page.browse', h('header.page-head', h('h1', part || (type === 'tv' ? 'All shows' : 'All movies')),
+    typeSwitch(type, (t) => href({ type: t, genre: '', section: '', page: '' })),
+    h('button.icon-btn.filter-toggle', { type: 'button', 'aria-label': 'Filter and sort', 'aria-expanded': String(filtersOpen), onclick: (e) => {
       filtersOpen = bar.classList.toggle('open');
       e.currentTarget.setAttribute('aria-expanded', String(filtersOpen));
-    } }, icon('filter'), 'Filters')),
-    bar, chips);
-  // With no filters, Browse opens with the genres; decades are in the Year filter.
-  const filtered = genre || sort || year || decade || status || sectionKey;
-  if (!filtered) {
-    const tq = type === 'tv' ? '?type=tv' : '';
-    const broad = gs.filter((g) => g.kind !== 'subgenre' && (g.count ?? 1)).sort((a, b) => (b.count || 0) - (a.count || 0));
-    if (broad.length) root.append(h('section.shelf',
-      h('header.shelf-head', h('h2', 'Genres'), h('a.more', { href: `#/genres${tq}` }, 'View all', icon('chevron'))),
-      h('div.rail-body', h('div.rail-track.genre-track', varied(broad).map((g) => genreTile(g, type))))));
-  } // h() skips null children
-
-  if (genre || sort || year || decade || status || sectionKey) {
-    const load = (page) => (sectionKey
-      ? section(type, sectionKey, page)
-      : discover(type, { genre, sort: sort || sortsFor(type)[0][0], page, year, decade, status }));
-    const res = await loadPages(load, query.page);
-    const grid = cardGrid(res.items, 'No titles match these filters.');
-    const title = sectionKey ? sectionsFor(type).find((s) => s.key === sectionKey)?.title : null;
-    // append() would print null/false, so drop the parts that don't apply.
-    root.append(...[
-      title && h('h2.section-title', title),
-      res.total > 1 && h('p.result-count', `${res.total.toLocaleString()} titles`),
-      grid,
-      showMore({ ...res, load, add: (items) => grid.append(...items.map(card)), hrefFor: (page) => href({ page }) }),
-    ].filter(Boolean));
-    return root;
-  }
-
-  if (provider() === 'demo') {
-    root.append(cardGrid((await section(type, 'popular')).items));
-    return root;
-  }
-  const secs = sectionsFor(type);
-  const results = await Promise.allSettled(secs.map((s) => section(type, s.key)));
-  results.forEach((r, i) => {
-    if (r.status === 'fulfilled') root.append(shelf(secs[i].title, r.value.items, href({ section: secs[i].key })));
-  });
+    } }, icon('filter'))),
+  bar, chips);
+  const load = (page) => (sectionKey
+    ? section(type, sectionKey, page)
+    : discover(type, { genre, sort: sort || sortsFor(type)[0][0], page, year, decade, status }));
+  const res = await loadPages(load, query.page);
+  const grid = cardGrid(res.items, 'No titles match these filters.');
+  root.append(grid, showMore({ ...res, load, add: (items) => grid.append(...items.map((m) => card(m))), hrefFor: (page) => href({ page }) }) || '');
   return root;
 }

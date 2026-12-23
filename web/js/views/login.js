@@ -1,22 +1,21 @@
 // The sign-in page. New visitors see it once; after that it's behind Settings. Signing in stays optional: the way past it
 // is always there, and a library that's already on this device is never touched before the person agrees.
 import { getSync, getDevice, librarySize } from '../store.js';
-import { h, icon, poster, toast } from '../ui.js';
-import { section } from '../api.js';
-import { tint } from '../tint.js';
+import { h, toast } from '../ui.js';
 import { joinAccount, lookUpAccount, syncStatus } from '../sync.js';
-import { loadFirebase, withGoogle, backFromGoogle, withEmail, resetPassword, signOutHere, homeScreenApp } from '../account.js';
+import { loadFirebase, withGoogle, backFromGoogle, leftForGoogle, forgetGoogle, withEmail, resetPassword, signOutHere, homeScreenApp } from '../account.js';
 import { titles } from './sync.js';
 import { action, explain, messageLine } from './account.js';
 
 // Kept outside the view: the page can be drawn again halfway, and what someone typed has to survive that.
-let step = '';                             // '' | 'new' | 'reset' | 'confirm'
+let step = '';                             // '' | 'email' | 'new' | 'reset' | 'confirm'
 let typed = { email: '', password: '' };
 let found = null;                          // { user, there }: signed in, waiting for a yes to combine two libraries
 let sent = false;                          // the link for a new password
 
 export default async function login({ query }) {
   const leave = () => {
+    forgetGoogle();
     step = ''; found = null; sent = false; typed = { email: '', password: '' };
     location.replace(query.from === 'settings' ? '#/settings?at=sync' : '#/');
   };
@@ -24,29 +23,13 @@ export default async function login({ query }) {
   loadFirebase().catch(() => {});
 
   const side = h('div.login-main');
-  const root = h('div.login.film', h('div.login-art', { 'aria-hidden': 'true' }), side);
+  const root = h('div.login', side);
   const draw = () => {
     if (side.childElementCount && !root.isConnected) { window.dispatchEvent(new Event('kinora:redraw')); return; } // the page was drawn again meanwhile
     side.replaceChildren(h('p.login-brand', h('span.brand-mark', { 'aria-hidden': 'true' }), 'Kinora'), ...(step === 'confirm' && found ? confirm(draw, leave) : step === 'reset' ? reset(draw) : signIn(draw, leave, query.from)).filter(Boolean));
   };
   draw();
-  posters(root);
   return root;
-}
-
-/** A fan of posters, as in the deck on Home. The page works without it, so it isn't waited for. */
-async function posters(root) {
-  const { items = [] } = await section('movie', 'popular').catch(() => ({})) || {};
-  const shown = items.filter((m) => m.poster).slice(0, 5);
-  if (!shown.length) return;
-  const stage = h('div.deck-stage', shown.map((m, i) => {
-    const card = h('div.deck-card', poster(m, 'lg'));
-    card.style.setProperty('--depth', i);
-    card.style.zIndex = String(50 - i);
-    return card;
-  }));
-  root.querySelector('.login-art').append(stage);
-  tint(root, shown[0].poster);
 }
 
 function signIn(draw, leave, from) {
@@ -58,12 +41,12 @@ function signIn(draw, leave, from) {
     return h('label.login-field', h('span', attrs.label), input);
   };
 
-  const google = action(homeScreenApp() ? 'btn-ghost' : 'btn', [googleMark(), 'Continue with Google'], say, async () => {
+  const google = action('btn', [googleMark(), 'Continue with Google'], say, async () => {
     say(backFromGoogle('signin') ? 'Signing in…' : 'Opening Google…');
     await arrive(await withGoogle(`#/signin${from === 'settings' ? '?from=settings' : ''}`), draw, leave, say);
   });
   if (backFromGoogle('signin')) google.click(); // carries on where they left
-  const submit = h(homeScreenApp() ? 'button.btn' : 'button.btn-ghost', { type: 'submit' }, create ? 'Create account' : 'Sign in');
+  const submit = h('button.btn', { type: 'submit' }, create ? 'Create account' : 'Sign in');
   const form = h('form.login-form', { onsubmit: async (e) => {
     e.preventDefault();
     submit.disabled = true;
@@ -74,22 +57,27 @@ function signIn(draw, leave, from) {
   field('email', { label: 'Email', type: 'email', autocomplete: 'username' }),
   field('password', { label: create ? 'Choose a password' : 'Password', type: 'password', autocomplete: create ? 'new-password' : 'current-password' }),
   submit);
-  const or = () => h('p.login-or', 'or');
   const again = getSync()?.account && getSync().email;
 
+  // One way in at a time. Google's page may not find its way back to a home screen app, so there email comes first.
+  // The same after a trip to Google that brought no answer.
+  const failed = !backFromGoogle('signin') && leftForGoogle();
+  const byEmail = create || step === 'email' || (step !== 'google' && (homeScreenApp() || failed));
   return [
-    h('h1', create ? 'Create your account' : again ? 'Welcome back' : 'Your movies, on every device'),
-    h('p.login-lead', again ? `Sign in as ${again} to carry on syncing.` : 'Your library, ratings and notes are kept in your account, and are the same everywhere you sign in.'),
-    // Google's page may not find its way back to a home screen app, so there email comes first.
-    ...(homeScreenApp() ? [form, or(), google, h('p.small.muted', 'If Google doesn’t come back to Kinora, use your email. Signed up with Google? Open Kinora in Safari first and add a password in Settings, under Manage account.')]
-      : [google, or(), form]),
+    h('h1.title', create ? 'Create your account' : again ? 'Welcome back' : 'Your movies, on every device'),
+    h('p.muted', failed && byEmail ? (create ? 'Google didn’t work? Choose a password here instead.' : 'Google didn’t work? Use your email and a password instead. If you’re new, create an account below.') : again ? `Sign in as ${again} to carry on syncing.` : 'Sign in to keep your library safe and the same everywhere.'),
+    byEmail ? form : google,
+    homeScreenApp() && !byEmail && h('p.small.muted', 'If Google doesn’t come back to Kinora, use your email. Signed up with Google? Open Kinora in Safari first and add a password in Settings, under Manage account.'),
     message,
-    h('p.login-links',
-      h('button.text-btn', { type: 'button', onclick: go(create ? '' : 'new') }, create ? 'I already have an account' : 'Create an account'),
-      !create && h('button.text-btn', { type: 'button', onclick: go('reset') }, 'Forgot password?')),
+    h('div.login-links',
+      byEmail ? [
+        h('button.btn-text', { type: 'button', onclick: go(create ? 'email' : 'new') }, create ? 'I already have an account' : 'Create an account'),
+        !create && h('button.btn-text', { type: 'button', onclick: go('reset') }, 'Forgot password?'),
+        h('button.btn-text', { type: 'button', onclick: go('google') }, 'Use Google instead')]
+        : h('button.btn-text', { type: 'button', onclick: go('email') }, 'Use email instead')),
     h('div.login-skip',
-      h('button.btn-ghost', { type: 'button', onclick: leave }, 'Continue without an account'),
-      h('p.small.muted', here ? `Your ${titles(here)} stay on this device either way.` : 'Your library is then saved in this browser. You can sign in later in Settings.')),
+      h('button.btn-text', { type: 'button', onclick: leave }, 'Continue without an account'),
+      h('p.small.muted', here ? `Your ${titles(here)} stay on this device either way.` : 'Your library is then saved only in this browser.')),
   ];
 }
 
@@ -99,15 +87,15 @@ function reset(draw) {
   const submit = h('button.btn', { type: 'submit' }, sent ? 'Send it again' : 'Send me a link');
   if (sent) say('If that email has an account, the link is on its way. Look in your spam folder too.');
   return [
-    h('h1', 'Choose a new password'),
-    h('p.login-lead', 'We’ll email you a link. Open it, choose a password, then come back here to sign in.'),
+    h('h1.title', 'Choose a new password'),
+    h('p.muted', 'We’ll email you a link. Open it, choose a password, then come back here to sign in.'),
     h('form.login-form', { onsubmit: async (e) => {
       e.preventDefault();
       submit.disabled = true;
       try { await resetPassword(typed.email.trim()); sent = true; draw(); } catch (err) { say(explain(err), true); } finally { submit.disabled = false; }
     } }, h('label.login-field', h('span', 'Email'), input), submit),
     message,
-    h('p.login-links', h('button.text-btn', { type: 'button', onclick: () => { step = ''; sent = false; draw(); } }, 'Back to sign in')),
+    h('p.login-links', h('button.btn-text', { type: 'button', onclick: () => { step = 'email'; sent = false; draw(); } }, 'Back to sign in')),
   ];
 }
 
@@ -138,8 +126,8 @@ function confirm(draw, leave) {
   const [message, say] = messageLine();
   const other = lastAccount && lastAccount !== user.uid;
   return [
-    h('h1', there ? 'Combine your libraries?' : 'Save this library?'),
-    h('p.login-lead', `You’re signed in as ${user.email}. `, there ? `Your account has ${titles(there)} and this device has ${here.toLocaleString()}. They’ll be combined. If a title is in both, the one you changed last is kept.`
+    h('h1.title', there ? 'Combine your libraries?' : 'Save this library?'),
+    h('p.muted', `You’re signed in as ${user.email}. `, there ? `Your account has ${titles(there)} and this device has ${here.toLocaleString()}. They’ll be combined. If a title is in both, the one you changed last is kept.`
       : `The ${titles(here)} on this device will be saved to your account.`),
     other && h('p', 'This device’s library was last synced with a different account. If it isn’t yours, cancel and clear it in Settings first.'),
     h('div.login-form',

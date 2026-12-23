@@ -88,6 +88,11 @@ export async function goToGoogle(task, page, { email = '', drive: withDrive = fa
   })}`);
   return new Promise(() => {}); // the button stays pressed while the page changes
 }
+/** Whether someone went to Google a moment ago to sign in and came back without an answer: with Back, off an error page, say. */
+export function leftForGoogle() {
+  try { const left = JSON.parse(localStorage.getItem(LEFT)); return left?.task === 'signin' && Date.now() - left.at < TASK_TIME; } catch { return false; }
+}
+export const forgetGoogle = () => { try { localStorage.removeItem(LEFT); } catch { /* nothing to forget */ } };
 /** Back from Google: takes the proof out of the address and goes to the page that asked. main.js calls this first thing. */
 export function arriveFromGoogle() {
   const answer = new URLSearchParams(location.hash.slice(1));

@@ -33,8 +33,8 @@ export function syncSection(redraw, { heading = true } = {}) {
     const s = getSync();
     if (s?.account) return accountOn(redraw);
     if (s) return [...on(redraw), accountsHere() && moveToAccount()];
-    if (accountsHere() && !withCode && !entering) return [ended(draw), h('p.muted', 'Sign in and your library, ratings, notes and preferences follow you to every device. They’re stored on Kinora’s server as well as here.'), h('div.row', h('a.btn', { href: '#/signin?from=settings' }, 'Sign in'),
-      hasServer() && h('button.btn-ghost', { type: 'button', onclick: () => { withCode = true; draw(); } }, 'Use a sync code'))];
+    if (accountsHere() && !withCode && !entering) return [ended(draw), h('p.muted', 'Sign in to keep your library safe and the same on every device.'), h('div.row', h('a.btn', { href: '#/signin?from=settings' }, 'Sign in'),
+      hasServer() && h('button.btn-text', { type: 'button', onclick: () => { withCode = true; draw(); } }, 'Use a sync code'))];
     return off(redraw, entering, show, accountsHere() && (() => { withCode = false; setInvitation(''); show(false); }));
   };
   draw();

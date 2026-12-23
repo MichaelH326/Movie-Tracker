@@ -1,137 +1,92 @@
-// Home answers "what do I watch next?": what you left unfinished, then what you've planned, then a few suggestions.
-// Lists of everything (genres, coming soon, rankings) live on Browse and Top 100.
-import { getEntries, getEntry, saveEntry, getSettings, librarySize, getDevice, getSync, updateDevice, statusLabel } from '../store.js';
-import { h, icon, poster, titleHref, shelf, metaLine, progressBar, plusOne, episodesSeen, planButton, markWatched, ratePrompt, onImageFail, change } from '../ui.js';
-import { deck } from '../deck.js';
+// Home answers one question, "what do I watch next?": your next films to swipe through, and a row of ideas under them.
+// Everything there is to look through (new films, genres, rankings, people) is on Search.
+import { getEntries, getEntry, getSettings, librarySize, getSync } from '../store.js';
+import { h, icon, poster, titleHref, shelf, cardGrid, metaLine, episodesSeen } from '../ui.js';
 import { section, provider, top, trending, details } from '../api.js';
 import { accountsHere } from '../account.js';
+
+let place = { id: '', at: 0 }; // which of your next films is in the middle; kept while you're in the app
 
 export default async function home() {
   const { showsEnabled } = getSettings();
   const demo = provider() === 'demo';
   const entries = getEntries();
   const byUpdated = (a, b) => b.updatedAt - a.updatedAt;
-  const planning = entries.filter((e) => e.status === 'planning').sort((a, b) => b.createdAt - a.createdAt);
-  // Unfinished: anything you're watching, then films you've just watched but not rated. Only recent ones, because an
-  // imported library can hold hundreds of unrated films.
-  const unfinished = [
-    ...entries.filter((e) => e.status === 'watching').sort(byUpdated).slice(0, 6),
-    ...entries.filter((e) => e.status === 'completed' && !e.score && Date.now() - e.updatedAt < 30 * 864e5).sort(byUpdated).slice(0, 2),
-  ];
+  // What you've started comes before what you've planned.
+  const next = [
+    ...entries.filter((e) => e.status === 'watching').sort(byUpdated),
+    ...entries.filter((e) => e.status === 'planning' && !(e.media.year > new Date().getFullYear())).sort((a, b) => b.createdAt - a.createdAt),
+  ].slice(0, 20); // the whole list is in Library
 
-  // What you rated highly most recently decides the first suggestions.
+  // Ideas follow what you rated highly most recently, then what everyone is watching.
   const loved = entries.filter((e) => e.status === 'completed' && (e.score >= 80 || e.favorite))
-    .sort((a, b) => (b.finishedAt || '').localeCompare(a.finishedAt || '') || byUpdated(a, b)).slice(0, 3);
-
-  const [popular, recent, shows, best, hot, ...similar] = await Promise.all([
+    .sort((a, b) => (b.finishedAt || '').localeCompare(a.finishedAt || '') || byUpdated(a, b)).slice(0, 4);
+  const [popular, hot, best, shows, ...similar] = await Promise.all([
     section('movie', 'popular').catch(() => null),
-    demo ? null : section('movie', 'recent').catch(() => null),
+    demo ? null : trending('movie').catch(() => null), // recent Wikipedia pageviews
+    loved.length ? top('movie', 'rated').catch(() => null) : null,
     showsEnabled && !demo ? section('tv', 'popular').catch(() => null) : null,
-    top('movie', 'rated').catch(() => null),
-    demo ? null : trending('movie').catch(() => null), // recent Wikipedia pageviews; replaces all-time popularity when available
     ...loved.map((e) => details(e.id).then((d) => d.recommendations || []).catch(() => [])),
   ]);
-  const leading = hot || popular?.items || [];
-
-  // Suggestions are for something new, so titles already in your library aren't featured. One you've just added stays
-  // until you come back, so the card doesn't vanish under your finger.
-  const known = (m) => { const e = getEntry(m.id); return e && Date.now() - e.updatedAt > 36e5 ? e.status : ''; };
-  const fits = (m) => m.overview && m.poster && !known(m);
-  const shown = new Set();
-  const take = (items, why, n) => items.filter((m) => fits(m) && !shown.has(m.id)).slice(0, n).map((m) => { shown.add(m.id); return [m, why(m)]; });
-  const personal = loved.flatMap((e, i) => take(similar[i], () => `Because you liked ${e.media.title}`, loved.length > 1 ? 1 : 2));
-  const general = take(leading, (m) => (hot ? `Trending #${hot.indexOf(m) + 1}` : 'Popular'), personal.length ? 3 : 5);
-  const picks = (best?.items || []).filter((m) => fits(m) && !shown.has(m.id));
-  const critics = take(picks.slice(new Date().getDate() % 5), () => 'Critics’ pick', 1);
-  // Taken in turn, so yours and everyone's sit side by side.
-  const featured = [];
-  for (const lists = [personal, general, critics].map((l) => [...l]); lists.some((l) => l.length);) for (const l of lists) if (l.length) featured.push(l.shift());
-
-  // Rows show real posters first; the generated stand-ins are for lists where every title matters.
-  const row = (items = []) => {
-    const fresh = items.filter((m) => !shown.has(m.id));
-    const unseen = fresh.filter((m) => !['completed', 'dropped'].includes(known(m)));
-    const rest = unseen.length >= 8 ? unseen : fresh;
-    const withArt = rest.filter((m) => m.poster);
-    return withArt.length >= 8 ? withArt : rest;
-  };
+  // A film you've just added stays in the row until you come back, so it doesn't vanish under your finger.
+  const known = (m) => { const e = getEntry(m.id); return e && Date.now() - e.updatedAt > 36e5; };
+  const ideas = new Map();
+  const lists = [...similar, hot || popular?.items || [], shows?.items || [], best?.items || []].map((l) => l.filter((m) => m.poster && !known(m)));
+  for (let i = 0; ideas.size < 20 && lists.some((l) => l[i]); i++) for (const l of lists) if (l[i]) ideas.set(l[i].id, l[i]); // in turn, so yours and everyone's mix
 
   const page = h('div.page.home', h('h1.sr-only', 'Home'));
-  if (demo) {
-    page.append(h('div.notice', h('div', h('strong', 'Demo catalog. '), 'Showing a small built-in set of titles. Connect a Kinora catalog server in Settings to browse everything.'),
-      h('a.btn-ghost.small', { href: '#/settings' }, 'Settings')));
+  if (!librarySize()) {
+    page.append(welcome(), h('section.shelf', h('header.shelf-head', h('h2', 'Popular')), cardGrid([...ideas.values()].slice(0, 18))));
+    return page;
   }
-  const first = !librarySize() && !getDevice().welcomeClosed;
-  if (first) page.append(welcome());
-  if (unfinished.length) {
-    page.append(h('section.shelf',
-      h('header.shelf-head', h('h2', 'Pick up where you left off')),
-      h('div.continue', unfinished.map(continueItem))));
-  }
-  // The lead: your own plans or, until there are any, the suggestions.
-  const lead = planning.length ? deck({ title: 'Up next', href: '#/list?status=planning', items: planning.map((e) => ({ media: e.media, line: metaLine(e.media), action: planned })) })
-    : featured.length ? deck({ title: 'Something new', items: featured.map(([m, why]) => ({ media: m, line: `${why} ⋅ ${metaLine(m)}`, action: (x) => planButton(x) })) }) : null;
-  if (planning.length && featured.length) page.append(featuredRow(featured));
-  page.append(shelf(hot ? 'Trending now' : 'Popular', row(leading), '#/browse?section=popular'));
-  if (shows?.items) page.append(shelf('Popular shows', row(shows.items), '#/browse?type=tv&section=popular'));
-  if (recent?.items) page.append(shelf('New releases', row(recent.items), '#/browse?section=recent'));
-  if (lead && first) page.firstElementChild.nextElementSibling.after(lead);
-  return lead && !first ? h('div', lead, page) : page;
+  if (next.length) page.append(upNext(next));
+  page.append(shelf(loved.length ? 'For you' : 'Popular', [...ideas.values()]));
+  return page;
 }
 
-/** The next step for something you've planned: a film gets watched, a show gets started. */
-function planned(m) {
-  if (m.type === 'tv') return h('button.btn', { type: 'button', onclick: () => change(m, () => saveEntry(m, { status: 'watching' }), `${m.title}: ${statusLabel('watching', 'tv')}`) }, icon('play'), 'Start watching');
-  if (m.year > new Date().getFullYear()) return h('a.btn-ghost', { href: titleHref(m) }, 'Not out yet');
-  return h('button.btn', { type: 'button', onclick: () => markWatched(m) }, icon('check'), 'Watched');
+/** Your next films side by side. The one in the middle is large, with its name under it; its own page has the rest. */
+function upNext(list) {
+  // A film that has been watched meanwhile is gone from the list, so the one after it takes its place.
+  const found = list.findIndex((e) => e.id === place.id);
+  let at = found >= 0 ? found : Math.min(place.at, list.length - 1);
+  const items = list.map((e, i) => h('a.next-art', {
+    href: titleHref(e.media), 'aria-label': e.media.title,
+    onclick: (ev) => { if (i !== at) { ev.preventDefault(); show(i); } }, // one at the side comes to the middle first
+    onfocus: () => { if (i !== at && items[i].matches(':focus-visible')) show(i); },
+  }, poster(e.media, 'lg')));
+  const track = h('div.next-track', items);
+  const about = h('div.next-about', { 'aria-live': 'polite' });
+  const middle = (el) => el.offsetLeft + el.offsetWidth / 2 - track.clientWidth / 2;
+  const show = (i, behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') => track.scrollTo({ left: middle(items[i]), behavior });
+  const arrow = (dir, cls, label) => h(`button.icon-btn.ring.next-arrow${cls}`, { type: 'button', 'aria-label': label, onclick: () => show(Math.max(0, Math.min(list.length - 1, at + dir))) }, icon('chevron'));
+  const back = arrow(-1, '.back', 'Previous film'), ahead = arrow(1, '.ahead', 'Next film');
+  const draw = () => {
+    const e = list[at], m = e.media;
+    place = { id: e.id, at };
+    items.forEach((el, i) => el.classList.toggle('on', i === at));
+    back.disabled = at === 0;
+    ahead.disabled = at === list.length - 1;
+    about.replaceChildren(
+      h('h2.title', h('a', { href: titleHref(m) }, m.title)),
+      h('p.facts', m.type === 'tv' && e.status === 'watching' ? episodesSeen(e) : metaLine(m)));
+  };
+  track.addEventListener('scroll', () => {
+    const near = items.reduce((best, el, i) => (Math.abs(middle(el) - track.scrollLeft) < Math.abs(middle(items[best]) - track.scrollLeft) ? i : best), 0);
+    if (near !== at) { at = near; draw(); }
+  }, { passive: true });
+  draw();
+  requestAnimationFrame(() => show(at, 'instant'));
+  return h('section.next', { 'aria-label': 'Up next' },
+    h('div.next-stage', track, list.length > 1 && [back, ahead]),
+    about);
 }
 
-/** A featured poster; the image host sometimes refuses a burst of requests, so a failed one is tried again. */
-function art(m) {
-  const img = h('img', { src: m.poster, alt: '' });
-  onImageFail(img, () => { img.style.visibility = 'hidden'; });
-  return img;
-}
-
-/** First visit, while the library is empty: what Kinora is for, and the two ways to start. */
+/** First visit, while the library is empty: what Kinora is for, and how to start. */
 function welcome() {
-  return h('section.welcome', { 'aria-labelledby': 'welcome-title' },
-    h('div.welcome-copy',
-      h('h1#welcome-title', 'Keep track of the movies you watch'),
-      h('p', 'Add a movie, or bring your history from Letterboxd or IMDb. ', ...(getSync()?.account ? ['Everything is saved to your account.']
-        : accountsHere() ? ['No account needed, but ', h('a', { href: '#/signin' }, 'sign in'), ' and your library follows you to every device.']
-          : ['No account: your library is saved in this browser only. ', h('a', { href: '#/settings?at=backup' }, 'How that works')]))),
-    h('div.welcome-actions',
-      h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:search')) }, 'Add a movie'),
-      h('a.btn-ghost', { href: '#/settings?at=import' }, 'Import my list')),
-    h('button.icon-btn.welcome-close', { type: 'button', 'aria-label': 'Close welcome', onclick: () => updateDevice({ welcomeClosed: true }) }, icon('x')));
-}
-
-/** One unfinished title and the single thing left to do with it. */
-function continueItem(e) {
-  const m = e.media;
-  const toRate = e.status === 'completed';
-  return h('div.continue-item',
-    h('a.continue-art', { href: titleHref(m), tabIndex: -1, 'aria-hidden': 'true' }, poster(m, 'sm')),
-    h('div.continue-body',
-      h('a.continue-title', { href: titleHref(m) }, m.title),
-      h('div.muted.small', toRate ? 'Watched, not rated yet' : m.type === 'tv' ? episodesSeen(e) : metaLine(m)),
-      m.type === 'tv' && !toRate ? h('div.continue-progress', progressBar(e)) : null),
-    toRate ? h('button.btn-ghost.small', { type: 'button', onclick: () => ratePrompt(m) }, icon('star'), 'Rate')
-      : m.type === 'tv' ? plusOne(e)
-        : h('button.btn-ghost.small', { type: 'button', onclick: () => markWatched(m) }, icon('check'), 'Watched'));
-}
-
-/** Suggestions with enough to decide on: poster, why it's here, and what it's about. The same card on every screen. */
-function featuredRow(items) {
-  return h('section.shelf',
-    h('header.shelf-head', h('h2', 'Something new')),
-    h('div.feature-track', items.map(([m, why]) => h('article.feature',
-      h('a.feature-poster', { href: titleHref(m), tabIndex: -1, 'aria-hidden': 'true' }, art(m)),
-      h('div.feature-copy',
-        h('div.feature-why', why),
-        h('a.feature-title', { href: titleHref(m) }, m.title),
-        h('div.muted.small', metaLine(m)),
-        h('p.feature-text', m.overview),
-        planButton(m))))));
+  return h('section.welcome',
+    h('h2.title', 'Keep track of the movies you watch'),
+    h('div.actions',
+      h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:search')) }, 'Find a movie'),
+      h('a.btn-text', { href: '#/settings?at=import' }, 'Import my list')),
+    !getSync()?.account && accountsHere() && h('p.muted.small', h('a.link', { href: '#/signin' }, 'Sign in'), ' to keep your library on every device.'));
 }

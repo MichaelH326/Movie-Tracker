@@ -1,4 +1,4 @@
-import { subscribe, getSettings, getSync, getDevice, librarySize, updateDevice } from './store.js';
+import { subscribe, getSettings, getSync, getDevice, librarySize, updateDevice, backupDue } from './store.js';
 import { h, icon, loading, errorBox, emptyState } from './ui.js';
 import { findByImdb, provider, init as initCatalog } from './api.js';
 import { arriveOnHttps, leaveHttp } from './move.js';
@@ -20,12 +20,12 @@ import genresView, { genreView } from './views/genres.js';
 
 const routes = [
   [/^\/?$/, home, 'home'],
-  [/^\/browse$/, browse, 'browse'],
-  [/^\/genres$/, genresView, 'browse'],
-  [/^\/genre\/([^/]+)$/, genreView, 'browse'],
-  [/^\/top$/, topView, 'top'],
-  [/^\/people$/, peopleView, 'people'],
-  [/^\/person\/(person:[a-z0-9-]+)$/, personView, 'people'],
+  [/^\/browse$/, browse, 'search'],
+  [/^\/genres$/, genresView, 'search'],
+  [/^\/genre\/([^/]+)$/, genreView, 'search'],
+  [/^\/top$/, topView, 'search'],
+  [/^\/people$/, peopleView, 'search'],
+  [/^\/person\/(person:[a-z0-9-]+)$/, personView, 'search'],
   [/^\/search$/, search, 'search'],
   [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, ''],
   [/^\/list$/, library, 'list'],
@@ -39,16 +39,8 @@ const routes = [
   }, ''],
 ];
 
-const NAV = [
-  ['home', '#/', 'Home'],
-  ['browse', '#/browse', 'Browse'],
-  ['top', '#/top', 'Top 100'],
-  ['people', '#/people', 'People'],
-  ['list', '#/list', 'Library'],
-];
-const TAB_ICONS = { home: 'home', browse: 'grid', top: 'trophy', people: 'user', list: 'library', settings: 'gear' };
-// Phones: five tabs at the bottom; Settings sits behind the gear in the header.
-const MOBILE_NAV = NAV.map(([k, href, label]) => [k, href, k === 'top' ? 'Top' : label]);
+const NAV = [['home', '#/', 'Home'], ['search', '#/search', 'Search'], ['list', '#/list', 'Library']];
+const TAB_ICONS = { home: 'home', search: 'search', list: 'library', settings: 'gear' };
 
 function parseHash() {
   const raw = location.hash.replace(/^#/, '') || '/';
@@ -68,6 +60,8 @@ function shell() {
       if (matchMedia('(hover: none)').matches) searchInput.blur(); // puts the phone's keyboard away, off the results
     },
     oninput: debounce(go, 350),
+    onfocus: () => document.body.classList.add('typing'),
+    onblur: () => setTimeout(() => document.body.classList.toggle('typing', document.activeElement === searchInput), 250), // after a tap on a recent search has landed
   });
   // Typing refines one search page, so Cancel or Back leaves it in one step.
   function go() {
@@ -89,14 +83,13 @@ function shell() {
       h('a.brand', { href: '#/' }, h('span.brand-mark', { 'aria-hidden': 'true' }), 'Kinora'),
       nav,
       h('label.search', icon('search'), searchInput),
-      h('button.icon-btn.search-open', { type: 'button', 'aria-label': 'Search', onclick: () => openSearch() }, icon('search')),
       h('button.search-cancel', { type: 'button', onclick: () => closeSearch() }, 'Cancel'),
       (navEls.settings = h('a.icon-btn.nav-gear', { href: '#/settings', 'aria-label': 'Settings', title: 'Settings' }, icon('gear')))),
     main,
-    h('nav.tabbar', { 'aria-label': 'Main', onclick: scrollTopOnActiveTab }, MOBILE_NAV.map(([key, href, label]) => h('a', { href, dataset: { key } }, icon(TAB_ICONS[key]), h('span', label)))));
+    h('nav.tabbar', { 'aria-label': 'Main', onclick: scrollTopOnActiveTab }, [...NAV, ['settings', '#/settings', 'Settings']].map(([key, href, label]) => h('a', { href, dataset: { key } }, h('span.tab-icon', icon(TAB_ICONS[key])), h('span', label)))));
 }
 
-// Phones: the header shows a search icon; tapping it turns the bar into a full-width field with Cancel.
+// Search has the field at the top of the page on phones, and in the bar on larger screens.
 function openSearch() {
   document.body.classList.add('searching');
   searchInput.focus(); // first, inside the tap: phones only open the keyboard then
@@ -113,8 +106,8 @@ history.scrollRestoration = 'manual'; // pages are drawn after the browser would
 
 // ---------- getting around ----------
 // Each history entry gets a key. Leaving a page remembers its scroll (and each sideways row's), and Back/Forward
-// to it puts you exactly where you were; a new navigation starts at the top. Five tabs are always one tap away,
-// genres are on Browse, and any title, person or genre is linked from the pages around it: three taps at most.
+// to it puts you exactly where you were; a new navigation starts at the top. The tabs are always one tap away
+// and everything there is to look through starts on Search.
 arriveFromGoogle();
 const brought = await arriveOnHttps(); // before anything reads the address or the library
 leaveHttp();
@@ -145,16 +138,15 @@ function capturePlace() {
 /**
  * A library change redraws the page under the person's finger. Remember where each row was scrolled sideways, and put
  * that back afterwards. The row they last touched (or else the one at the top of the screen) also stays at the same
- * height, even when a row such as "Up next" appears above it.
+ * height, even when a row such as the next film appears above it.
  */
-const ROWS = '.billboard, .m-hero, .shelf, .pick';
-// The deck changes its title with what it holds, and a row below may then take the old one, so it goes by its class.
-const rowKey = (el) => (el.matches('.deck') ? 'deck' : el.matches('.shelf') ? el.querySelector('h2')?.textContent : el.classList[0]);
+const ROWS = '.next, .shelf';
+const rowKey = (el) => (el.matches('.shelf') ? el.querySelector('h2')?.textContent : el.classList[0]);
 let touchedRow = '';
 document.addEventListener('pointerdown', (e) => { const row = e.target.closest?.(ROWS); if (row) touchedRow = rowKey(row); }, true);
 function holdPlace() {
   const rows = () => new Map([...main.querySelectorAll(ROWS)].map((el) => [rowKey(el), el]));
-  const track = (el) => el.querySelector('.rail-track, .m-hero-track');
+  const track = (el) => el.querySelector('.rail-track');
   const before = [...rows()].map(([key, el]) => ({ key, x: track(el)?.scrollLeft || 0, box: el.getBoundingClientRect() }));
   return () => {
     const now = rows();
@@ -169,7 +161,7 @@ function goBack() {
   if (places.size) history.back();
   else location.hash = '#/';
 }
-const TOP_LEVEL = new Set(['/', '/browse', '/top', '/people', '/list']);
+const TOP_LEVEL = new Set(['/', '/list', '/settings']);
 /** Tapping the tab you're on scrolls to the top, as in native apps. */
 function scrollTopOnActiveTab(e) {
   const a = e.target.closest('a');
@@ -182,7 +174,7 @@ function scrollTopOnActiveTab(e) {
 function applySettings() {
   const s = getSettings();
   document.documentElement.dataset.theme = s.theme;
-  document.querySelector('meta[name="theme-color"]').content = s.theme === 'light' ? '#f5f5f7' : '#0b0b0f'; // the bars around the page
+  document.querySelector('meta[name="theme-color"]').content = s.theme === 'light' ? '#ffffff' : '#0e0e10'; // the bars around the page
   try { localStorage.setItem('kinora:theme', s.theme); } catch { /* boot.js then starts dark */ }
   document.documentElement.dataset.shows = s.showsEnabled ? 'on' : 'off';
   searchInput.placeholder = matchMedia('(max-width: 520px)').matches ? 'Search' : s.showsEnabled ? 'Search titles and people' : 'Search movies and people';
@@ -193,13 +185,18 @@ let shownWho = '';
 function showWho() {
   const s = getSync()?.account ? getSync() : null;
   const trouble = Boolean(s && syncStatus().problem);
-  const who = s ? `${s.name}|${s.email}|${trouble}` : '';
+  const unsaved = !s && backupDue(); // a dot, and Settings says what it's about
+  const who = `${s?.name}|${s?.email}|${trouble}|${unsaved}`;
   if (who === shownWho) return;
   shownWho = who;
-  const label = s ? `Settings, signed in as ${s.name || s.email}${trouble ? ', not syncing right now' : ''}` : 'Settings';
-  navEls.settings.replaceChildren(s ? initial(s) : icon('gear'));
-  navEls.settings.classList.toggle('trouble', trouble);
-  navEls.settings.setAttribute('aria-label', label);
+  const label = s ? `Settings, signed in as ${s.name || s.email}${trouble ? ', not syncing right now' : ''}` : unsaved ? 'Settings: your library isn’t backed up' : 'Settings';
+  // Settings is in the top bar on computers and the last tab on phones.
+  const tab = document.querySelector('.tabbar [data-key="settings"]');
+  for (const el of [navEls.settings, tab.querySelector('.tab-icon')]) {
+    el.replaceChildren(s ? initial(s) : icon('gear'));
+    el.classList.toggle('trouble', trouble || unsaved);
+  }
+  for (const el of [navEls.settings, tab]) el.setAttribute('aria-label', label);
   navEls.settings.title = label;
 }
 
@@ -254,6 +251,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
   }
   document.body.classList.toggle('signing-in', path === '/signin');
   document.body.classList.toggle('deep', !TOP_LEVEL.has(path) && path !== '/search');
+  document.body.classList.toggle('no-bar', path === '/list' || path === '/settings'); // on phones their title is the top of the page
   if (restore) {
     window.scrollTo({ top: restore.y, behavior: 'instant' });
     document.querySelectorAll('.rail-track').forEach((t, i) => { if (restore.rails[i]) t.scrollLeft = restore.rails[i]; });
@@ -263,7 +261,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
   }
   settle?.();
   // A row of tabs wider than the screen opens with the current one in view.
-  for (const on of main.querySelectorAll(':is(.status-tabs, .segmented) > .on')) {
+  for (const on of main.querySelectorAll(':is(.tabs, .segmented) > .on')) {
     const row = on.parentElement;
     const past = on.getBoundingClientRect().right - row.getBoundingClientRect().right;
     if (past > 0) row.scrollLeft += past + 24;

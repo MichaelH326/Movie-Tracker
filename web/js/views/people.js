@@ -4,6 +4,9 @@ import { popularPeople, peopleAvailable } from '../api.js';
 
 const DEPARTMENTS = [['', 'Everyone'], ['Acting', 'Actors'], ['Voice', 'Voice actors'], ['Directing', 'Directors'], ['Creating', 'Creators']];
 
+const ROLES = { Acting: 'Actor', Voice: 'Voice actor', Directing: 'Director', Creating: 'Creator' };
+const face = (p) => personCard(p, ROLES[p.department] || p.department || '');
+
 export default async function peopleView({ query }) {
   const department = DEPARTMENTS.some(([d]) => d === query.department) ? query.department : '';
   const href = (patch) => {
@@ -21,8 +24,8 @@ export default async function peopleView({ query }) {
   }
   const load = (page) => popularPeople({ department, page });
   const res = await loadPages(load, query.page);
-  const grid = h('div.people-grid', res.items.map((p) => personCard(p)));
-  const more = showMore({ ...res, load, add: (items) => grid.append(...items.map((p) => personCard(p))), hrefFor: (page) => href({ page }) });
+  const grid = h('div.people-grid', res.items.map(face));
+  const more = showMore({ ...res, load, add: (items) => grid.append(...items.map(face)), hrefFor: (page) => href({ page }) });
   root.append(...[grid, more].filter(Boolean));
   return root;
 }

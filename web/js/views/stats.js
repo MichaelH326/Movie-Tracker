@@ -1,5 +1,5 @@
 import { getEntries, getActivity, getSettings, STATUS_ORDER, STATUSES, statusLabel, SCORE_FORMATS } from '../store.js';
-import { h, poster, shelf, scoreBucket, emptyLibrary } from '../ui.js';
+import { h, poster, shelf, fold, scoreBucket, emptyLibrary } from '../ui.js';
 
 /** Minutes watched for one entry, counting rewatches. */
 function minutesWatched(e) {
@@ -71,22 +71,15 @@ export default async function stats() {
   const days = st.minutes / 60 / 24;
   const movies = entries.filter((e) => e.media.type === 'movie');
   const tiles = [
-    ['In your library', st.total],
     ['Movies watched', movies.filter((e) => e.status === 'completed').length],
     showsEnabled && ['Episodes watched', st.episodes],
     ['Time watched', [days >= 1 ? days.toFixed(1) : st.hours.toFixed(1), h('span.stat-unit', days >= 1 ? 'days' : 'hours')]],
     ['Average rating', formatMean(st.mean)],
-    ['Favorites', entries.filter((e) => e.favorite).length],
   ].filter(Boolean);
   page.append(h('section.summary', tiles.map(([l, v]) => h('div.stat', h('div.stat-value', v), h('div.stat-label', l)))));
 
-  // Status split as one stacked bar.
-  page.append(h('section.panel',
-    h('h2', 'Status'),
-    h('div.stack', STATUS_ORDER.filter((s) => st.byStatus[s]).map((s) =>
-      h('span', { style: { flex: st.byStatus[s], background: STATUSES[s].color }, title: `${statusLabel(s, 'tv')}: ${st.byStatus[s]}` }))),
-    h('ul.legend', STATUS_ORDER.filter((s) => st.byStatus[s]).map((s) =>
-      h('li', h('a', { href: inLibrary({ status: s }) }, h('span.swatch', { style: { background: STATUSES[s].color } }), statusLabel(s, showsEnabled ? 'tv' : 'movie'), h('strong', st.byStatus[s])))))));
+  const inEach = h('ul.plain-list', STATUS_ORDER.filter((s) => st.byStatus[s]).map((s) =>
+    h('li', h('a', { href: inLibrary({ status: s }) }, statusLabel(s, showsEnabled ? 'tv' : 'movie'), h('span.muted', st.byStatus[s])))));
 
   // Score distribution in the user's own scale.
   const f = SCORE_FORMATS[scoreFormat];
@@ -114,7 +107,7 @@ export default async function stats() {
   for (let d = Math.min(...seen); seen.length && d <= Math.max(...seen); d += 10) {
     decadeRows.push({ name: `${d}s`, prefix: String(d).slice(0, 2), label: `${String(d).slice(2)}s`, value: decades[d] || 0, href: inLibrary({ decade: d }) });
   }
-  const decadePanel = h('section.panel', h('h2', 'Release decades'), seen.length ? columns(decadeRows) : h('p.empty', 'No release years.'));
+  const decadePanel = fold('stats-decades', 'Release decades', seen.length ? columns(decadeRows) : h('p.empty', 'No release years.'));
 
   // Finished per month, last 12 months. Keys use local dates; toISOString() would shift them a month east of UTC.
   const months = [];
@@ -136,19 +129,16 @@ export default async function stats() {
   const finished = months.reduce((n, m) => n + m.value, 0);
   page.append(
     h('section.panel', h('header.panel-head', h('h2', showsEnabled ? 'Finished per month' : 'Watched per month'), h('span.muted.small', `${finished} in the last 12 months`)), finished ? columns(months, { main: true }) : h('p.empty', 'Mark a movie as watched to start this chart.')),
-    h('div.stats-grid', genrePanel, scores, decadePanel));
+    h('div.stats-grid', scores, genrePanel));
 
   const top = entries.filter((e) => e.score).sort((a, b) => b.score - a.score).slice(0, 12);
-  if (top.length) page.append(shelf('Highest rated', top.map((e) => e.media), inLibrary({ status: 'completed', sort: 'score' })));
+  if (top.length) page.append(shelf('Your highest rated', top.map((e) => e.media), inLibrary({ status: 'completed', sort: 'score' })));
   page.append(shelf('Favorites', entries.filter((e) => e.favorite).map((e) => e.media), inLibrary({ fav: 1 })));
-  // Recent activity (moved here from Home, which now focuses on what to watch).
   const activity = getActivity(20);
+  page.append(decadePanel, fold('stats-lists', 'By list', inEach));
   if (activity.length) {
-    page.append(h('section.panel.activity',
-      h('h2', 'Recent activity'),
-      h('ol.feed-list', activity.map((a) => h('li',
-        h('a', { href: `#/title/${a.id}`, tabIndex: -1, 'aria-hidden': 'true' }, poster({ title: a.title, poster: a.poster, genres: a.genres, year: a.year }, 'xs')),
-        h('div', h('a.feed-title', { href: `#/title/${a.id}` }, a.title), h('div.muted.small', a.text, ' · ', timeAgo(a.ts))))))));
+    page.append(fold('stats-activity', 'Recent activity', activity.map((a) => h('a.tr', { href: `#/title/${a.id}` }, poster({ title: a.title, poster: a.poster, genres: a.genres, year: a.year }, 'xs'),
+      h('span.cell-title', h('span.t', a.title), h('span.muted.small', a.text)), h('span.muted.small', timeAgo(a.ts))))));
   }
   return page;
 }

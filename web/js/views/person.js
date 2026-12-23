@@ -1,9 +1,8 @@
-// Person page: who they are, what they're known for, everything they've been in (by role), and who they
-// work with most. Layout after AniList's staff pages, with Kitsu-style sections.
+// Person page, laid out as a film's: who they are, what they're known for, everything they've been in, and the rest
+// of what we know folded away.
 import { getSettings, getEntry } from '../store.js';
-import { h, icon, poster, titleHref, personCard, shelf, planButton, onImageFail, emptyState } from '../ui.js';
+import { h, icon, poster, titleHref, personCard, shelf, fold, onImageFail, emptyState } from '../ui.js';
 import { person } from '../api.js';
-import { tint } from '../tint.js';
 
 const GROUP_ORDER = ['Acting', 'Voice', 'Directing', 'Creating', 'Writing', 'Production', 'Music', 'Camera', 'Editing', 'Crew'];
 const GROUP_LABEL = { Acting: 'Acting', Voice: 'Voice acting', Directing: 'Directing', Creating: 'Created', Writing: 'Writing', Production: 'Production', Music: 'Music', Camera: 'Cinematography', Editing: 'Editing', Crew: 'Crew' };
@@ -38,40 +37,28 @@ export default async function personView({ params: [id], query }) {
   const a = age(p.born, p.died);
   const titles = new Set(credits.map((c) => c.media.id)).size;
   const seen = new Set(credits.map((c) => c.media.id).filter((x) => getEntry(x)?.status === 'completed')).size;
-  const st = p.stats;
-  // The dates in words, the numbers as figures, the same as a title page.
   const facts = [
-    p.born && `Born ${fmtDate(p.born)}${p.birthplace ? ` in ${p.birthplace}` : ''}${!p.died && a != null ? ` (age ${a})` : ''}`,
-    p.died && `Died ${fmtDate(p.died)}${a != null ? ` (aged ${a})` : ''}`,
-    !p.born && p.birthplace && `Born in ${p.birthplace}`,
-  ].filter(Boolean);
-  const figures = [
-    titles > 0 && [titles, titles === 1 ? 'Title' : 'Titles'],
-    seen > 0 && [seen, 'You’ve seen'],
-    st?.firstYear && [st.firstYear === st.lastYear ? st.firstYear : `${st.firstYear}–${st.lastYear}`, 'Years'],
+    p.born && ['Born', `${fmtDate(p.born)}${!p.died && a != null ? ` (age ${a})` : ''}`],
+    p.birthplace && ['Birthplace', p.birthplace],
+    p.died && ['Died', `${fmtDate(p.died)}${a != null ? ` (aged ${a})` : ''}`],
+    p.stats?.genres?.length && ['Genres', p.stats.genres.slice(0, 6).map((g, i) => [i ? ', ' : '', h('a', { href: `#/genre/${encodeURIComponent(g.name)}` }, g.name)])],
+    p.photoCredit && ['Photo', p.photoCredit],
   ].filter(Boolean);
   const role = p.department === 'Acting' ? 'Actor' : p.department === 'Voice' ? 'Voice actor' : p.department === 'Directing' ? 'Director' : p.department;
   // The dates have a line of their own, so they're dropped here: "American filmmaker (born 1946)".
   const about = p.description?.replace(/\s*\((born |\d{4}\s*[–-])[^)]*\)\s*$/, '') || p.occupations?.join(', ') || role;
 
   const initials = p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
-  const photo = h('figure.p-photo', h('div.person-face.large', h('span', initials),
-    p.photo && (() => { const img = h('img', { src: p.photo, alt: '' }); onImageFail(img, () => img.remove()); return img; })()),
-    p.photoCredit && h('figcaption.small.muted', p.photoCredit.replace(/ · /g, ' ⋅ ')));
-
+  const face = h('div.person-face', h('span', initials),
+    p.photo && (() => { const img = h('img', { src: p.photo, alt: '' }); onImageFail(img, () => img.remove()); return img; })());
   const links = Object.entries(p.links || {}).filter(([, u]) => u);
-  const header = h('section.p-header',
-    photo,
-    h('div.p-body',
-      h('h1.p-name', p.name),
-      about ? h('p.p-desc', about) : null,
-      facts.length ? h('p.p-dates', facts.map((f) => h('span', f))) : null,
-      figures.length ? h('dl.t-facts.p-facts', figures.map(([value, label]) => h('div', h('dt', label), h('dd', value)))) : null,
-      p.bio && bio(p.bio),
-      links.length ? h('div.t-links.p-links', links.map(([k, u]) => h('a', { href: u, target: '_blank', rel: 'noopener' }, k === 'wikipedia' ? 'Wikipedia' : 'Wikidata', icon('ext')))) : null));
-
-  const hero = tint(h('div.p-hero.film', h('div.container', header)), p.photo);
-  const page = h('div.page.person');
+  const page = h('div.page.film.person',
+    h('section.film-head',
+      h('div.film-art', face),
+      h('div.film-copy',
+        h('h1.title', p.name),
+        h('p.facts', about, titles > 0 && h('span.by', seen ? `You’ve seen ${seen} of ${titles}` : `${titles} ${titles === 1 ? 'title' : 'titles'}`)),
+        p.bio && bio(p.bio))));
   if (knownFor.length) page.append(shelf('Known for', knownFor));
 
   // Filmography, grouped by role.
@@ -79,42 +66,38 @@ export default async function personView({ params: [id], query }) {
   list = [...list].sort(sort === 'popular' ? (x, y) => (y.media.popularity || 0) - (x.media.popularity || 0)
     : sort === 'oldest' ? (x, y) => (x.media.date || '9').localeCompare(y.media.date || '9') : (x, y) => (y.media.date || '').localeCompare(x.media.date || ''));
   const groups = GROUP_ORDER.map((g) => [g, list.filter((c) => c.group === g)]).filter(([, l]) => l.length);
+  const pick = (label, value, options, key) => h('select.quiet', { 'aria-label': label, onchange: (e) => { location.hash = href({ [key]: e.target.value }); } }, options.map(([v, l]) => h('option', { value: v, selected: v === value }, l)));
   page.append(h('section.shelf',
-    h('header.shelf-head', h('h2', 'Filmography'),
-      h('div.row',
-        showsOn && h('div.segmented', [['', 'All'], ['movie', 'Movies'], ['tv', 'Shows']].map(([t, l]) => h(`a${type === t ? '.on' : ''}`, { href: href({ type: t }) }, l))),
-        h('div.segmented', [['newest', 'Newest'], ['oldest', 'Oldest'], ['popular', 'Popular']].map(([s, l]) => h(`a${sort === s ? '.on' : ''}`, { href: href({ sort: s === 'newest' ? '' : s }) }, l))))),
+    h('header.shelf-head', h('h2', 'Filmography'), h('div.row',
+      showsOn && pick('Type', type, [['', 'All'], ['movie', 'Movies'], ['tv', 'Shows']], 'type'),
+      pick('Order', sort === 'newest' ? '' : sort, [['', 'Newest'], ['oldest', 'Oldest'], ['popular', 'Popular']], 'sort'))),
     groups.length ? groups.map(([g, rows]) => h('div.credit-group',
-      h('h3.credit-group-title', GROUP_LABEL[g] || g, h('span.count', rows.length)),
+      groups.length > 1 && h('h3.group-title', GROUP_LABEL[g] || g),
       h('ol.credit-list', rows.map(creditRow)))) : emptyState('No credits to show.')));
 
   if (p.collaborators?.length) {
-    page.append(h('section.shelf', h('header.shelf-head', h('h2', 'Frequent collaborators')),
-      h('div.people-grid.row-scroll', p.collaborators.slice(0, 12).map((c) => personCard(c, `${c.shared} titles together`)))));
+    page.append(h('section.shelf', h('header.shelf-head', h('h2', 'Often works with')),
+      h('div.people-grid.row-scroll', p.collaborators.slice(0, 12).map((c) => personCard(c, `${c.shared} together`)))));
   }
-  if (p.stats?.genres?.length) {
-    const max = p.stats.genres[0].count;
-    page.append(h('section.shelf', h('header.shelf-head', h('h2', 'Genres')), h('div.bars', p.stats.genres.map((g) => h('div.bar-row',
-      h('a.bar-label', { href: `#/genre/${encodeURIComponent(g.name)}` }, g.name), h('span.bar-track', h('span.bar-fill', { style: { width: `${(g.count / max) * 100}%` } })), h('span.bar-value', g.count))))));
+  if (facts.length || links.length) {
+    page.append(fold(`about-${id}`, 'Details', h('dl.spec', facts.map(([k, v]) => h('div.spec-row', h('dt', k), h('dd', v)))),
+      links.length ? h('div.t-links', links.map(([k, u]) => h('a', { href: u, target: '_blank', rel: 'noopener' }, k === 'wikipedia' ? 'Wikipedia' : 'Wikidata', icon('ext')))) : null));
   }
-  return h('div.person-root', hero, page);
+  return page;
 }
 
 function bio(text) {
-  const p = h('p.p-bio', text);
-  if (text.length < 500) return p;
+  const p = h('p.media-desc', text);
+  if (text.length < 180) return p;
   p.classList.add('clamped');
-  const more = h('button.read-more', { type: 'button', onclick: () => { p.classList.toggle('clamped'); more.textContent = p.classList.contains('clamped') ? 'Read more' : 'Read less'; } }, 'Read more');
+  const more = h('button.btn-text.read-more', { type: 'button', onclick: () => { p.classList.toggle('clamped'); more.textContent = p.classList.contains('clamped') ? 'More' : 'Less'; } }, 'More');
   return h('div', p, more);
 }
 
 function creditRow(c) {
   const m = c.media;
-  return h('li.credit-row',
-    h('span.credit-year', m.year || '—'),
-    h('a.credit-cover', { href: titleHref(m), tabIndex: -1, 'aria-hidden': 'true' }, poster(m, 'xs')),
-    h('div.credit-main',
-      h('a.credit-title', { href: titleHref(m) }, m.title),
-      h('div.credit-role', c.group === 'Acting' ? (c.character ? `as ${c.character}` : 'Cast') : c.group === 'Voice' ? (!c.character ? 'Voice' : /voice/i.test(c.character) ? c.character : `voice of ${c.character}`) : c.role, m.type === 'tv' ? h('span.credit-type', 'TV') : null)),
-    planButton(m, { short: true }));
+  const role = c.group === 'Acting' ? c.character : c.group === 'Voice' ? (!c.character ? '' : /voice/i.test(c.character) ? c.character : `Voice of ${c.character}`) : c.role;
+  return h('li', h('a.tr', { href: titleHref(m) }, poster(m, 'xs'),
+    h('span.cell-title', h('span.t', m.title), h('span.muted.small', [role, m.type === 'tv' && 'TV'].filter(Boolean).join(' · '))),
+    h('span.muted.small', m.year || '')));
 }

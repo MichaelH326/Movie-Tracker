@@ -49,7 +49,7 @@ export function messageLine() {
 /** The first panel in Settings: who's signed in, or the ways to. */
 export function accountPanel(redraw) {
   const s = getSync();
-  return h('section.panel', { id: 'account' }, h('h2', s?.code ? 'Sync between devices' : 'Account'), syncSection(redraw, { heading: false }));
+  return h('section.account', { id: 'account' }, h('h2', s?.code ? 'Sync between devices' : 'Account'), syncSection(redraw, { heading: false }));
 }
 
 /** Under "Backup file": the same backup, kept in Google Drive. Only for people who sign in with Google. */
