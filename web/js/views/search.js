@@ -62,7 +62,10 @@ export default async function search({ query }) {
 /** For words that say what kind of film: a link to all of those, and the first of them when the words can't well be a name. */
 async function filmsOfKind(q) {
   if (provider() === 'tmdb' || provider() === 'demo') return null; // they name genres and orders differently
-  const kind = kindOf(q, (await genres('movie').catch(() => [])).map((g) => g.name));
+  const named = (type) => genres(type).then((list) => list.map((g) => g.name), () => []);
+  const [ofFilms, ofShows] = await Promise.all([named('movie'), getSettings().showsEnabled ? named('tv') : []]);
+  const kind = kindOf(q, [...new Set([...ofFilms, ...ofShows])]);
+  if (kind?.genre && !ofFilms.includes(kind.genre)) kind.tv = true; // game shows, talk shows
   if (!kind || (kind.tv && !getSettings().showsEnabled)) return null;
   const type = kind.tv ? 'tv' : 'movie';
   const { genre, decade, best, fresh } = kind, year = kind.year || (fresh && genre && !decade ? String(new Date().getFullYear()) : '');

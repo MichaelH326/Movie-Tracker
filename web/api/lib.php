@@ -204,7 +204,7 @@ function paged(string $where, array $params, string $order, $page): array {
 // ---------- more like this ----------
 // The same rules as web/js/similar.js, which explains them: change both.
 const KIND_WEIGHT = ['Drama' => 3, 'Comedy' => 6, 'Thriller' => 6, 'Romance' => 7, 'Action' => 7, 'Crime' => 8, 'History' => 8, 'Adventure' => 8, 'Music' => 9, 'Family' => 9, 'Fantasy' => 10, 'Mystery' => 10, 'Horror' => 12,
-  'War' => 12, 'Science Fiction' => 13, 'Animation' => 14, 'Western' => 14, 'Documentary' => 16];
+  'War' => 12, 'Science Fiction' => 13, 'Animation' => 14, 'Western' => 14, 'Reality' => 14, 'Talk Show' => 14, 'News' => 14, 'Game Show' => 16, 'Documentary' => 16];
 function similar_weight(string $kind): int { return KIND_WEIGHT[$kind] ?? 10; }
 function similar_traits(array $r): array {
   return [

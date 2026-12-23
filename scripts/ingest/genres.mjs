@@ -38,6 +38,27 @@ export function normalizeGenres(labels, max = 4) {
     .slice(0, max);
 }
 
+// TVmaze says what sort of show it is apart from its genres, so The Simpsons is only "Comedy, Family" there, and The Great
+// British Bake Off nothing at all.
+const SHOW_KINDS = { Animation: 'Animation', Documentary: 'Documentary', Reality: 'Reality', 'Game Show': 'Game Show', 'Panel Show': 'Game Show', 'Talk Show': 'Talk Show', News: 'News' };
+export const SHOW_GENRES = [...new Set(Object.values(SHOW_KINDS))].filter((g) => !GENRES.includes(g));
+export const showGenres = (genres, subtype) => [...new Set([SHOW_KINDS[subtype], ...genres].filter(Boolean))].slice(0, 5);
+
+/** The same for the shows a database already has. */
+export function refineShows(db) {
+  const upd = db.prepare('UPDATE titles SET genres = ? WHERE id = ?'), ins = db.prepare('INSERT OR IGNORE INTO title_genres (title_id, genre) VALUES (?, ?)');
+  let n = 0;
+  db.exec('BEGIN');
+  for (const r of db.prepare("SELECT id, genres, subtype FROM titles WHERE type = 'tv' AND subtype IS NOT NULL").all()) {
+    const genres = JSON.stringify(showGenres(JSON.parse(r.genres || '[]'), r.subtype));
+    if (genres === r.genres) continue;
+    upd.run(genres, r.id); n++;
+    for (const g of JSON.parse(genres)) ins.run(r.id, g);
+  }
+  db.exec('COMMIT');
+  return n;
+}
+
 /** What a summary's first sentence calls the film: "is a 1979 science fiction horror film directed by" → the two genres, in that order. */
 export function leadGenres(overview = '') {
   const [, words = ''] = (overview || '').slice(0, 700).match(/\b(?:is|was) (?:an? |the )?(?=\d{4}|[A-Za-z])(.{0,220}?)(?=\b(?:films?|movie|directed|written|co-|produced|based|starring|about|that|which|who|from|by)\b|[.;]|$)/i) || [];
@@ -150,7 +171,7 @@ const fits = (r) => {
 };
 
 /** Wikidata calls few films anime outright: Totoro is an "animated film" in Japanese. */
-export const isAnime = (r) => r.type === 'movie' && /"Animation"/.test(r.genres || '')
+export const isAnime = (r) => /"Animation"/.test(r.genres || '')
   && (JSON.parse(r.extra || '{}').languages?.[0] === 'Japanese' || /\banime\b|\bJapanese (\w+ )*animated\b/i.test((r.overview || '').slice(0, 200)));
 
 /** Store subgenres for every title (titles.subgenres and title_genres). Run after refineGenres. Without labels, those it has are kept if they fit. */
@@ -163,10 +184,11 @@ export function deriveSubgenres(db) {
   let tagged = 0;
   db.exec('BEGIN');
   clear.run(...SUBGENRE_NAMES);
-  for (const r of db.prepare('SELECT id, type, genres, genres_raw, overview, subgenres, extra FROM titles').all()) {
+  for (const r of db.prepare('SELECT id, type, genres, genres_raw, overview, subgenres, extra, subtype FROM titles').all()) {
     const all = r.genres_raw ? subgenresOf(JSON.parse(r.genres_raw)) : JSON.parse(r.subgenres || '[]');
     const subs = r.type === 'movie' ? all.filter(fits(r)) : all;
     if (isAnime(r) && !subs.includes('Anime')) subs.unshift('Anime');
+    if (r.subtype === 'Sports' && !subs.includes('Sports')) subs.unshift('Sports');
     upd.run(subs.length ? JSON.stringify(subs) : null, r.id);
     for (const s of subs) ins.run(r.id, s);
     if (subs.length) tagged++;

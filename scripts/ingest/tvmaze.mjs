@@ -3,15 +3,14 @@
 //   2. For the top shows, fetch episodes and cast in one embedded request each.
 
 import { getJSON, log } from './http.mjs';
-import { normalizeGenres } from './genres.mjs';
+import { normalizeGenres, showGenres } from './genres.mjs';
 import { upsertTitle, recordSource, transaction } from '../../server/db.mjs';
 
 const API = 'https://api.tvmaze.com';
 const stripHtml = (html) => (html || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 
 function baseRow(s) {
-  const genres = normalizeGenres(s.genres || []);
-  if (!genres.length && s.type === 'Documentary') genres.push('Documentary');
+  const genres = showGenres(normalizeGenres(s.genres || []), s.type);
   const premiered = s.premiered || null;
   return {
     id: `tv:tvm${s.id}`,

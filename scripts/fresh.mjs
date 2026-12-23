@@ -18,7 +18,7 @@ import { enrichFromWikipedia } from './ingest/wikipedia.mjs';
 import { fillFromInfoboxes } from './ingest/infobox.mjs';
 import { countReaders, countPeopleReaders } from './ingest/views.mjs';
 import { wikipediaPosters } from './ingest/wikiposters.mjs';
-import { refineGenres, deriveSubgenres } from './ingest/genres.mjs';
+import { refineGenres, refineShows, deriveSubgenres } from './ingest/genres.mjs';
 import { extendedMovies } from './ingest/extended.mjs';
 import { mediaExtras } from './ingest/extras.mjs';
 import { diedLately } from './ingest/people.mjs';
@@ -107,6 +107,7 @@ async function run(dir) {
   // TVmaze being down is no reason to go without the films.
   await showsWithNews(db).catch((err) => log(`shows: left as they are (${err.message})`));
   refineGenres(db);
+  refineShows(db);
   deriveSubgenres(db);
   await tellApart(db).catch((err) => log(`namesakes: not told apart (${err.message})`));
   buildPeople(db);

@@ -2,7 +2,7 @@
 // alike, two dramas may not be. Kinds the other one has on top count against it.
 // The PHP server has the same rules in web/api/lib.php (similar_*): change both.
 export const WEIGHT = { Drama: 3, Comedy: 6, Thriller: 6, Romance: 7, Action: 7, Crime: 8, History: 8, Adventure: 8, Music: 9, Family: 9, Fantasy: 10, Mystery: 10, Horror: 12,
-  War: 12, 'Science Fiction': 13, Animation: 14, Western: 14, Documentary: 16 };
+  War: 12, 'Science Fiction': 13, Animation: 14, Western: 14, Reality: 14, 'Talk Show': 14, News: 14, 'Game Show': 16, Documentary: 16 };
 export const weight = (kind) => WEIGHT[kind] || 10;
 
 const list = (v) => (Array.isArray(v) ? v : JSON.parse(v || '[]'));

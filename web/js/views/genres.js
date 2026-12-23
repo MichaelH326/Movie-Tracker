@@ -25,11 +25,11 @@ export async function genreView({ params: [raw], query }) {
   let name = raw;
   try { name = decodeURIComponent(raw); } catch { /* a mangled link: no genre is called that */ }
   const showsOn = getSettings().showsEnabled;
-  const type = showsOn && query.type === 'tv' ? 'tv' : 'movie';
-  const all = await genres(type);
+  let type = showsOn && query.type === 'tv' ? 'tv' : 'movie', all = await genres(type);
+  if (showsOn && !query.type && !all.some((x) => x.name === name)) { type = 'tv'; all = await genres(type); } // only shows are Reality
   const g = all.find((x) => x.name === name);
   if (!g) return h('div.page', h('header.page-head', h('h1', name)), emptyState(`No ${type === 'tv' ? 'shows' : 'movies'} in this genre yet.`, h('a.btn-ghost', { href: '#/genres' }, 'All genres')));
-  const id = g.id;
+  const id = g.id, both = showsOn && (await genres(type === 'tv' ? 'movie' : 'tv').catch(() => all)).some((x) => x.name === name);
   const mine = getEntries({ type }).filter((e) => e.media.genres?.includes(name)).length;
   const [popular, rated, recent] = await Promise.all([
     discover(type, { genre: id, sort: 'popularity', page: 1 }),
@@ -44,7 +44,7 @@ export async function genreView({ params: [raw], query }) {
   const browseHref = (extra = '') => `#/browse?${type === 'tv' ? 'type=tv&' : ''}genre=${encodeURIComponent(name)}${extra}`;
 
   const page = h('div.page.genre-page',
-    h('header.page-head', h('h1', name), typeSwitch(type, (t) => genreHref(name, t))),
+    h('header.page-head', h('h1', name), both ? typeSwitch(type, (t) => genreHref(name, t)) : null),
     mine > 0 && h('p.muted', h('a.link', { href: `#/list?${type === 'tv' ? 'type=tv&' : ''}genre=${encodeURIComponent(name)}` }, `${mine} in your library`)));
   page.append(shelf('Popular', popular.items, browseHref()));
   if (rated.items.some((m) => m.rating)) page.append(shelf('Highest rated', rated.items.filter((m) => m.rating), browseHref('&sort=rating')));

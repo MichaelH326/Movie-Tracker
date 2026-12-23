@@ -102,6 +102,10 @@ const PALETTES = {
   Action: ['#1b1b1b', '#ff6b1c', '#f6f2eb'],
   Adventure: ['#1e3c2a', '#ebb64d', '#f2ebd9'],
   Mystery: ['#15163a', '#9090ff', '#e8e8ff'],
+  Reality: ['#f6b9a6', '#a3264b', '#2f1420'],
+  'Game Show': ['#3a1c8c', '#ffcf3a', '#fff6dc'],
+  'Talk Show': ['#143a52', '#ffb454', '#eaf4fa'],
+  News: ['#e7eaee', '#c0272d', '#141a22'],
 };
 const LAYOUTS = ['disc', 'band', 'frame', 'year'];
 

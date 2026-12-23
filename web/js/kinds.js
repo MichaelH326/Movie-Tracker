@@ -6,7 +6,7 @@ const ALSO = {
   scifi: 'Science Fiction', 'sci fi': 'Science Fiction', scary: 'Horror', funny: 'Comedy', comedies: 'Comedy', romcom: 'Romantic Comedy', 'rom com': 'Romantic Comedy', romcoms: 'Romantic Comedy', 'rom coms': 'Romantic Comedy',
   'romantic comedies': 'Romantic Comedy', romantic: 'Romance', love: 'Romance', animated: 'Animation', cartoon: 'Animation', cartoons: 'Animation', kids: 'Family', children: 'Family', childrens: 'Family',
   xmas: 'Christmas', holiday: 'Christmas', superheroes: 'Superhero', musicals: 'Musical', documentaries: 'Documentary', docs: 'Documentary', mysteries: 'Mystery', historical: 'History', biography: 'Biopic', biographical: 'Biopic',
-  detective: 'Mystery', gangster: 'Crime', mafia: 'Crime', cowboy: 'Western', gay: 'LGBTQ+', lgbt: 'LGBTQ+', lgbtq: 'LGBTQ+', queer: 'LGBTQ+', sport: 'Sports', dramas: 'Drama', spies: 'Spy', suspense: 'Thriller', parody: 'Satire & Parody', satire: 'Satire & Parody',
+  'reality tv': 'Reality', quiz: 'Game Show', detective: 'Mystery', gangster: 'Crime', mafia: 'Crime', cowboy: 'Western', gay: 'LGBTQ+', lgbt: 'LGBTQ+', lgbtq: 'LGBTQ+', queer: 'LGBTQ+', sport: 'Sports', dramas: 'Drama', spies: 'Spy', suspense: 'Thriller', parody: 'Satire & Parody', satire: 'Satire & Parody',
 };
 const FILMS = /^(movies?|films?|flicks?)$/, SHOWS = /^(shows?|series|tv|television|sitcoms?)$/, SMALL = /^(the|a|of|from|in|with|to|watch|all|time|good|great|some)$/, BEST = /^(best|top|greatest|rated|classic|classics)$/, NEW = /^(new|newest|latest|recent)$/;
 

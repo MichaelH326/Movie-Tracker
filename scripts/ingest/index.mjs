@@ -37,7 +37,7 @@ import { dirname, join } from 'node:path';
 import { enrichFromWikipedia } from './wikipedia.mjs';
 import { listShows, ingestShows } from './tvmaze.mjs';
 import { freePosters, tmdbArtwork } from './posters.mjs';
-import { refineGenres, deriveSubgenres } from './genres.mjs';
+import { refineGenres, refineShows, deriveSubgenres } from './genres.mjs';
 import { buildPeople } from '../../server/people.mjs';
 import { enrichPeople, wikipediaPersonImages, removeWikipediaPersonImages } from './people.mjs';
 import { mediaExtras } from './extras.mjs';
@@ -114,7 +114,7 @@ if (flag('voices')) { await movieVoices(db); await showVoices(db); }
 // Wikipedia articles for shows (via Wikidata's TVmaze ids), and fresh summaries for titles released since.
 if (flag('show-links')) await showLinks(db);
 if (flag('stale-summaries')) await enrichFromWikipedia(db, { stale: true });
-log(`genres: refined for ${refineGenres(db)} movies; subgenres for ${deriveSubgenres(db)} titles`);
+log(`genres: refined for ${refineGenres(db)} movies and ${refineShows(db)} shows; subgenres for ${deriveSubgenres(db)} titles`);
 log('people:', buildPeople(db));
 // Photos, dates, birthplaces and bios for the most popular people (free sources; resumable).
 if (flag('people')) await enrichPeople(db, { limit: opt('people-limit', 3000), bioLimit: opt('bio-limit', 1500) });
