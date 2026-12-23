@@ -36,7 +36,7 @@ function rowAt(sql, i) {
   }
   return out;
 }
-/** The catalog's films: id → { date, popularity, title, poster, runtime, studios }. */
+/** The catalog's films: id → { date, popularity, title, poster, runtime, studios, next }, where next is the films before and after it. */
 export const films = new Map();
 for (const f of readdirSync('catalog/mysql').filter((x) => x.endsWith('.gz')).sort()) {
   const sql = gunzipSync(readFileSync(`catalog/mysql/${f}`)).toString();
@@ -45,10 +45,11 @@ for (const f of readdirSync('catalog/mysql').filter((x) => x.endsWith('.gz')).so
     if (!head) continue;
     const at = Object.fromEntries(head[1].split(', ').map((name, i) => [name, i]));
     for (const m of part.matchAll(/(?<=^|\n)\('movie:/g)) {
-      const r = rowAt(part, m.index);
+      const r = rowAt(part, m.index), extra = r[at.extra] === 'NULL' ? {} : JSON.parse(unesc(`'${r[at.extra]}'`));
       films.set(r[at.id].slice(6), { date: r[at.date] === 'NULL' ? '9999' : r[at.date], popularity: Number(r[at.popularity]),
         title: unesc(`'${r[at.title]}'`), poster: r[at.poster] !== 'NULL' && r[at.poster] !== '',
-        runtime: Number(r[at.runtime]) || 0, studios: (r[at.extra] !== 'NULL' && JSON.parse(unesc(`'${r[at.extra]}'`)).studios) || [] });
+        runtime: Number(r[at.runtime]) || 0, studios: extra.studios || [],
+        next: [extra.prequel, extra.sequel].filter(Boolean).map((x) => x.id.replace('movie:', '')) });
     }
   }
 }
