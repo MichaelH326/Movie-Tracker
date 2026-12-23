@@ -310,7 +310,8 @@ async function render({ keepScroll = false, restore = null } = {}) {
   const settle = keepScroll ? holdPlace() : null;
   main.replaceChildren(node);
   const name = path === '/' ? '' : main.querySelector('h1')?.textContent;
-  if (!landed) document.title = name ? `${name} · Kinora` : 'Kinora: keep track of the films you watch';
+  // A landing page keeps the fuller title it came with for as long as it keeps its address: search engines read it.
+  if (!served || location.hash) document.title = name ? `${name} · Kinora` : 'Kinora: keep track of the films you watch';
   landed = false;
   // The link that brought you here is gone, so screen readers and the keyboard continue from the new page's start.
   if (shownPath && shownPath !== path && document.activeElement === document.body) main.focus({ preventScroll: true });
