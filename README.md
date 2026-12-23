@@ -105,6 +105,7 @@ Every actor, director, creator and credited crew member has a page. It shows the
 - **The index is built from the catalog itself:** cast lists, directors, creators and staff become `people` and `credits` tables (about 57,000 people and 216,000 credits). It needs no network and is rebuilt automatically at the end of every ingest.
 - **Enrichment from free sources:** `npm run ingest -- --people [--people-limit 5000] [--bio-limit 2500]`, most popular first, resumable.
   - People are matched to Wikidata through the films they're credited on, so a name only links to the person actually credited.
+  - Two people with one name have a page each: `catalog/namesakes.json` lists them, best known first, and a film with one of the others says so in `extra.who` (`scripts/ingest/namesakes.mjs`).
   - **Facts** come from Wikidata (CC0): description, birth and death dates, birthplace and occupations.
   - **Photos** come from Wikimedia Commons, free licenses only, with each file's author and license confirmed and shown.
   - **Bios** come from the intro of the person's English Wikipedia article (CC BY-SA).
@@ -140,7 +141,7 @@ A full build lists notable films from 1920 to next year: by default, films with 
 Four things about films are settled from Wikipedia rather than Wikidata, because Wikidata alone misleads:
 
 - **Popularity** (`scripts/ingest/views.mjs`): half from how many Wikipedias have an article, half from how many people read the English one on an ordinary day of the last sixty.
-- **Genres** (`genres.mjs`): what the summary's first sentence calls the film comes first; of Wikidata's labels only those that fit are added.
+- **Genres** (`genres.mjs`): what the summary's first sentence calls the film comes first; of Wikidata's labels only those that fit are added. Shows also get what TVmaze says they are: Animation, Reality, Game Show, Talk Show, News (`showGenres`).
 - **Running times** (`infobox.mjs`): from the article's infobox, since Wikidata often has the longest cut or none.
 - **Release dates** (`infobox.mjs`): the day from the infobox where Wikidata only knows the year, and the year the article gives. Casts and directors come from there too when Wikidata has none.
 
