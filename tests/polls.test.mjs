@@ -86,7 +86,11 @@ test('polls made before they had a time still open', async () => {
   const old = new DatabaseSync(path);
   old.exec("CREATE TABLE polls (code TEXT PRIMARY KEY, secret TEXT NOT NULL, name TEXT NOT NULL, is_open INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL); INSERT INTO polls VALUES ('ABCD2345', 'x', 'Old', 1, 1)");
   old.close();
-  assert.equal(openPolls(path).read('ABCD2345').starts, '');
+  const polls = openPolls(path);
+  assert.equal(polls.read('ABCD2345').starts, '');
+  // It's far older than 60 days, so the next request to the server removes it.
+  assert.deepEqual(polls.handle(JSON.stringify({ action: 'get', code: 'ABCD2345' })), [404, { error: 'unknown' }]);
+  assert.equal(polls.read('ABCD2345'), null);
 });
 
 test('a shared link shows its film in a preview, and nothing in it can run', () => {

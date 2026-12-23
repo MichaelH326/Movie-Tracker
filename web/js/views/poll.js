@@ -66,7 +66,7 @@ export async function newPoll() {
   };
   const name = h('input', { type: 'text', value: draft.name, maxLength: 60, required: true, autocomplete: 'off', oninput: () => { draft.name = name.value; } });
   const local = (d) => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
-  const when = h('input', { type: 'datetime-local', value: draft.when, min: local(new Date()), oninput: () => { draft.when = when.value; } });
+  const when = h('input', { type: 'datetime-local', value: draft.when, min: local(new Date()), max: local(new Date(Date.now() + 59 * 864e5)), oninput: () => { draft.when = when.value; } });
   draw();
   return h('form.page.poll', { onsubmit: async (e) => {
     e.preventDefault();
