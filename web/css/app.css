@@ -495,7 +495,7 @@ body.typing .recent { display: block; }
 .stat-value { color: var(--heading); font-weight: 700; font-size: var(--t-2xl); line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; }
 .stat-unit { margin-left: 5px; font-size: var(--t-m); letter-spacing: 0; }
 .stat-label { margin-top: var(--s1); color: var(--muted); font-size: var(--t-s); }
-.stats-grid { display: grid; gap: var(--s4); margin-bottom: var(--section); }
+.stats-grid { display: grid; gap: var(--section); margin-bottom: var(--section); }
 .stats-grid .panel { display: flex; flex-direction: column; min-width: 0; margin: 0; }
 .genre-table th a { display: block; padding: 8px 0; color: inherit; }
 .genre-table { width: 100%; border-collapse: collapse; font-size: var(--t-s); }
