@@ -1,5 +1,5 @@
-// Library: your films as posters, in two lists, what to watch and what you've watched, each sorted as you like. Finding
-// is behind the first button at the top; the other lists, filters, the row view and sharing are behind the second.
+// Library: your films as posters, in two lists, what to watch and what you've watched, each in the order you like. Finding
+// is behind the first button at the top; the order, filters, the other lists, the row view and sharing are behind the second.
 import { getEntries, getSettings, updateSettings, getDevice, updateDevice, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore, caughtUp, episodesOut, seenDay } from '../store.js';
 import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, card, scoreBucket, longList, rowsTall, gridTall, emptyState, emptyLibrary, openDialog } from '../ui.js';
 import { shareList } from '../share.js';
@@ -34,6 +34,8 @@ const sorters = {
 // Your highest rated first, and what you plan by the latest added, until you choose for a list.
 const defaultSort = (status) => getDevice().sorts?.[status] || (status === 'planning' ? 'watched' : 'score');
 
+const sortsFor = (status) => SORTS.filter(([v]) => v !== 'score' || status !== 'planning'); // planned films have no rating yet
+
 let finding = false; // the find field stays away until asked for
 
 const monthName = (key) => new Date(`${key}-01T00:00:00Z`).toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -51,8 +53,7 @@ export default async function library({ query }) {
   const narrowed = genre || decade || score || month || favOnly || unrated;
   const status = STATUSES[query.status] ? query.status : query.status === 'all' || narrowed ? 'all'
     : all.some((e) => e.status === 'planning') ? 'planning' : 'completed';
-  const sorts = SORTS.filter(([v]) => v !== 'score' || status !== 'planning'); // planned films have no rating yet
-  let sort = [query.sort, defaultSort(status)].find((s) => sorts.some(([v]) => v === s)) || 'watched';
+  const sort = [query.sort, defaultSort(status)].find((s) => sortsFor(status).some(([v]) => v === s)) || 'watched';
   const view = settings.libraryView;
   const href = (patch) => {
     const p = new URLSearchParams({ ...query, ...patch });
@@ -112,7 +113,7 @@ export default async function library({ query }) {
   }
 
   const findBar = h('div.find', { hidden: !(finding || query.q) }, filterInput);
-  /** What you typed and how it's sorted go in the address too, so they're still there after opening a title and coming back. */
+  /** What you typed goes in the address too, so it's still there after opening a title and coming back. */
   function keepAddress() {
     history.replaceState(history.state, '', href({}));
     for (const a of root.querySelectorAll('.active-filters a')) a.href = href({ [a.dataset.filter]: '' });
@@ -143,20 +144,13 @@ export default async function library({ query }) {
   // Two lists, what you're in the middle of if there is any, and whichever other one you're looking at.
   const lists = ['planning', ...(all.some((e) => e.status === 'watching') ? ['watching'] : []), 'completed'];
   const tabs = lists.includes(status) ? lists : [...lists, status];
-  const sortSel = h('select.quiet', { 'aria-label': 'Sort by', dataset: { focusKey: 'sort' }, onchange: () => {
-    sort = sortSel.value;
-    query.sort = ''; // a link's own order gives way to yours
-    updateDevice({ sorts: { ...getDevice().sorts, [status]: sort } });
-    draw();
-    keepAddress();
-  } }, sorts.map(([v, l]) => h('option', { value: v, selected: v === sort }, l)));
   const shareName = () => (chips.length === 1 && !genre ? chips[0][1] : genre ? `${genre} films` : status === 'planning' ? 'Films to watch' : status === 'completed' ? 'Films I’ve watched' : 'My films');
   const rateThem = unrated && pool.length > 1 && h('div.row.rate-them', h('a.btn-ghost', { href: '#/rate' }, 'Rate them one by one'));
   const root = h('div.page.library',
     h('header.page-head', h('h1', 'Library'), find,
-      h('button.icon-btn', { type: 'button', 'aria-haspopup': 'dialog', 'aria-label': 'Filter', onclick: () => openFilters({ share: () => shareList(shareName(), shown), all, status, view, genre, query, settings, labelType, href }) }, icon('filter'))),
-    h('div.lib-bar', h('nav.tabs', { 'aria-label': 'Lists' }, tabs.map((s) =>
-      h(`a${status === s ? '.on' : ''}`, { href: tabHref(s), dataset: { list: s }, 'aria-current': status === s ? 'page' : null }, s === 'all' ? 'Everything' : statusLabel(s, labelType)))), sortSel),
+      h('button.icon-btn', { type: 'button', 'aria-haspopup': 'dialog', 'aria-label': 'Order and filter', onclick: () => openFilters({ share: () => shareList(shareName(), shown), all, status, sort, view, genre, query, settings, labelType, href }) }, icon('filter'))),
+    h('nav.tabs', { 'aria-label': 'Lists' }, tabs.map((s) =>
+      h(`a${status === s ? '.on' : ''}`, { href: tabHref(s), dataset: { list: s }, 'aria-current': status === s ? 'page' : null }, s === 'all' ? 'Everything' : statusLabel(s, labelType)))),
     findBar,
     chips.length ? h('div.active-filters', chips.map(([k, label]) => h('a.filter-chip', { href: href({ [k]: '' }), title: 'Remove filter', dataset: { filter: k } }, label, icon('x')))) : null,
     rateThem, listHost);
@@ -165,7 +159,7 @@ export default async function library({ query }) {
 }
 
 /** Everything that changes what the list shows, on one sheet. Nothing moves until Show is pressed. */
-function openFilters({ share, all, status, view, genre, query, settings, labelType, href }) {
+function openFilters({ share, all, status, sort, view, genre, query, settings, labelType, href }) {
   const count = (s) => all.filter((e) => e.status === s).length;
   const genres = [...new Set([...all.flatMap((e) => e.media.genres || []), ...(genre ? [genre] : [])])].sort();
   const select = (label, value, options) => {
@@ -173,20 +167,30 @@ function openFilters({ share, all, status, view, genre, query, settings, labelTy
     return [h('label.field', h('span.field-label', label), el), el];
   };
   const [listField, list] = select('List', status, [...STATUS_ORDER.filter((s) => count(s) || s === status).map((s) => [s, `${statusLabel(s, labelType)} (${count(s)})`]), ['all', `Everything (${all.length})`]]);
+  // The order belongs to the list it's shown with, so choosing another list shows that one's.
+  const [sortField, sortSel] = select('Order', sort, sortsFor(status));
+  let picked = '';
+  sortSel.addEventListener('change', () => { picked = sortSel.value; });
+  list.addEventListener('change', () => {
+    const now = picked || (list.value === status ? sort : defaultSort(list.value)), can = sortsFor(list.value);
+    sortSel.replaceChildren(...can.map(([v, l]) => h('option', { value: v }, l)));
+    sortSel.value = can.some(([v]) => v === now) ? now : 'watched';
+  });
   const [onlyField, only] = select('Only', query.fav === '1' ? 'fav' : query.unrated === '1' ? 'unrated' : '', [['', 'All of them'], ['fav', 'Favorites'], ['unrated', 'Watched, not rated']]);
   const [genreField, genreSel] = select('Genre', genre, [['', 'Any genre'], ...genres.map((g) => [g, g])]);
   const [viewField, viewSel] = select('Show as', view, [['grid', 'Posters'], ['rows', 'List']]);
   const [typeField, typeSel] = select('Type', query.type || '', [['', 'Movies and shows'], ['movie', 'Movies'], ['tv', 'Shows']]);
-  const close = openDialog({ label: 'Filter' },
+  const close = openDialog({ label: 'Order and filter' },
     h('form.sheet-form', { onsubmit: (e) => {
       e.preventDefault();
       close();
       const s = only.value === 'unrated' ? 'completed' : list.value;
+      if (picked && picked === sortSel.value) updateDevice({ sorts: { ...getDevice().sorts, [s]: sortSel.value } }); // a link's own order gives way to yours
       const to = href({ status: s, fav: only.value === 'fav' ? '1' : '', unrated: only.value === 'unrated' ? '1' : '', genre: genreSel.value,
-        ...(s === status ? {} : { sort: '' }), ...(settings.showsEnabled ? { type: typeSel.value } : {}) });
+        ...(s === status && !picked ? {} : { sort: '' }), ...(settings.showsEnabled ? { type: typeSel.value } : {}) });
       if (viewSel.value !== view) updateSettings({ libraryView: viewSel.value });
       location.hash = to;
-    } }, listField, onlyField, settings.showsEnabled && typeField, genreField, viewField,
+    } }, sortField, listField, onlyField, settings.showsEnabled && typeField, genreField, viewField,
     h('button.btn', { type: 'submit' }, 'Show'), h('div.row.sheet-links', h('button.btn-text', { type: 'button', onclick: () => { close(); share(); } }, 'Share this list'), h('a.btn-text', { href: '#/stats', onclick: () => close() }, 'See your stats'))));
 }
 
