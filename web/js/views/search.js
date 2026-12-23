@@ -61,6 +61,7 @@ export default async function search({ query }) {
 
 /** For words that say what kind of film: a link to all of those, and the first of them when the words can't well be a name. */
 async function filmsOfKind(q) {
+  if (provider() === 'tmdb' || provider() === 'demo') return null; // they name genres and orders differently
   const kind = kindOf(q, (await genres('movie').catch(() => [])).map((g) => g.name));
   if (!kind || (kind.tv && !getSettings().showsEnabled)) return null;
   const type = kind.tv ? 'tv' : 'movie';
