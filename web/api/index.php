@@ -9,7 +9,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/search.php';
 
 $route = trim((string)($_GET['route'] ?? ''), '/');
-$g = fn(string $k, string $def = '') => isset($_GET[$k]) ? (string)$_GET[$k] : $def;
+$g = fn(string $k, string $def = '') => is_string($_GET[$k] ?? null) ? $_GET[$k] : $def;
 
 try {
   // ---- synced libraries: written by the app, as polls are ----
