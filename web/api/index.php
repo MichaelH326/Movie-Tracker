@@ -60,7 +60,7 @@ try {
     $S = [
       'movie' => [
         'popular' => ["type = 'movie' AND date <= ?", [today()], 'popularity DESC'],
-        'recent' => ["type = 'movie' AND date <= ? AND date >= ? AND popularity >= 35", [today(), shift_years(-2)], 'date DESC'],
+        'recent' => ["type = 'movie' AND date <= ? AND date >= ? AND popularity >= 50", [today(), shift_years(-2)], 'date DESC'],
         'upcoming' => ["type = 'movie' AND date > ?", [today()], 'popularity DESC, date ASC'],
         'acclaimed' => ["type = 'movie' AND awards > 0 AND popularity >= 40", [], 'awards DESC, popularity DESC'],
         'classics' => ["type = 'movie' AND year < 1980", [], 'popularity DESC'],
