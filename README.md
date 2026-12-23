@@ -20,7 +20,7 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Home**: your next films in a carousel, and one row of suggestions.
 - **Stats**: time watched, mean score, score distribution, top genres with average score, release decades, titles finished per month, highest rated and favourites.
 - **Search**: one search box, then shortcuts to genres, Top 100, people, new releases, coming soon, award winners and classics, all from Kinora's own catalog.
-- **Your data**: everything is stored in your browser, and no account is needed. Each device has its own library unless you sign in or turn on **sync** (see below). Settings has a backup you can download and restore, here or on another device; a dot on the Settings button says when a backup is due.
+- **Your data**: everything is stored in your browser, and no account is needed. Each device has its own library unless you sign in or turn on **sync** (see below). Settings has a backup you can download and restore, here or on another device; a dot on Settings says when a backup is due.
 
 ## Sync between devices
 
@@ -244,7 +244,7 @@ tests/    store.test.mjs, catalog.test.mjs
 One purpose and one main button per screen; everything else is one tap away.
 
 - **Look:** a plain black or white page, one typeface (Archivo), and posters as the only color. The accent is for the logo and switches.
-- **Navigation:** Home, Search and Library, with Settings at the top right.
+- **Navigation:** Home, Search and Library. Settings is the last tab on phones and at the top right on computers.
 - **Posters** are plain links with a tick once watched. Actions live on the film's own page, never on rows or grids.
 - **Film and person pages:** picture, name, facts, one next step and a "…" menu. Crew, facts, links and sources are under a closed "Details" part (`fold` in `web/js/ui.js`).
 - **Posters are 210 to 280 px wide**, so layouts keep them small enough to stay sharp.

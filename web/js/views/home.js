@@ -1,7 +1,7 @@
 // Home answers one question, "what do I watch next?": your next films to swipe through, and a row of ideas under them.
 // Everything there is to look through (new films, genres, rankings, people) is on Search.
-import { getEntries, getEntry, saveEntry, getSettings, librarySize, getSync, statusLabel } from '../store.js';
-import { h, icon, poster, titleHref, shelf, cardGrid, metaLine, plusOne, episodesSeen, markWatched, change } from '../ui.js';
+import { getEntries, getEntry, getSettings, librarySize, getSync } from '../store.js';
+import { h, icon, poster, titleHref, shelf, cardGrid, metaLine, episodesSeen } from '../ui.js';
 import { section, provider, top, trending, details } from '../api.js';
 import { accountsHere } from '../account.js';
 
@@ -44,9 +44,9 @@ export default async function home() {
   return page;
 }
 
-/** Your next films side by side. The one in the middle is large, with its name and the one thing left to do under it. */
+/** Your next films side by side. The one in the middle is large, with its name under it; its own page has the rest. */
 function upNext(list) {
-  // A film that has just been watched is gone from the list, so the one after it takes its place.
+  // A film that has been watched meanwhile is gone from the list, so the one after it takes its place.
   const found = list.findIndex((e) => e.id === place.id);
   let at = found >= 0 ? found : Math.min(place.at, list.length - 1);
   const items = list.map((e, i) => h('a.next-art', {
@@ -56,7 +56,6 @@ function upNext(list) {
   }, poster(e.media, 'lg')));
   const track = h('div.next-track', items);
   const about = h('div.next-about', { 'aria-live': 'polite' });
-  const actions = h('div.actions');
   const middle = (el) => el.offsetLeft + el.offsetWidth / 2 - track.clientWidth / 2;
   const show = (i, behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') => track.scrollTo({ left: middle(items[i]), behavior });
   const arrow = (dir, cls, label) => h(`button.icon-btn.ring.next-arrow${cls}`, { type: 'button', 'aria-label': label, onclick: () => show(Math.max(0, Math.min(list.length - 1, at + dir))) }, icon('chevron'));
@@ -70,7 +69,6 @@ function upNext(list) {
     about.replaceChildren(
       h('h2.title', h('a', { href: titleHref(m) }, m.title)),
       h('p.facts', m.type === 'tv' && e.status === 'watching' ? episodesSeen(e) : metaLine(m)));
-    actions.replaceChildren(step(e));
   };
   track.addEventListener('scroll', () => {
     const near = items.reduce((best, el, i) => (Math.abs(middle(el) - track.scrollLeft) < Math.abs(middle(items[best]) - track.scrollLeft) ? i : best), 0);
@@ -80,15 +78,7 @@ function upNext(list) {
   requestAnimationFrame(() => show(at, 'instant'));
   return h('section.next', { 'aria-label': 'Up next' },
     h('div.next-stage', track, list.length > 1 && [back, ahead]),
-    h('div.next-copy', about, actions));
-}
-
-/** A film gets watched, a show gets started or carried on. */
-function step(e) {
-  const m = e.media;
-  if (m.type !== 'tv') return h('button.btn', { type: 'button', onclick: () => markWatched(m) }, icon('check'), 'Mark as watched');
-  if (e.status === 'watching') return plusOne(e, '.btn');
-  return h('button.btn', { type: 'button', onclick: () => change(m, () => saveEntry(m, { status: 'watching' }), `${m.title}: ${statusLabel('watching', 'tv')}`) }, icon('play'), 'Start watching');
+    about);
 }
 
 /** First visit, while the library is empty: what Kinora is for, and how to start. */

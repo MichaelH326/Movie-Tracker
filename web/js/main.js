@@ -40,7 +40,7 @@ const routes = [
 ];
 
 const NAV = [['home', '#/', 'Home'], ['search', '#/search', 'Search'], ['list', '#/list', 'Library']];
-const TAB_ICONS = { home: 'home', search: 'search', list: 'library' };
+const TAB_ICONS = { home: 'home', search: 'search', list: 'library', settings: 'gear' };
 
 function parseHash() {
   const raw = location.hash.replace(/^#/, '') || '/';
@@ -86,7 +86,7 @@ function shell() {
       h('button.search-cancel', { type: 'button', onclick: () => closeSearch() }, 'Cancel'),
       (navEls.settings = h('a.icon-btn.nav-gear', { href: '#/settings', 'aria-label': 'Settings', title: 'Settings' }, icon('gear')))),
     main,
-    h('nav.tabbar', { 'aria-label': 'Main', onclick: scrollTopOnActiveTab }, NAV.map(([key, href, label]) => h('a', { href, dataset: { key } }, icon(TAB_ICONS[key]), h('span', label)))));
+    h('nav.tabbar', { 'aria-label': 'Main', onclick: scrollTopOnActiveTab }, [...NAV, ['settings', '#/settings', 'Settings']].map(([key, href, label]) => h('a', { href, dataset: { key } }, h('span.tab-icon', icon(TAB_ICONS[key])), h('span', label)))));
 }
 
 // Search has the field at the top of the page on phones, and in the bar on larger screens.
@@ -106,7 +106,7 @@ history.scrollRestoration = 'manual'; // pages are drawn after the browser would
 
 // ---------- getting around ----------
 // Each history entry gets a key. Leaving a page remembers its scroll (and each sideways row's), and Back/Forward
-// to it puts you exactly where you were; a new navigation starts at the top. Three tabs are always one tap away
+// to it puts you exactly where you were; a new navigation starts at the top. The tabs are always one tap away
 // and everything there is to look through starts on Search.
 arriveFromGoogle();
 const brought = await arriveOnHttps(); // before anything reads the address or the library
@@ -161,7 +161,7 @@ function goBack() {
   if (places.size) history.back();
   else location.hash = '#/';
 }
-const TOP_LEVEL = new Set(['/', '/list']);
+const TOP_LEVEL = new Set(['/', '/list', '/settings']);
 /** Tapping the tab you're on scrolls to the top, as in native apps. */
 function scrollTopOnActiveTab(e) {
   const a = e.target.closest('a');
@@ -190,9 +190,13 @@ function showWho() {
   if (who === shownWho) return;
   shownWho = who;
   const label = s ? `Settings, signed in as ${s.name || s.email}${trouble ? ', not syncing right now' : ''}` : unsaved ? 'Settings: your library isn’t backed up' : 'Settings';
-  navEls.settings.replaceChildren(s ? initial(s) : icon('gear'));
-  navEls.settings.classList.toggle('trouble', trouble || unsaved);
-  navEls.settings.setAttribute('aria-label', label);
+  // Settings is in the top bar on computers and the last tab on phones.
+  const tab = document.querySelector('.tabbar [data-key="settings"]');
+  for (const el of [navEls.settings, tab.querySelector('.tab-icon')]) {
+    el.replaceChildren(s ? initial(s) : icon('gear'));
+    el.classList.toggle('trouble', trouble || unsaved);
+  }
+  for (const el of [navEls.settings, tab]) el.setAttribute('aria-label', label);
   navEls.settings.title = label;
 }
 
@@ -247,6 +251,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
   }
   document.body.classList.toggle('signing-in', path === '/signin');
   document.body.classList.toggle('deep', !TOP_LEVEL.has(path) && path !== '/search');
+  document.body.classList.toggle('no-bar', path === '/list' || path === '/settings'); // on phones their title is the top of the page
   if (restore) {
     window.scrollTo({ top: restore.y, behavior: 'instant' });
     document.querySelectorAll('.rail-track').forEach((t, i) => { if (restore.rails[i]) t.scrollLeft = restore.rails[i]; });
