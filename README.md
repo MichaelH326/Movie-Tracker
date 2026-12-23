@@ -40,6 +40,7 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **An unreadable library** is set aside, and can be downloaded, before a new one is started. Settings and titles this version doesn't understand are ignored instead of breaking pages.
 - **Dialogs** all go through `openDialog` in `ui.js`, so Back always closes them. Leaving the editor with unsaved changes offers to go back to them.
 - **New versions:** an open app looks for one when someone comes back to it after half an hour, and moves to it the next time, but never while they're in the middle of something (end of `main.js`).
+- **The live site** is opened in a real browser after every deploy and every six hours (`site-check.yml`). The run fails when the app doesn't start or the catalog doesn't answer.
 - **Privacy** (`#/privacy`, `web/js/views/privacy.js`) says what's kept and where. Change it with whatever it describes.
 
 ## Sync between devices
