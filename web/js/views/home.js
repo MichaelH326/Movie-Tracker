@@ -1,6 +1,6 @@
 // Home answers one question, "what do I watch next?": your next films to swipe through, then rows of ideas: some picked
 // from what you liked, then what everyone is watching, what's new, what's coming and the best there is.
-import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows, today, isOut, caughtUp } from '../store.js';
+import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows, today, isOut, caughtUp, seenDay } from '../store.js';
 import { h, icon, poster, titleHref, shelf, outline, metaLine, episodesSeen, episodeName } from '../ui.js';
 import { section, sectionsFor, provider, top, trending, details, person } from '../api.js';
 import { yearToLookBack } from './year.js';
@@ -40,9 +40,8 @@ async function rows(entries, demo, showsEnabled) {
   const byUpdated = (a, b) => b.updatedAt - a.updatedAt;
   // Ideas follow what you rated highly most recently.
   // A show that's still running counts while you're in it: it's never finished.
-  const seenOn = (e) => e.finishedAt || (e.status === 'watching' ? today(new Date(e.updatedAt)) : '');
   const loved = entries.filter((e) => (e.status === 'completed' || e.status === 'watching') && (e.score >= 80 || e.favorite))
-    .sort((a, b) => seenOn(b).localeCompare(seenOn(a)) || byUpdated(a, b)).slice(0, 4);
+    .sort((a, b) => seenDay(b).localeCompare(seenDay(a)) || byUpdated(a, b)).slice(0, 4);
   const list = (type, key) => section(type, key).then((r) => r.items).catch(() => []);
   const has = new Set(sectionsFor('movie').map((s) => s.key));
   const [fromPeople, hot, recent, upcoming, best, acclaimed, shows, ...similar] = await Promise.all([

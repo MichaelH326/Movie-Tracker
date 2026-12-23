@@ -439,6 +439,14 @@ body.typing .recent { display: block; }
 .find { margin-bottom: var(--s4); }
 .find input { width: 100%; border-radius: var(--r-btn); padding: 0 var(--s4); }
 .find[hidden] { display: none; }
+/* the lists, and how this one is sorted: beside them, or below when there's no room */
+.lib-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--s3); margin: calc(-1 * var(--s3)) 0 var(--s4); }
+.lib-bar .tabs { min-width: 0; margin: 0; }
+.lib-bar select { field-sizing: content; height: 40px; padding-right: 22px; background-position: right 0 center; text-align: left; text-align-last: left; font-weight: 500; }
+@media (hover: hover) { .lib-bar select { font-size: var(--t-s); } } /* an iPhone zooms in on anything under 16px */
+.row-end { display: flex; align-items: center; gap: var(--s3); }
+.row-seen { color: var(--muted); }
+.row-seen .icon { display: block; width: 16px; height: 16px; }
 .list-group { margin-bottom: var(--s6); }
 .group-title { margin-bottom: var(--s3); color: var(--muted); font-size: var(--t-s); font-weight: 500; letter-spacing: 0; }
 .tr { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: var(--s4); padding: var(--s2) 0; }
@@ -790,25 +798,6 @@ button.pill { border: 0; cursor: pointer; }
 @media (min-width: 1200px) {
   .grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
 }
-
-/* On a computer, months with a few films share a line instead of leaving most of it empty. */
-@media (min-width: 900px) {
-  @supports (grid-template-columns: subgrid) {
-    .lib-list.months { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); column-gap: var(--s4); }
-    .lib-list.months > * { grid-column: 1 / -1; }
-    .lib-list.months > [data-few='1'] { grid-column: span 1; }
-    .lib-list.months > [data-few='2'] { grid-column: span 2; }
-    .lib-list.months > [data-few='3'] { grid-column: span 3; }
-    .lib-list.months > [data-few='4'] { grid-column: span 4; }
-    .lib-list.months > [data-few] > .grid { grid-template-columns: subgrid; grid-column: 1 / -1; }
-    .lib-list.months > [data-few] { display: grid; grid-template-columns: subgrid; align-content: start; }
-    .lib-list.months > [data-few] > .group-title { grid-column: 1 / -1; }
-  }
-}
-@media (min-width: 1200px) {
-  .lib-list.months { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
-}
-
 
 /* a phone held sideways: short screen, so the tab bar is one line */
 @media (max-height: 480px) and (min-width: 480px) and (max-width: 899px) {

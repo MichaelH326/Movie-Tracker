@@ -1,13 +1,13 @@
 // "How was it?": the films you've watched and not rated, one at a time, a tap each. Fast start leads here, and so does
 // "Watched, not rated" in the library.
-import { getEntries, librarySize } from '../store.js';
+import { getEntries, librarySize, seenDay } from '../store.js';
 import { h, poster, titleHref, metaLine, ratingScale, rate, emptyState } from '../ui.js';
 
 const skipped = new Set(); // for this visit
 
 /** Watched titles without a rating, the latest first. */
 export const unratedTitles = () => getEntries().filter((e) => e.status === 'completed' && !e.score)
-  .sort((a, b) => (b.finishedAt || '').localeCompare(a.finishedAt || '') || b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1));
+  .sort((a, b) => seenDay(b).localeCompare(seenDay(a)) || b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1));
 
 // A rating changes the library, which draws the page again: the next film is simply the first one still without a rating.
 export default async function rateView() {
