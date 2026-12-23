@@ -7,8 +7,12 @@ import { getJSON, chunk, log } from './http.mjs';
 const API = 'https://en.wikipedia.org/w/api.php';
 const EVERYONE = 6000; // readers a day that count as 100: what the best known films have
 
-// Read about as history. They can be found, but nothing should suggest them.
-const HATE = /^[^.]{0,250}\b(nazi|antisemitic)\b[^.]{0,60}\bpropaganda\b/i;
+// Nazi propaganda is read about as history, and pornography won enough awards of its own to lead the award winners. Both
+// can be found by name, but nothing should suggest them. A film about either isn't meant: "a comedy film about the porn industry".
+const PROPAGANDA = /^[^.]{0,250}\b(nazi|antisemitic)\b[^.]{0,60}\bpropaganda\b/i;
+const PORN = /\b(?:is|was) an? (?:(?!\b(?:films?|movie|documentary|about|series)\b)[^.]){0,90}\b(?:pornographic|porn|softcore|hardcore)\b(?! industry| star| actor)|\b(?:19|20)\d\d\b[^.]{0,60}\bpornographic (?:\w+ )?(?:film|movie)\b(?! industry| star| actor)/i;
+export const suggestable = (overview) => !PROPAGANDA.test(overview || '') && !PORN.test((overview || '').slice(0, 300));
+const UNSUGGESTED = 30;
 
 /** Popularity from both, 0–100. Unread or without an English article, a title keeps half of what it had. */
 export const popularityOf = (before, readers) => Math.round(10 * (before * 0.5 + 50 * Math.min(1, Math.log1p(readers) / Math.log1p(EVERYONE)))) / 10;
@@ -51,7 +55,7 @@ export async function countReaders(db, known = {}) {
   }
   const update = db.prepare('UPDATE titles SET popularity = ? WHERE id = ?');
   transaction(db, () => {
-    for (const t of titles) update.run(Math.min(HATE.test(t.overview) ? 30 : 100, popularityOf(t.popularity, known[t.id] || 0)), t.id);
+    for (const t of titles) update.run(Math.min(suggestable(t.overview) ? 100 : UNSUGGESTED, popularityOf(t.popularity, known[t.id] || 0)), t.id);
     rememberCounted(db);
   });
   log(`readers: ${titles.filter((t) => known[t.id] !== undefined).length} of ${titles.length} titles`);

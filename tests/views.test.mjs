@@ -1,12 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb, upsertTitle } from '../server/db.mjs';
-import { countReaders, popularityOf } from '../scripts/ingest/views.mjs';
+import { countReaders, popularityOf, suggestable } from '../scripts/ingest/views.mjs';
 
 test('popularity counts readers as well as Wikipedias', async () => {
   assert.ok(popularityOf(92, 8450) > popularityOf(98, 700), 'Interstellar before The Fox and the Hound');
   assert.ok(popularityOf(96, 33) < 75, 'Bad Cat is in every Wikipedia and hardly read');
   assert.ok(popularityOf(100, 1e6) <= 100);
+
+  assert.equal(suggestable('Deep Throat is a 1972 American pornographic film directed by Gerard Damiano.'), false);
+  assert.equal(suggestable('Boogie Nights is a 1997 American period comedy-drama film about the pornographic film industry.'), true);
+  assert.equal(suggestable(null), true);
 
   const db = openDb(':memory:');
   const film = { type: 'movie', genres: [], year: 2000 };
