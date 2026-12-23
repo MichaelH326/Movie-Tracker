@@ -1,0 +1,139 @@
+// Runs on every page (and in the frames players live in): notices a long video that's really playing, and tells
+// background.js what the page says about it and how far in it is. Nothing leaves the page until a long video has played
+// for a while; background.js decides what to do then. It also shows Kinora's card.
+import { LONG } from './rules.js';
+import { videoKey } from './clues.js';
+
+const LOOK = 2000;     // how often to look for a playing video and follow it
+const REPORT = 10000;  // how often to say how far in it is
+const top = window === window.top;
+
+// The name as players show it. These change when a site is redesigned; the page's title and data are read as well.
+const PLAYER = {
+  'netflix.com': ['[data-uia="video-title"] h4', '[data-uia="video-title"]', '[data-uia="video-title"] span'],
+  'primevideo.com': ['.atvwebplayersdk-title-text', '.atvwebplayersdk-subtitle-text'],
+  'amazon.': ['.atvwebplayersdk-title-text', '.atvwebplayersdk-subtitle-text'],
+  'disneyplus.com': ['.title-field', '.subtitle-field', '[data-testid="title-field"]'],
+  'hulu.com': ['[data-testid="metadata-title"]', '.PlayerMetadata__title', '.PlayerMetadata__subTitle'],
+  'max.com': ['[data-testid="player-ux-asset-title"]', '[data-testid="player-ux-season-episode"]'],
+  'hbomax.com': ['[data-testid="player-ux-asset-title"]', '[data-testid="player-ux-season-episode"]'],
+  'tv.apple.com': ['.video-metadata__title', '.video-metadata__subtitle'],
+  'peacocktv.com': ['.playback-metadata__container-title', '.playback-metadata__container-episode-metadata-info'],
+  'paramountplus.com': ['.controls-manager .top-menu .title', '.player-title', '.subTitle'],
+  'crunchyroll.com': ['.show-title-link', '.erc-current-media-info h1'],
+  'tubitv.com': ['[data-id="videoPlayer-title"]'],
+  'plex.tv': ['[data-testid="metadataTitleLink"]', '[data-testid="metadataYearLink"]'],
+};
+
+const text = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+const meta = (name) => document.querySelector(`meta[property="${name}"], meta[name="${name}"]`)?.content?.slice(0, 200) || '';
+function readPage() {
+  const host = location.hostname;
+  const site = Object.keys(PLAYER).find((k) => host.includes(k));
+  // Jellyfin and Emby run at any address.
+  const player = (PLAYER[site] || ['.osdTitle', '.videoOsdTitle', '.vjs-title-bar-title', '.jw-title-primary']).map((q) => text(document.querySelector(q))).filter(Boolean);
+  const m = navigator.mediaSession?.metadata;
+  return {
+    host, path: location.pathname, key: videoKey(location.href), title: document.title.slice(0, 200), siteName: meta('og:site_name'), ogTitle: meta('og:title'), ogType: meta('og:type'),
+    h1: text(document.querySelector('h1')), player: [...new Set(player)], media: m ? { title: m.title, artist: m.artist, album: m.album } : {},
+    ld: [...document.querySelectorAll('script[type="application/ld+json"]')].slice(0, 10).map((x) => x.textContent).filter((x) => x.length < 200000),
+  };
+}
+
+// ---------- finding the video ----------
+
+/** Videos on the page, and inside the closed-off parts that some players are built in. */
+function videos() {
+  const found = [...document.querySelectorAll('video')];
+  if (found.length) return found;
+  const inside = (root, deep) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (!el.localName.includes('-')) continue;
+      const shadow = chrome.dom?.openOrClosedShadowRoot?.(el);
+      if (!shadow) continue;
+      found.push(...shadow.querySelectorAll('video'));
+      if (deep < 4) inside(shadow, deep + 1);
+    }
+  };
+  inside(document, 0);
+  return found;
+}
+const area = (v) => { const r = v.getBoundingClientRect(); return r.width * r.height; };
+const long = (v) => Number.isFinite(v.duration) && v.duration >= LONG; // a live stream has no end
+const watchable = (v) => long(v) && !(v.muted && v.loop) && area(v) > 200 * 110;
+const playing = (v) => !v.paused && !v.ended && v.readyState > 2;
+
+let video = null, last = 0, length = 0, played = 0, told = 0, was = '', about = '';
+function look() {
+  if (!chrome.runtime?.id) { clearInterval(timer); return; } // the extension was updated or removed
+  if (!video?.isConnected || !long(video) || !playing(video)) {
+    const next = videos().filter((v) => playing(v) && watchable(v)).sort((a, b) => area(b) - area(a))[0];
+    if (next && next !== video) { video = next; last = next.currentTime; played = 0; was = ''; }
+  }
+  if (video && !video.isConnected) { // they went to another page of an app that never really leaves its page
+    if (was) tell('left');
+    video = null;
+  }
+  if (!video || !long(video)) return;
+  length = video.duration;
+  const page = videoKey(location.href) + video.currentSrc;
+  if (page !== about) { about = page; played = 0; last = video.currentTime; was = ''; }
+  const step = video.currentTime - last;
+  if (step > 0 && step < (LOOK / 1000) * 2.5 * Math.max(1, video.playbackRate)) played += step; // more than that is a jump
+  last = video.currentTime;
+  const state = video.ended ? 'ended' : playing(video) ? 'playing' : 'paused';
+  if (state === 'playing' ? Date.now() - told >= REPORT || was !== state : was && was !== state) tell(state);
+}
+function tell(state) {
+  told = Date.now();
+  was = state;
+  const message = { type: 'watch', state, at: state === 'left' ? last : video.currentTime, of: length, played, page: readPage() };
+  played = 0;
+  chrome.runtime.sendMessage(message).catch(() => {});
+}
+const timer = setInterval(look, LOOK);
+addEventListener('pagehide', () => { if (video && was) { last = video.currentTime || last; tell('left'); } });
+
+// ---------- the card ----------
+
+const url = chrome.runtime.getURL('card.html');
+let frame = null;
+/**
+ * While something fills the screen, only what's inside it can be clicked. So the card goes inside a player that does,
+ * in whichever frame that is; a bare video or a frame can't hold it, and then it waits until the screen is back.
+ */
+function place() {
+  const full = document.fullscreenElement;
+  if (full) return full.matches('video, iframe, object, embed') ? null : full;
+  return top ? document.documentElement : null;
+}
+function close() { frame?.remove(); frame = null; }
+/** Returns whether the card is on screen from here. The page can't read what's in it. */
+function open() {
+  const into = place();
+  if (!into) { close(); return false; }
+  if (frame?.isConnected && frame.parentNode === into) return true;
+  close();
+  frame = document.createElement('iframe');
+  frame.src = url;
+  frame.title = 'Kinora';
+  frame.popover = 'manual'; // above everything the page has, whatever its layers
+  frame.style.cssText = ['all:initial', 'display:block', 'position:fixed', 'inset:16px 16px auto auto', 'width:360px', 'max-width:calc(100vw - 32px)', 'height:0', 'border:0', 'border-radius:14px',
+    'box-shadow:0 12px 40px rgb(0 0 0 / .5)', 'z-index:2147483647', 'color-scheme:normal', 'background:transparent', 'overflow:hidden'].map((x) => `${x}!important`).join(';');
+  into.append(frame);
+  try { frame.showPopover(); } catch { /* it still shows, in the page's own layers */ }
+  return true;
+}
+addEventListener('message', (e) => {
+  if (!frame || e.source !== frame.contentWindow || !(e.data?.kinoraCard >= 0)) return;
+  frame.style.setProperty('height', `${Math.min(e.data.kinoraCard, innerHeight - 32)}px`, 'important');
+});
+document.addEventListener('fullscreenchange', () => {
+  if (!place()) close();
+  if (top) chrome.runtime.sendMessage({ type: 'screen' }).catch(() => {}); // background.js knows whether there's a card to put back
+});
+chrome.runtime.onMessage.addListener((m, _sender, reply) => {
+  if (m.type === 'read-page') reply(readPage());
+  else if (m.type === 'open-card') reply(open());
+  else if (m.type === 'close-card') close();
+});

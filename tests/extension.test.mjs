@@ -1,0 +1,150 @@
+// The browser extension's own thinking: reading a page's clues, finding the title, and what watching does to the library.
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+
+const mem = new Map();
+globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+globalThis.window = { addEventListener() {} };
+
+const store = await import('../web/js/store.js');
+const { parseTitle, readClues, videoKey } = await import('../extension/src/clues.js');
+const { pick } = await import('../extension/src/pick.js');
+const { applyWatch, putBack, episodeNumber, nextEpisode, atTheEnd, reallyWatched, worthAsking } = await import('../extension/src/rules.js');
+const { searchDocs, titleDoc } = await import('../web/js/match.js');
+
+const parsed = (t) => { const { title, year, s, e } = parseTitle(t); return [title, year, s, e]; };
+
+test('titles as sites write them', () => {
+  assert.deepEqual(parsed('Watch The Office (US) S02E03 HD'), ['The Office (US)', 0, 2, 3]);
+  assert.deepEqual(parsed('Severance Season 1 Episode 4 - The You You Are'), ['Severance', 0, 1, 4]);
+  assert.deepEqual(parsed('Severance: Season 2, Episode 10'), ['Severance', 0, 2, 10]);
+  assert.deepEqual(parsed('Fargo 1x02'), ['Fargo', 0, 1, 2]);
+  assert.deepEqual(parsed('Dune (2021) Full Movie Free Online'), ['Dune', 2021, 0, 0]);
+  assert.deepEqual(parsed('Blade Runner 2049'), ['Blade Runner 2049', 0, 0, 0]);
+  assert.deepEqual(parsed('1917'), ['1917', 0, 0, 0]);
+  assert.deepEqual(parsed('The.Third.Man.1949.1080p.mkv'), ['The Third Man 1949', 0, 0, 0]);
+  assert.deepEqual(parsed('S1:E2 Pilot'), ['', 0, 1, 2]);
+  assert.deepEqual(parsed('Naruto Episode 12'), ['Naruto', 0, 1, 12]);
+  assert.deepEqual(parsed(''), ['', 0, 0, 0]);
+});
+
+const page = (more) => ({ host: 'www.example.com', path: '/watch/1', title: '', siteName: '', ogTitle: '', ogType: '', h1: '', player: [], media: {}, ld: [], ...more });
+
+test('clues: structured data, player labels, page titles', () => {
+  const ld = readClues(page({ title: 'Stream it now', ld: [JSON.stringify({ '@type': 'TVEpisode', name: 'Pilot', episodeNumber: 3, partOfSeason: { seasonNumber: 2 }, partOfSeries: { name: 'Fargo' } })] }));
+  assert.equal(ld.names[0].text, 'Fargo');
+  assert.deepEqual([ld.type, ld.s, ld.e], ['tv', 2, 3]);
+  const netflix = readClues(page({ host: 'www.netflix.com', title: 'Netflix', player: ['Dark', 'S1:E2 Lies'] }));
+  assert.equal(netflix.names[0].text, 'Dark');
+  assert.deepEqual([netflix.type, netflix.s, netflix.e], ['tv', 1, 2]);
+  assert.equal(readClues(page({ host: 'www.cinema.com', title: 'Spider-Man: Homecoming | Cinema' })).names[0].text, 'Spider-Man: Homecoming');
+  const media = readClues(page({ media: { title: 'S1 E2 Lies', artist: 'Dark', album: '' } }));
+  assert.equal(media.names[0].text, 'Dark');
+  assert.equal(readClues(page({ path: '/film/the-third-man-1949' })).names[0].text, 'the third man 1949');
+});
+
+test('a page that lists many films, or only names itself, gives no clue', () => {
+  const list = JSON.stringify([{ '@type': 'Movie', name: 'Dune' }, { '@type': 'Movie', name: 'Heat' }]);
+  assert.deepEqual(readClues(page({ title: 'Example', ld: [list, 'not json {'] })).names, []);
+  assert.deepEqual(readClues(page({ host: 'www.netflix.com', title: 'Netflix', h1: 'Home' })).names, []);
+});
+
+test('the same video has the same key, whatever else is in its address', () => {
+  assert.equal(videoKey('https://www.youtube.com/watch?v=abc&t=60s'), videoKey('https://www.youtube.com/watch?t=5&v=abc&list=x'));
+  assert.notEqual(videoKey('https://www.youtube.com/watch?v=abc'), videoKey('https://www.youtube.com/watch?v=abd'));
+});
+
+const catalog = [
+  { id: 'movie:d84', type: 'movie', title: 'Dune', year: 1984, runtime: 137, popularity: 60 },
+  { id: 'movie:d21', type: 'movie', title: 'Dune', year: 2021, runtime: 155, popularity: 90 },
+  { id: 'movie:home', type: 'movie', title: 'Homecoming', year: 1996, runtime: 105, popularity: 30 },
+  { id: 'movie:third', type: 'movie', title: 'The Third Man', year: 1949, runtime: 104, popularity: 70 },
+  { id: 'tv:fargo', type: 'tv', title: 'Fargo', year: 2014, runtime: 53, episodes: 51, popularity: 80 },
+  { id: 'movie:fargo', type: 'movie', title: 'Fargo', year: 1996, runtime: 98, popularity: 85 },
+].map((m) => titleDoc(m));
+const search = async (q) => searchDocs(q, catalog).items;
+const name = (text, sure = 1, year = 0) => ({ names: [{ text, sure, year }], type: '', s: 0, e: 0 });
+
+test('the length and the year tell films of the same name apart', async () => {
+  assert.equal((await pick(name('Dune', 2), search, 136)).media.id, 'movie:d84');
+  assert.equal((await pick(name('Dune', 2), search, 156)).media.id, 'movie:d21');
+  assert.equal((await pick(name('Dune', 1, 1984), search, 0)).media.id, 'movie:d84');
+  assert.equal((await pick(name('the third man 1949', 0), search, 100)).media.id, 'movie:third');
+});
+test('an episode number means the show, not the film', async () => {
+  assert.equal((await pick({ ...name('Fargo'), type: 'tv', s: 1, e: 2 }, search, 52)).media.id, 'tv:fargo');
+  assert.equal((await pick(name('Fargo'), search, 97)).media.id, 'movie:fargo');
+});
+test('no guess rather than a bad one', async () => {
+  assert.equal((await pick(name('Homecoming', 1), search, 45)).media, null); // a heading that happens to be a film
+  assert.equal((await pick(name('Weekly planning call'), search, 60)).media, null);
+  assert.equal((await pick({ names: [], type: '', s: 0, e: 0 }, search, 60)).media, null);
+  const { options } = await pick(name('Dun', 2), search, 60);
+  assert.ok(options.some((m) => m.title === 'Dune')); // but close names are offered
+});
+
+test('when to ask, and when it is over', () => {
+  assert.equal(worthAsking('www.youtube.com', 25 * 60), false);
+  assert.equal(worthAsking('www.netflix.com', 25 * 60), true);
+  assert.equal(atTheEnd({ at: 5500, of: 6000, state: 'playing' }), false);
+  assert.equal(atTheEnd({ at: 5500, of: 6000, state: 'left' }), true);
+  assert.equal(atTheEnd({ at: 5800, of: 6000, state: 'playing' }), true);
+  assert.equal(reallyWatched({ played: 200, of: 6000 }), false);
+});
+
+const movie = { id: 'movie:1', type: 'movie', title: 'Test Movie', year: 2020, runtime: 100 };
+const show = { id: 'tv:2', type: 'tv', title: 'Test Show', runtime: 30, episodes: 5, seasonList: [{ n: 1, episodes: 3 }, { n: 2, episodes: 2 }] };
+beforeEach(() => { store.clearAll(); store.updateSettings({ showsEnabled: true }); });
+
+test('a film goes from planned to watching to watched, with where they stopped', () => {
+  store.saveEntry(movie, { status: 'planning' });
+  applyWatch(store, { media: movie, at: 1200, of: 6000 });
+  let e = store.getEntry(movie.id);
+  assert.equal(e.status, 'watching');
+  assert.deepEqual([e.resume.at, e.resume.of], [1200, 6000]);
+  e = applyWatch(store, { media: movie, at: 5900, of: 6000, finished: true });
+  assert.equal(e.status, 'completed');
+  assert.equal(e.finishedAt, store.today());
+  assert.equal(e.resume, undefined);
+});
+test('seeing a film again keeps it watched and counts once', () => {
+  store.saveEntry(movie, { status: 'completed', finishedAt: '2020-01-01', score: 80 });
+  applyWatch(store, { media: movie, at: 1200, of: 6000 });
+  assert.equal(store.getEntry(movie.id).status, 'completed');
+  applyWatch(store, { media: movie, at: 5900, of: 6000, finished: true });
+  applyWatch(store, { media: movie, at: 5950, of: 6000, finished: true });
+  assert.deepEqual([store.getEntry(movie.id).rewatches, store.getEntry(movie.id).score], [1, 80]);
+});
+test('episodes count across seasons, and the last one completes the show', () => {
+  assert.equal(episodeNumber(show, 2, 1), 4);
+  assert.equal(episodeNumber({ episodeList: [{ s: 1, e: 1 }, { s: 1, e: 2 }, { s: 2, e: 1 }] }, 2, 1), 3);
+  assert.equal(episodeNumber({}, 3, 1), 0);
+  assert.deepEqual(nextEpisode(show, 3), { s: 2, e: 1 });
+  applyWatch(store, { media: show, n: 4, s: 2, e: 1, at: 600, of: 1800 });
+  assert.deepEqual([store.getEntry(show.id).progress, store.getEntry(show.id).resume.e], [0, 1]);
+  applyWatch(store, { media: show, n: 4, s: 2, e: 1, finished: true });
+  assert.deepEqual([store.getEntry(show.id).progress, store.getEntry(show.id).resume], [4, undefined]);
+  applyWatch(store, { media: show, n: 2, s: 1, e: 2, finished: true }); // an old episode again
+  assert.equal(store.getEntry(show.id).progress, 4);
+  applyWatch(store, { media: show, n: 5, s: 2, e: 2, finished: true });
+  assert.equal(store.getEntry(show.id).status, 'completed');
+});
+test('undo puts a title back as it was', () => {
+  store.saveEntry(movie, { status: 'planning', notes: 'from Ana' });
+  const before = structuredClone(store.getEntry(movie.id));
+  applyWatch(store, { media: movie, at: 5900, of: 6000, finished: true });
+  putBack(store, movie.id, before);
+  const e = store.getEntry(movie.id);
+  assert.deepEqual([e.status, e.finishedAt, e.startedAt, e.notes], ['planning', '', '', 'from Ana']);
+  store.clearAll();
+  applyWatch(store, { media: movie, at: 100, of: 6000 });
+  putBack(store, movie.id, null);
+  assert.equal(store.getEntry(movie.id), null);
+});
+test('finishing by hand forgets where they stopped', () => {
+  applyWatch(store, { media: movie, at: 1200, of: 6000 });
+  store.saveEntry(movie, { score: 70 });
+  assert.equal(store.getEntry(movie.id).resume.at, 1200);
+  store.saveEntry(movie, { status: 'completed' });
+  assert.equal(store.getEntry(movie.id).resume, undefined);
+});

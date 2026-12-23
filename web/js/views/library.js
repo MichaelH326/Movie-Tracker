@@ -1,7 +1,7 @@
 // Library: your films as posters, in two lists, what to watch and what you've watched. Finding, filtering, sorting,
 // the other lists and the row view are behind the two buttons at the top.
 import { getEntries, getSettings, updateSettings, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, card, scoreBucket, longList, rowsTall, gridTall, emptyState, emptyLibrary } from '../ui.js';
+import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, timeLeft, card, scoreBucket, longList, rowsTall, gridTall, emptyState, emptyLibrary } from '../ui.js';
 import { norm } from '../match.js';
 
 const SORTS = [
@@ -187,6 +187,6 @@ function yourScore(e) {
 function row(e) {
   const m = e.media;
   return h('a.tr', { href: titleHref(m) }, poster(m, 'xs'),
-    h('span.cell-title', h('span.t', m.title), h('span.muted.small', m.type === 'tv' && e.status === 'watching' ? episodesSeen(e) : metaLine(m)), e.notes && h('span.note', e.notes)),
+    h('span.cell-title', h('span.t', m.title), h('span.muted.small', timeLeft(e) || (m.type === 'tv' && e.status === 'watching' ? episodesSeen(e) : metaLine(m))), e.notes && h('span.note', e.notes)),
     yourScore(e));
 }

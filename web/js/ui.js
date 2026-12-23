@@ -201,18 +201,27 @@ export function metaLine(media) {
   return bits.join(' ⋅ ');
 }
 
+/** Where someone stopped in what they're watching: "S1 E3, 24m left", or '' when that isn't known. */
+export function timeLeft(entry) {
+  const r = entry?.resume;
+  if (!r?.of || r.at < 60) return '';
+  return `${r.e ? `S${r.s} E${r.e}, ` : ''}${runtime(Math.max(1, Math.round((r.of - r.at) / 60)))} left`;
+}
+
 export const runtime = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`);
 
 /**
  * A film anywhere but its own page is its poster, and tapping it opens the film. Nothing sits on top of it except a
- * tick on what you've watched and how far you are into a show. `caption` adds a line under it, on Library.
+ * tick on what you've watched and how far you are into what you're watching. `caption` adds a line under it, on Library.
  */
 export function card(media, { caption } = {}) {
   const entry = getEntry(media.id);
   const seen = entry?.status === 'completed' && caption === undefined;
+  // How far into it: a show by its episodes, a film by the time, if the browser extension has kept that.
+  const part = entry?.status !== 'watching' ? null : media.type === 'tv' ? (media.episodes ? entry.progress / media.episodes : null) : entry.resume ? entry.resume.at / entry.resume.of : null;
   return h('a.card', { href: titleHref(media), 'aria-label': [media.title, media.year, seen && 'watched'].filter(Boolean).join(', '), title: media.title },
     h('span.card-art', poster(media), seen && h('span.seen', icon('check')),
-      entry && media.type === 'tv' && media.episodes && entry.status === 'watching' ? h('span.card-progress', h('span', { style: { width: `${Math.min(100, (entry.progress / media.episodes) * 100)}%` } })) : null),
+      part !== null ? h('span.card-progress', h('span', { style: { width: `${Math.min(100, part * 100)}%` } })) : null),
     caption !== undefined && h('span.card-caption', caption));
 }
 

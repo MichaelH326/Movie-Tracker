@@ -1,0 +1,283 @@
+// Follows what's playing in each tab: works out what it is, asks, and keeps the library up to date.
+//
+// One record per tab, in session storage, because Chrome puts this script to sleep between messages. Its phase:
+//   new      a long video started; nothing has been asked yet
+//   asking   the card asks what it is, with a guess or without
+//   tracking they said what it is (now, or an earlier time): the library follows along
+//   off      they said it's not a film or show, or not to track it
+import { readClues } from './clues.js';
+import { worthAsking, atTheEnd, reallyWatched } from './rules.js';
+import { kinora, kinoraOpened, listen, SITE } from './kinora.js';
+import { norm } from '../../web/js/match.js';
+
+const ASK_AFTER = 30;           // seconds of real playing before asking
+const ASK_BLIND_AFTER = 75;     // and without a guess: many players show the name only now and then
+const SAVE_EVERY = 3 * 60 * 1000;
+const REMEMBER = 400;           // videos
+
+listen();
+
+// ---------- what's remembered ----------
+
+const session = { get: async (k) => (await chrome.storage.session.get(k))[k], set: (k, v) => chrome.storage.session.set({ [k]: v }), del: (k) => chrome.storage.session.remove(k) };
+const local = { get: async (k, or) => (await chrome.storage.local.get(k))[k] ?? or, set: (k, v) => chrome.storage.local.set({ [k]: v }) };
+const tabKey = (id) => `tab:${id}`;
+/** Adds to a list kept by name, dropping the oldest. */
+async function remember(list, key, value) {
+  const all = await local.get(list, {});
+  delete all[key];
+  const entries = [...Object.entries(all), [key, value]].slice(-REMEMBER);
+  await local.set(list, Object.fromEntries(entries));
+}
+const showKey = (w) => `${w.host}|${norm(w.clues.names[0]?.text)}`;
+
+/** One thing at a time per tab, in order: a slow answer mustn't overwrite a newer one. */
+const lines = new Map();
+function inLine(tabId, fn) {
+  const next = (lines.get(tabId) || Promise.resolve()).then(fn).catch((err) => console.warn('Kinora:', err));
+  lines.set(tabId, next);
+  next.then(() => { if (lines.get(tabId) === next) lines.delete(tabId); });
+  return next;
+}
+
+// ---------- following a video ----------
+
+const close = (a, b) => Math.abs(a - b) <= Math.max(a, b) * 0.03;
+/** The same video as before, or the next one in the same tab? */
+const same = (w, m, page, clues) => w && w.key === page.key && close(w.of, m.of) && !(w.clues.e && clues.e && (w.clues.e !== clues.e || w.clues.s !== clues.s));
+
+async function readAround(tabId, frameId, page) {
+  if (!frameId) return page;
+  const outer = await chrome.tabs.sendMessage(tabId, { type: 'read-page' }, { frameId: 0 }).catch(() => null);
+  if (!outer) return page;
+  // The player is in a frame: the page around it usually has the name, the player itself the episode.
+  return { ...outer, player: [...page.player, ...outer.player], media: page.media.title ? page.media : outer.media, ld: [...outer.ld, ...page.ld], h1: outer.h1 || page.h1, title: outer.title || page.title };
+}
+
+async function onWatch(tabId, frameId, m) {
+  let w = await session.get(tabKey(tabId));
+  // Leaving: the page around a player may already be gone, so there's nothing left to read.
+  if (m.state === 'left' && w?.frameId === frameId && w.phase) { await progress(tabId, { ...w, at: m.at, played: w.played + m.played, state: 'left' }); return; }
+  const page = await readAround(tabId, frameId, m.page);
+  const clues = readClues(page);
+  if (!same(w, m, page, clues)) {
+    if (w) await progress(tabId, { ...w, state: 'left' });
+    if (m.state !== 'playing') return;
+    const before = w?.phase === 'tracking' ? { media: w.media, s: w.s, e: w.e } : w?.before;
+    w = { key: page.key, host: page.host, frameId, of: m.of, played: 0, phase: 'new', clues, before };
+    await chrome.tabs.sendMessage(tabId, { type: 'close-card' }).catch(() => {});
+    await recognize(w);
+  }
+  const better = clues.names[0]?.text && clues.names[0].text !== w.clues.names[0]?.text;
+  if (w.phase !== 'tracking' && (better || clues.e > 0)) w.clues = clues;
+  w.at = m.at; w.state = m.state; w.frameId = frameId; w.played += m.played;
+  if (w.phase === 'new' && w.played >= ASK_AFTER) await ask(tabId, w);
+  else if (w.phase === 'asking' && !w.guess && better && w.clues.names[0].text !== w.asked) { await guess(w); w.asked = w.clues.names[0].text; if (w.guess) await card(tabId, w, 'ask'); }
+  // Not answered while it played (or it filled the screen): once more when they pause or it ends.
+  else if (w.phase === 'asking' && m.state !== 'playing' && !w.askedAgain && w.played > 5 * 60) { w.askedAgain = true; await card(tabId, w, 'ask'); }
+  await progress(tabId, w);
+}
+
+/** Answers from before: this video, this show on this site, or a site or video they don't want to be asked about. */
+async function recognize(w) {
+  if ((await local.get('sitesOff', [])).includes(w.host)) { w.phase = 'off'; w.siteOff = true; return; }
+  const known = (await local.get('videos', {}))[w.key];
+  if (known && close(known.of, w.of) && !(known.e && w.clues.e && known.e !== w.clues.e)) {
+    if (known.off) { w.phase = 'off'; return; }
+    Object.assign(w, { phase: 'tracking', media: known.media, s: known.s, e: known.e, played: known.played || 0, done: false, known: true });
+    return;
+  }
+  const show = w.clues.e && (await local.get('shows', {}))[showKey(w)];
+  if (show) Object.assign(w, { phase: 'tracking', media: show, s: w.clues.s, e: w.clues.e, known: true });
+}
+
+async function guess(w) {
+  const found = await kinora('identify', { clues: w.clues, minutes: w.of / 60 });
+  w.guess = found.media;
+  w.options = found.options;
+  w.s = w.clues.e ? w.clues.s : found.next?.s || 1;
+  w.e = w.clues.e || found.next?.e || 1;
+}
+async function ask(tabId, w) {
+  if (!w.looked || (w.clues.names[0]?.text || '') !== w.asked) {
+    w.looked = true;
+    w.asked = w.clues.names[0]?.text || '';
+    // Without an answer from Kinora they can still say what it is; the search on the card then says what's wrong.
+    await guess(w).catch((err) => console.warn('Kinora:', err));
+    // One episode ran into the next, and the page doesn't say what it is: most likely the same show.
+    if (!w.guess && w.before?.media.type === 'tv' && w.before.media) { w.guess = w.before.media; w.s = w.before.s; w.e = w.before.e + 1; }
+  }
+  if (!w.guess && (w.played < ASK_BLIND_AFTER || !worthAsking(w.host, w.of))) return;
+  w.phase = 'asking';
+  await card(tabId, w, 'ask');
+}
+
+// ---------- keeping the library up to date ----------
+
+const where = (w, finished) => ({ media: w.media, s: w.s || 0, e: w.e || 0, at: w.at || 0, of: w.of, finished });
+
+/** Saves w, and what it means for the library if it's time for that. */
+async function progress(tabId, w) {
+  if (w.phase === 'tracking' && !w.done) {
+    const ending = atTheEnd(w);
+    const settled = w.state !== 'playing' && w.state !== w.savedState;
+    if (ending && reallyWatched(w)) {
+      const res = await save(where(w, true));
+      w.done = true;
+      w.undo = { id: w.media.id, before: res?.before ?? null };
+      if (w.state !== 'left') await card(tabId, w, 'done');
+    } else if (ending && !w.finishAsked && w.state !== 'left') {
+      w.finishAsked = true;
+      await card(tabId, w, 'finish');
+    } else if ((w.at > 60 || w.played > 60) && (!w.savedAt || Date.now() - w.savedAt > SAVE_EVERY || (settled && Date.now() - w.savedAt > 20000))) {
+      await save(where(w, false));
+      w.savedAt = Date.now();
+      w.savedState = w.state;
+    }
+    if (w.savedAt === undefined || w.done || settled || Date.now() - (w.keptAt || 0) > 60000) {
+      w.keptAt = Date.now();
+      await remember('videos', w.key, { of: w.of, media: w.media, s: w.s, e: w.e, played: w.done ? 0 : w.played });
+    }
+  }
+  if (w.state === 'left') await session.del(tabKey(tabId)); else await session.set(tabKey(tabId), w);
+  await badge(tabId, w.state === 'left' ? null : w);
+}
+
+/** Into the library. What can't be saved now (no connection, say) waits for the next time something can. */
+async function save(watched) {
+  const now = { ...watched, now: Date.now() };
+  try {
+    const res = await kinora('track', now);
+    await flush();
+    return res;
+  } catch (err) {
+    console.warn('Kinora:', err);
+    const waiting = (await local.get('waiting', [])).filter((x) => x.finished || x.media.id !== now.media.id);
+    await local.set('waiting', [...waiting, now].slice(-50));
+    return null;
+  }
+}
+async function flush() {
+  const waiting = await local.get('waiting', []);
+  if (!waiting.length) return;
+  await local.set('waiting', []);
+  for (const [i, x] of waiting.entries()) {
+    try { await kinora('track', x); } catch { await local.set('waiting', waiting.slice(i)); return; }
+  }
+}
+
+// ---------- the card and the toolbar button ----------
+
+async function card(tabId, w, kind) {
+  w.card = kind;
+  await session.set(tabKey(tabId), w);
+  await show(tabId, w);
+  chrome.runtime.sendMessage({ type: 'card-changed', tabId }).catch(() => {}); // it was open already, or the popup is
+}
+/** On the page, or inside the player's own frame when that fills the screen. */
+async function show(tabId, w) {
+  for (const frameId of new Set([0, w.frameId])) {
+    if (await chrome.tabs.sendMessage(tabId, { type: 'open-card' }, { frameId }).catch(() => false)) return;
+  }
+}
+async function badge(tabId, w) {
+  const text = w?.phase === 'asking' ? '?' : w?.phase === 'tracking' ? '●' : '';
+  await chrome.action.setBadgeText({ tabId, text }).catch(() => {});
+  if (text) await chrome.action.setBadgeBackgroundColor({ tabId, color: '#ef476f' }).catch(() => {});
+}
+const view = async (w) => ({ ...(w || {}), clues: undefined, words: w?.clues?.names[0]?.text || '', site: SITE, theme: await local.get('theme', 'dark'), synced: await local.get('synced', null) });
+
+/** What was pressed on the card, or in the popup, which shows the same questions. */
+const answers = {
+  /** "Yes", or a title picked from the list. */
+  async yes(tabId, w, { media, s = 0, e = 0 }) {
+    Object.assign(w, { phase: 'tracking', media, s, e, guess: null, done: false, finishAsked: false, savedAt: undefined });
+    if (media.type === 'tv' && w.clues.names[0]) await remember('shows', showKey(w), media);
+    const res = await save(where(w, false));
+    w.savedAt = Date.now();
+    w.undo = { id: media.id, before: res?.before ?? null, start: true };
+    w.waits = !res;
+    w.turnedOn = res?.turnedOn;
+    await remember('videos', w.key, { of: w.of, media, s, e, played: w.played });
+    await card(tabId, w, 'tracking');
+  },
+  async no(tabId, w) { w.phase = 'off'; w.card = ''; await remember('videos', w.key, { of: w.of, off: true }); },
+  async never(tabId, w) {
+    w.phase = 'off'; w.siteOff = true; w.card = '';
+    await local.set('sitesOff', [...new Set([...await local.get('sitesOff', []), w.host])]);
+  },
+  async again(tabId, w) {
+    await local.set('sitesOff', (await local.get('sitesOff', [])).filter((x) => x !== w.host));
+    const videos = await local.get('videos', {});
+    delete videos[w.key];
+    await local.set('videos', videos);
+    Object.assign(w, { phase: 'asking', siteOff: false });
+    await guess(w).catch(() => {});
+    w.card = 'ask';
+  },
+  /** It's something else after all: ask, without the wrong guess. */
+  async change(tabId, w) { Object.assign(w, { phase: 'asking', guess: null, card: 'ask' }); },
+  async finished(tabId, w) {
+    const res = await save(where(w, true));
+    w.done = true;
+    w.undo = { id: w.media.id, before: res?.before ?? null };
+    await card(tabId, w, 'done');
+  },
+  async undo(tabId, w) {
+    if (!w.undo) return;
+    await kinora('undo', w.undo);
+    if (w.undo.start) await answers.no(tabId, w); // "Tracking" was a mistake. After "Watched", it stays as it was before.
+    w.undo = null;
+    w.card = '';
+  },
+  async shut(tabId, w) { w.card = ''; },
+};
+
+const fromUs = (sender) => sender.id === chrome.runtime.id && sender.url?.startsWith(chrome.runtime.getURL(''));
+
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  const answer = (promise) => { Promise.resolve(promise).then((out) => reply({ out }), (err) => reply({ error: err.message })); return true; };
+  if (m.type === 'watch' && sender.tab) { inLine(sender.tab.id, () => onWatch(sender.tab.id, sender.frameId, m)); return false; }
+  if (m.type === 'screen' && sender.tab) { inLine(sender.tab.id, async () => { const w = await session.get(tabKey(sender.tab.id)); if (w?.card) await show(sender.tab.id, w); }); return false; }
+  if (m.type === 'kinora-open' && sender.tab) { kinoraOpened(sender.tab.id); flushSoon(); return false; }
+  if (m.type === 'open' && typeof m.path === 'string' && m.path.startsWith('/')) { openSite(m.path, sender.tab); return false; }
+  if (!fromUs(sender)) return false;
+  const tabId = m.tabId ?? sender.tab?.id;
+  if (m.type === 'state') return answer(session.get(tabKey(tabId)).then(view));
+  if (m.type === 'kinora') return answer(kinora(m.does, m.args));
+  if (m.type === 'answer' && Object.hasOwn(answers, m.answer)) {
+    let failed = null;
+    return answer(inLine(tabId, async () => {
+      const w = await session.get(tabKey(tabId));
+      if (!w) return;
+      try { await answers[m.answer](tabId, w, m); } catch (err) { failed = err; }
+      await session.set(tabKey(tabId), w);
+      await badge(tabId, w);
+    }).then(async () => {
+      if (failed) throw failed;
+      const w = await session.get(tabKey(tabId));
+      if (!w?.card) await chrome.tabs.sendMessage(tabId, { type: 'close-card' }).catch(() => {});
+      return view(w);
+    }));
+  }
+  return false;
+});
+const flushSoon = () => flush().catch(() => {});
+
+// A closed tab can't say goodbye, or not always: what it last told us counts.
+chrome.tabs.onRemoved.addListener((tabId) => inLine(tabId, async () => {
+  const w = await session.get(tabKey(tabId));
+  if (w) await progress(tabId, { ...w, state: 'left' });
+}));
+
+// ---------- opening Kinora ----------
+
+const openSite = (path, tab) => chrome.tabs.create({ url: `${SITE}/#${path}`, ...(tab ? { index: tab.index + 1 } : {}) });
+
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  chrome.contextMenus.create({ id: 'kinora-search', title: 'Search Kinora for “%s”', contexts: ['selection'] });
+  if (reason === 'install') openSite('/'); // where they sign in, so that what's tracked reaches their other devices
+});
+chrome.contextMenus.onClicked.addListener((info) => {
+  if (info.menuItemId === 'kinora-search' && info.selectionText) openSite(`/search?q=${encodeURIComponent(info.selectionText.trim().slice(0, 100))}`);
+});

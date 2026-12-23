@@ -6,7 +6,7 @@ It ships as three things from one codebase:
 
 - **Website**: a static app in `web/`. It runs as it is, without a build step; the published site is bundled into one script.
 - **Installable app (PWA)**: install it from the browser; it works offline.
-- **Browser extension** (Chrome/Edge/Brave, Manifest V3): a popup for quick adding and +1 episode, a right-click "Search Kinora", and a "Track" button on IMDb title pages.
+- **Browser extension** (Chrome/Edge/Brave, Manifest V3): notices the films and episodes you play on any site, asks what they are, and keeps your library's status and how far in you are up to date. Also a popup for quick adding and +1 episode, a right-click "Search Kinora", and a "Track" button on IMDb title pages.
 
 ## Movies first, shows when you want them
 
@@ -203,12 +203,30 @@ the background, and older copies are used when there's no connection. The databa
 ## Browser extension
 
 ```bash
-npm run build:ext    # copies web/ into extension/app/
+npm ci && npm run build:ext    # writes dist/extension/ and dist/kinora-extension.zip
 ```
 
-Then open `chrome://extensions`, turn on Developer mode, click **Load unpacked** and pick the `extension/` folder.
+Then open `chrome://extensions`, turn on Developer mode, click **Load unpacked** and pick `dist/extension/`. For a Kinora on your own computer: `KINORA_SITE=http://localhost:8787 npm run build:ext`.
 
-The popup and the full app (opened from the popup, at `app/index.html`) share the same library. The IMDb button opens the matching title. The extension talks to a Kinora server at `http://localhost:8787` by default; set another URL in the app's Settings → Catalog.
+**What it does.** Once a video of 18 minutes or more has really played for half a minute, it reads what the page says about it (structured data, the player's labels, media session, page title, address) and looks that up in the catalog; the length and year tell films of the same name apart. With a match it asks "Are you watching this?"; without one, "What are you watching?" with a search. Then:
+
+- Playing makes a title Watching, and the time is saved every three minutes, on pause and on leaving.
+- The end (96% while playing, 90% when they leave) makes a film Watched, or counts the episode. Only if a fifth of it really played; after a jump to the end it asks instead.
+- A film already watched stays Watched and counts as seen again. Every change offers Undo.
+- The next time, the same video isn't asked about, nor the next episode of a show on the same site. "Not a movie or show" and "Never ask on this site" are remembered too. On video-sharing sites, a video without a match is only asked about from 40 minutes.
+
+**Whose library.** The one on kinora.xo.je in the same browser. `src/bridge.js` runs on the site inside a hidden frame (an offscreen document) and saves there with the site's own `store.js`; the site then syncs as usual, so the extension never handles a sign-in. When the host's visitor check has run out, a Kinora tab opens in the background for a few seconds. What can't be saved waits in the extension.
+
+**What leaves the browser.** For a long video that's playing, the names on its page that might be its title (up to five), to Kinora's own search. Nothing about other pages, and nothing on sites set to never ask.
+
+| File in `extension/src/` | |
+|---|---|
+| `watch.js` | on every page: finds the playing video, reads the page, holds the card |
+| `clues.js`, `pick.js` | from a page's words to a catalog title, or no guess |
+| `rules.js` | what watching does to the library |
+| `background.js`, `kinora.js` | follows each tab, asks, saves; the line to the hidden frame |
+| `bridge.js` | the side that runs on Kinora |
+| `ask.js`, `card.js`, `popup.js` | the questions, over the page and in the toolbar popup |
 
 ## Project layout
 
@@ -229,7 +247,7 @@ web/
   js/ui.js                                  DOM helper, cards, entry editor, toasts
   js/views/*.js                             home, browse, search, detail, library, stats, settings
 extension/
-  manifest.json, popup.*, background.js, content-imdb.*
+  manifest.json, card.html, popup.*, src/    see Browser extension
 server/
   db.mjs                                    SQLite schema, upserts, provenance, full-text index
   index.mjs                                 API + static server

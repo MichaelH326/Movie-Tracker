@@ -1,7 +1,7 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
 import { getEntry, getSettings, saveEntry, statusLabel } from '../store.js';
-import { h, icon, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, change, statusPicker, markWatched, ratePrompt, openEditor, formatScore } from '../ui.js';
+import { h, icon, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, timeLeft, change, statusPicker, markWatched, ratePrompt, openEditor, formatScore } from '../ui.js';
 import { details, coverSource, personSlug, peopleAvailable } from '../api.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
@@ -111,6 +111,7 @@ function calendarLink(m) {
 /** What you've logged beyond the score: when you watched it, how often, and your notes. Opens the editor. */
 function logLine(media, entry) {
   const facts = [
+    timeLeft(entry),
     entry.status === 'completed' && entry.finishedAt ? `${statusLabel('completed', media.type)} ${fmtDate(entry.finishedAt)}`
       : entry.status !== 'planning' && entry.startedAt && `Started ${fmtDate(entry.startedAt)}`,
     entry.rewatches > 0 && `Seen ${entry.rewatches + 1} times`,

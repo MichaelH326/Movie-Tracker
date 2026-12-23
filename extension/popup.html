@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <title>Kinora</title>
-  <link rel="stylesheet" href="app/css/app.css">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="ask.css">
   <link rel="stylesheet" href="popup.css">
   <script type="module" src="popup.js"></script>
 </head>
@@ -12,10 +13,8 @@
     <a class="brand" href="#" id="open-app"><span class="brand-mark" aria-hidden="true"></span>Kinora</a>
     <a class="more" href="#" id="open-list">Library</a>
   </header>
-  <label class="search p-search">
-    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4.2-4.2"/></svg>
-    <input id="q" type="search" placeholder="Search movies" aria-label="Search" autofocus>
-  </label>
+  <section id="now" class="p-now"></section>
+  <input id="q" class="p-search" type="search" placeholder="Search movies and shows" aria-label="Search movies and shows">
   <main id="body"></main>
 </body>
 </html>

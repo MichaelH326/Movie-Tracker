@@ -174,6 +174,9 @@ export function saveEntry(media, patch, { quiet = false } = {}) {
     if (entry.media.type === 'tv' && total) entry.progress = total;
     if (!entry.finishedAt) entry.finishedAt = today();
   }
+  // How far into it they are ({ at, of } in seconds, and s, e for a show; the browser extension keeps it). It's about
+  // what's being watched now, so it goes once that's finished, by hand or not.
+  if (entry.resume && (entry.status !== 'watching' && entry.status !== 'paused' || (prev && prev.progress !== entry.progress && !patch.resume))) delete entry.resume;
   // A film starts and ends the same day, so moving that day moves both. Seeing it again keeps the first date.
   if (entry.media.type === 'movie' && prev?.startedAt && prev.startedAt === prev.finishedAt && entry.startedAt === prev.startedAt && entry.rewatches === prev.rewatches) entry.startedAt = entry.finishedAt;
   if ((entry.status === 'watching' || entry.status === 'completed') && !entry.startedAt) {

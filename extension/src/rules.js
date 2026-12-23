@@ -1,0 +1,66 @@
+// How watching changes the library. These only use what store.js offers, so a title tracked here is the same as one
+// changed by hand: dates, the activity feed and finishing a show at its last episode all work as they do in Kinora.
+
+export const LONG = 18 * 60;      // seconds: shorter videos are clips, trailers and ads
+const OWN_CLIPS = 40 * 60;        // on sites full of people's own videos, one without a clue has to be longer to ask about
+const CLIP_SITES = /(^|\.)(youtube|vimeo|dailymotion|twitch|facebook|instagram|tiktok|x|twitter|reddit)\.com$/;
+const SEEN_ENOUGH = 0.2;          // how much has to have really played before the end counts as finishing
+
+export const worthAsking = (host, length) => length >= (CLIP_SITES.test(host) ? OWN_CLIPS : LONG);
+
+/** Whether this is the end: into the credits when they stop or leave, or nearly at the last second while it plays. */
+export function atTheEnd({ at, of, state }) {
+  if (!of) return false;
+  return state === 'ended' || at / of >= (state === 'left' ? 0.9 : 0.96);
+}
+/** Jumping to the last scene isn't watching the film. played: seconds that really played, over every sitting. */
+export const reallyWatched = ({ played, of }) => played >= of * SEEN_ENOUGH;
+
+/** Which episode of the whole show this is, counting from 1; 0 if the catalog can't say. */
+export function episodeNumber(media, s, e) {
+  if (!e) return 0;
+  const list = media.episodeList || [];
+  const i = list.findIndex((x) => x.s === s && x.e === e);
+  if (i >= 0) return i + 1;
+  const seasons = media.seasonList || [];
+  if (seasons.some((x) => x.n === s)) return seasons.filter((x) => x.n < s).reduce((n, x) => n + x.episodes, 0) + e;
+  return s <= 1 ? e : 0;
+}
+/** The episode after the ones already watched: { s, e }, or null. */
+export function nextEpisode(media, progress) {
+  const next = media.episodeList?.[progress];
+  if (next) return { s: next.s, e: next.e };
+  let left = progress;
+  for (const x of media.seasonList || []) { if (left < x.episodes) return { s: x.n, e: left + 1 }; left -= x.episodes; }
+  return null;
+}
+
+/**
+ * Writes down where someone is, or that they finished. store: store.js. n: episodeNumber().
+ * Status only ever moves forward: a film you've seen stays Watched while you see it again, and counts once more at the end.
+ */
+export function applyWatch(store, { media, n = 0, s = 0, e = 0, at = 0, of = 0, finished = false, now = Date.now() }) {
+  const prev = store.getEntry(media.id);
+  const resume = { at: Math.round(at), of: Math.round(of), when: now, ...(e ? { s, e } : {}) };
+  const seen = prev?.status === 'completed';
+  if (media.type === 'movie') {
+    if (!finished) { if (!seen) store.saveEntry(media, { status: 'watching', resume }); }
+    else if (!seen) store.saveEntry(media, { status: 'completed', resume: undefined });
+    else if (prev.finishedAt !== store.today()) store.saveEntry(media, { rewatches: (prev.rewatches || 0) + 1, finishedAt: store.today() });
+  } else {
+    const done = prev?.progress || 0, total = media.episodes || prev?.media.episodes || 0;
+    if (n && n <= done) return prev; // an episode they've already seen
+    if (seen && total && done >= total && !(n > total)) return prev;
+    const patch = { status: 'watching', ...(seen ? { finishedAt: '' } : {}) };
+    store.saveEntry(media, finished ? { ...patch, progress: n || done + 1, resume: undefined } : { ...patch, resume });
+  }
+  return store.getEntry(media.id);
+}
+
+/** Puts a title back exactly as it was before(), or takes it out if it wasn't there. */
+export function putBack(store, id, before) {
+  const now = store.getEntry(id);
+  if (!now) return;
+  if (!before) { store.removeEntry(id); return; }
+  store.saveEntry(before.media, { ...Object.fromEntries(Object.keys(now).map((k) => [k, undefined])), ...before }, { quiet: true });
+}
