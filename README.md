@@ -216,6 +216,7 @@ Then open `chrome://extensions`, turn on Developer mode, click **Load unpacked**
 - Starting in the middle of a show counts the episodes before it, as ticking one on its page does.
 - In the popup, Continue opens the page where you stopped. That address is only kept in the extension.
 - When a video starts well before the place where you stopped, on the same site or another, the card offers to continue there. That place is kept until ten minutes have been watched from the earlier one, or you press Start over. (No jump button on Netflix, whose player breaks when anything else moves it.)
+- Disney+ is followed by the time on its progress bar, because its video's own clock is wrong.
 - Where a site plays every episode at the same address, it asks whether this is the next one.
 - The next time, the same video isn't asked about, nor the next episode of a show on the same site. "Not a movie or show" and "Never ask on this site" are remembered too. On video-sharing sites, a video without a match is only asked about from 40 minutes.
 

@@ -88,41 +88,59 @@ function videos() {
   return found;
 }
 const area = (v) => { const r = v.getBoundingClientRect(); return r.width * r.height; };
-const long = (v) => Number.isFinite(v.duration) && v.duration >= LONG; // a live stream has no end
+
+/**
+ * Disney+ streams in a way that makes the video's own clock and length wrong; the right ones are on its progress bar.
+ * How far apart they are is kept, for when the bar is taken away. of: the length on the bar, or 0.
+ */
+let bar = { off: 0, of: 0 };
+function readBar(v) {
+  if (!location.hostname.includes('disneyplus.com')) return;
+  const el = document.querySelector('progress-bar');
+  const slider = (el && chrome.dom?.openOrClosedShadowRoot?.(el) || el)?.querySelector('[aria-valuenow][aria-valuemax]');
+  let now = Number(slider?.getAttribute('aria-valuenow')), max = Number(slider?.getAttribute('aria-valuemax'));
+  if (max > 24 * 3600) { now /= 1000; max /= 1000; }
+  if (max >= LONG && now >= 0) bar = { off: Math.abs(now - v.currentTime - bar.off) > 2 ? now - v.currentTime : bar.off, of: max };
+}
+const timeOf = (v) => (v === video ? v.currentTime + bar.off : v.currentTime);
+const lengthOf = (v) => (v === video && bar.of) || v.duration;
+const long = (v) => Number.isFinite(lengthOf(v)) && lengthOf(v) >= LONG; // a live stream has no end
 const watchable = (v) => long(v) && !(v.muted && v.loop) && area(v) > 200 * 110;
+const barred = (v) => location.hostname.includes('disneyplus.com') && Boolean(document.querySelector('progress-bar')) && area(v) > 200 * 110; // its length is on the bar
 const playing = (v) => !v.paused && !v.ended && v.readyState > 2;
 
 let video = null, last = 0, length = 0, played = 0, told = 0, was = '', about = '';
 function look() {
   if (!chrome.runtime?.id) { clearInterval(timer); return; } // the extension was updated or removed
   if (!video?.isConnected || !long(video) || !playing(video)) {
-    const next = videos().filter((v) => playing(v) && watchable(v)).sort((a, b) => area(b) - area(a))[0];
-    if (next && next !== video) { video = next; last = next.currentTime; played = 0; was = ''; }
+    const next = videos().filter((v) => playing(v) && (watchable(v) || barred(v))).sort((a, b) => area(b) - area(a))[0];
+    if (next && next !== video) { video = next; bar = { off: 0, of: 0 }; readBar(video); last = timeOf(next); played = 0; was = ''; }
   }
   if (video && !video.isConnected) { // they went to another page of an app that never really leaves its page
     if (was) tell('left');
     video = null;
   }
+  if (video) readBar(video);
   if (!video || !long(video)) return;
-  length = video.duration;
+  length = lengthOf(video);
   const page = videoKey(location.href) + video.currentSrc;
-  if (page !== about) { about = page; played = 0; last = video.currentTime; was = ''; shown = { player: [], labels: [] }; }
+  if (page !== about) { about = page; played = 0; last = timeOf(video); was = ''; shown = { player: [], labels: [] }; }
   keepNames();
-  const step = video.currentTime - last;
+  const step = timeOf(video) - last;
   if (step > 0 && step < (LOOK / 1000) * 2.5 * Math.max(1, video.playbackRate)) played += step; // more than that is a jump
-  last = video.currentTime;
+  last = timeOf(video);
   const state = video.ended ? 'ended' : playing(video) ? 'playing' : 'paused';
   if (state === 'playing' ? Date.now() - told >= REPORT || was !== state : was && was !== state) tell(state);
 }
 function tell(state) {
   told = Date.now();
   was = state;
-  const message = { type: 'watch', state, at: state === 'left' ? last : video.currentTime, of: length, played, page: readPage() };
+  const message = { type: 'watch', state, at: state === 'left' ? last : timeOf(video), of: length, played, page: readPage() };
   played = 0;
   chrome.runtime.sendMessage(message).catch(() => {});
 }
 const timer = setInterval(look, LOOK);
-addEventListener('pagehide', () => { if (video && was) { last = video.currentTime || last; tell('left'); } });
+addEventListener('pagehide', () => { if (video && was) { last = video.currentTime ? timeOf(video) : last; tell('left'); } });
 
 // ---------- the card ----------
 
@@ -166,5 +184,5 @@ chrome.runtime.onMessage.addListener((m, _sender, reply) => {
   if (m.type === 'read-page') reply(readPage());
   else if (m.type === 'open-card') reply(open());
   else if (m.type === 'close-card') close();
-  else if (m.type === 'seek' && video && Math.abs(video.duration - m.of) < 5) { video.currentTime = m.to; video.play().catch(() => {}); } // not in an ad
+  else if (m.type === 'seek' && video && Math.abs(lengthOf(video) - m.of) < 5) { video.currentTime = m.to - bar.off; video.play().catch(() => {}); } // not in an ad
 });
