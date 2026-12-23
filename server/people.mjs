@@ -58,6 +58,10 @@ export const characterName = (text = '') => {
   return told ? name.split(/[,;–—]| who | the last /)[0].trim().slice(0, 80) : name;
 };
 
+/** Film sources credit companies as producers, and sometimes in the cast. They're no people: no page, no photo, no search result. Bands stay. */
+export const isCompany = (name = '') => /\b(Television|Pictures|Studios?|Productions?|Entertainment|Films?|Film4|Animation|Cine Vision|Film Festival)\b/.test(name)
+  || /^(Netflix|HBO|BBC|TF1|NBC|CBS|ITV|Televisión Española|Roc-A-Fella Records|The (Walt Disney|Jim Henson) Company|Percept Picture Company|The Cannon Group|SHOWBOX Co\., Ltd\.)$/.test(name);
+
 /** Rebuild people and credits from the catalog. Enrichment fields of existing people are kept. */
 export function buildPeople(db) {
   db.exec(PEOPLE_SCHEMA);
@@ -67,6 +71,14 @@ export function buildPeople(db) {
   for (const { id, cast_json } of db.prepare("SELECT id, cast_json FROM titles WHERE type = 'movie' AND cast_json LIKE '%\"character\"%'").all()) {
     const tidy = JSON.stringify(JSON.parse(cast_json).map((c) => (c.character ? { ...c, character: characterName(c.character) } : c)));
     if (tidy !== cast_json) recast.run(tidy, id);
+  }
+  const withoutCompanies = db.prepare('UPDATE titles SET cast_json = ?, director = ?, extra = ? WHERE id = ?');
+  for (const t of db.prepare('SELECT id, cast_json, director, extra FROM titles').all()) {
+    const cast = JSON.parse(t.cast_json || '[]'), directors = (t.director || '').split(', '), extra = t.extra ? JSON.parse(t.extra) : {};
+    const people = (list) => list.filter((p) => !isCompany(p.name));
+    if (!cast.some((c) => isCompany(c.name)) && !directors.some(isCompany) && !extra.staff?.some((s) => isCompany(s.name))) continue;
+    if (extra.staff) extra.staff = people(extra.staff);
+    withoutCompanies.run(JSON.stringify(people(cast)), directors.filter((d) => !isCompany(d)).join(', '), t.extra ? JSON.stringify(extra) : t.extra, t.id);
   }
 
   const people = new Map(); // id -> { name, score, credits, roles: Map, photo }

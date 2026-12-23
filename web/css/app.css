@@ -177,6 +177,8 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .poster { position: relative; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--r-2); background: var(--surface-2); container-type: inline-size; }
 .poster img { width: 100%; height: 100%; object-fit: cover; transition: opacity 0.35s ease; }
 .poster img.loading { opacity: 0; }
+.poster.wide { background: #000; }
+.poster.wide img { object-fit: contain; }
 .poster-name { position: absolute; inset: 0; padding: 10cqw; color: var(--muted); font-size: clamp(12px, 9cqw, 17px); font-weight: 500; line-height: 1.2; overflow-wrap: anywhere; opacity: 0; animation: poster-name 0.3s 0.4s forwards; } /* only when the picture is slow */
 :is(.poster-xs, .poster-sm) .poster-name { display: none; }
 .poster-name + img { position: relative; }

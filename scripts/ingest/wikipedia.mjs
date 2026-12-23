@@ -54,7 +54,7 @@ export async function summariesOf(articles) {
     // Without the brackets after the name, which hold its pronunciation or its original language, and what plain text leaves empty.
     const overview = tidy(clean(firstParagraph(p?.extract || '')).replace(/ ?\([\s,;]*\)/g, '')
       .replace(/^([^.()]{1,120}?) \((?:[^()]|\([^()]*\))*\)(?=,? (?:is|was|are|also|or|and)\b)/, '$1'));
-    return [article, overview && !p.pageprops && !aboutMore(p) ? { overview, url: p.fullurl } : null];
+    return [article, overview && !p.pageprops && !aboutMore(p) && !aboutOther(article, name, p.description, overview) ? { overview, url: p.fullurl } : null];
   }));
 }
 
@@ -64,12 +64,18 @@ export async function summariesOf(articles) {
 const STALE = "(overview LIKE '%upcoming%' OR overview LIKE '%scheduled to be released%' OR overview LIKE '%will be released%' OR overview LIKE '%is set to be released%')";
 
 /** A film that's only announced may lead to the article about its whole series, which says little about the film. */
-const aboutMore = (s) => /\b(franchise|film series|trilogy)\b/i.test(s.description || '');
+const aboutMore = (s) => /\b(franchise|film series|trilogy)\b/i.test(s.description || '') && !/^\d{4} .*\bfilm\b/.test(s.description);
+
+/** A film without an article of its own may lead to its director, its studio or a list. `from` and `to` are the article's name before and after. */
+export const aboutOther = (from, to, description = '', text = '') => from.replace(/_/g, ' ') !== to && (!description
+  ? /^(This (is a )?(list|article)|The following is|Since )|^[^.]*\b(media franchise|distributor|channel|serial killer|opening ceremony)\b/.test(text)
+  : !/\b(films?|movies?|shorts?|documentary|cartoon|anime|special|serial|miniseries|video|OVA|concert|play)\b/i.test(description)
+    || /\b(compan(y|ies)|studios?|directors?|producers?|actors?|actress|writers?|filmmakers?|distributors?|character|television series|list)\b/i.test(description));
 
 /** An article's first paragraph and its image if that's on Commons: { overview, url, file, image }. Null without a usable one. */
 export async function summaryOf(article) {
   const s = await getJSON(REST + encodeURIComponent(article.replace(/ /g, '_')), { paceKey: 'en.wikipedia.org/rest', retries: 6 });
-  if (!s || s.type === 'disambiguation' || !s.extract || aboutMore(s)) return null;
+  if (!s || s.type === 'disambiguation' || !s.extract || aboutMore(s) || aboutOther(article, s.titles?.normalized || article, s.description, s.extract)) return null;
   const file = commonsFile(s.originalimage?.source || s.thumbnail?.source);
   return { overview: clean(s.extract), url: s.content_urls?.desktop?.page, file, image: file ? s.thumbnail?.source : null };
 }

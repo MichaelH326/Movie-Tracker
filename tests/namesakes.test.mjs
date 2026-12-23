@@ -35,3 +35,15 @@ test('a character is a name, not the story', () => {
   assert.equal(characterName('Bhargav, a student who later turns her best friend.[3]'), 'Bhargav');
   assert.equal(characterName('Peter Parker / Spider-Man'), 'Peter Parker / Spider-Man');
 });
+
+test('companies in the credits are no people', () => {
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO titles (id, type, title, popularity, cast_json, director, extra, updated_at) VALUES ('t1', 'tv', 'Farscape', 10, ?, ?, ?, '2026-01-01')").run(
+    JSON.stringify([{ name: 'Ben Browder' }, { name: 'Warner Baxter' }]), "Rockne S. O'Bannon, The Jim Henson Company",
+    JSON.stringify({ staff: [{ name: 'HBO', role: 'Producer' }, { name: 'The Cinematic Orchestra', role: 'Music' }] }));
+  buildPeople(db);
+  assert.deepEqual(db.prepare('SELECT name FROM people ORDER BY name').all().map((p) => p.name), ['Ben Browder', "Rockne S. O'Bannon", 'The Cinematic Orchestra', 'Warner Baxter']);
+  const t = db.prepare('SELECT director, extra FROM titles').get();
+  assert.equal(t.director, "Rockne S. O'Bannon");
+  assert.deepEqual(JSON.parse(t.extra).staff.map((s) => s.name), ['The Cinematic Orchestra']);
+});

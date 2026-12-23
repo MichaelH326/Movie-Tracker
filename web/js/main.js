@@ -89,7 +89,8 @@ if (served) {
 function parseHash() {
   const raw = location.hash.replace(/^#/, '') || served || '/';
   const [path, qs = ''] = raw.split('?');
-  return { path, query: Object.fromEntries(new URLSearchParams(qs)) };
+  // Some apps write the colon in "movie:Q25188" as %3A when a link is passed on.
+  return { path: path.replace(/%3A/gi, ':'), query: Object.fromEntries(new URLSearchParams(qs)) };
 }
 
 const app = document.getElementById('app');

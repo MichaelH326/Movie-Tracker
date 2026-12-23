@@ -193,7 +193,11 @@ export function poster(media, size = '') {
   const wrap = h(`div.poster${size ? '.poster-' + size : ''}`);
   if (media.poster) {
     const img = h('img.loading', { alt: '', decoding: 'async' });
-    img.addEventListener('load', () => img.classList.remove('loading'), { once: true });
+    img.addEventListener('load', () => {
+      // An announced film often has only its logo, as wide as a screen: cut to a poster's shape, "Avengers" reads "ENG".
+      wrap.classList.toggle('wide', img.naturalWidth > img.naturalHeight * 1.15);
+      img.classList.remove('loading');
+    }, { once: true });
     loadNearby(img, media.poster);
     if (img.src && img.complete) img.classList.remove('loading');
     // A dead or blocked image falls back to generated art instead of a broken-image icon.
