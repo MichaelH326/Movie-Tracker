@@ -107,12 +107,12 @@ async function filmsOfKind(q) {
 /** "Movies about dinosaurs": those whose description mentions them. */
 async function filmsAbout({ topic, told }, q, types) {
   if (provider() === 'tmdb' || provider() === 'demo') return null;
-  const shows = types.includes('tv') && /^\W*(the )?(best )?shows\b/i.test(q);
+  const shows = types.includes('tv') && /^\W*(the )?(best )?(tv |shows|series)\b/i.test(q);
   const kind = told && await filmsOfKind(`${topic} ${shows ? 'shows' : 'movies'}`); // "about zombies" is a genre
   if (kind?.films) return shelfOf(kindName(kind), kind.films, q, kind.href);
   const { items } = await discover(shows ? 'tv' : 'movie', { about: wordsFor(topic) }).catch(() => ({ items: [] }));
   const href = `#/browse?${new URLSearchParams({ about: topic, ...(shows && { type: 'tv' }) })}`;
-  return items.length > (told ? 2 : 7) ? shelfOf(q[0].toUpperCase() + q.slice(1), items.slice(0, 20), q, href) : null;
+  return items.length > (told ? 2 : 7) ? shelfOf(q[0].toUpperCase() + q.slice(1).replace(/^v(?= )/, 'V'), items.slice(0, 20), q, href) : null;
 }
 /** The answer to a question, as a page. */
 const shelfOf = (title, items, q, href) => h('div.page', h('section.shelf.of-kind',

@@ -12,9 +12,9 @@ const SPOKEN = { bollywood: 'Hindi', indian: 'Hindi', kdrama: 'Korean', kdramas:
 const FILMS = /^(movies?|films?|flicks?)$/, SHOWS = /^(shows?|series|tv|television|sitcoms?)$/, SMALL = /^(the|a|of|from|in|with|to|watch|all|time|good|great|some)$/, BEST = /^(best|top|greatest|rated|classic|classics)$/, NEW = /^(new|newest|latest|recent)$/;
 
 // "Movies with Tom Hanks", "directed by Spielberg", "nolan's films" and "films like Inception".
-const BY = /^(?:(?:the )?(?:movies|films|shows|anything) (?:with|by|starring|directed by|written by)|starring|directed by|director) (.+)$/i;
-const LIKE = /^(?:(?:movies|films|shows|series|something|anything) (?:like|similar to)|similar to|more like) (.+)$/i;
-const ABOUT = /^(?:the )?(?:(?:best|good|great|top) )?(?:movies|films|shows|something|anything) (?:about|set in|set on|set during) (.+)$/i;
+const BY = /^(?:(?:the )?(?:movies|films|(?:tv )?(?:shows|series)|anything) (?:with|by|starring|directed by|written by)|starring|directed by|director) (.+)$/i;
+const LIKE = /^(?:(?:movies|films|(?:tv )?(?:shows|series)|something|anything) (?:like|similar to)|similar to|more like) (.+)$/i;
+const ABOUT = /^(?:the )?(?:(?:best|good|great|top) )?(?:movies|films|(?:tv )?(?:shows|series)|something|anything) (?:about|set in|set on|set during) (.+)$/i;
 const OPINION = /^(?:all|any|bad|better|big|boring|cheap|cool|cult|epic|feel good|foreign|free|fun|happy|hit|indie|interesting|long|must see|my|nice|old|older|other|popular|random|sad|short|similar|trending|underrated|upcoming|weird|worst)\b/i;
 /** "Films about dinosaurs" and "dinosaur movies" say what the story is about: { topic, told }. told: only the first can't be a name. */
 export function topicOf(q) {

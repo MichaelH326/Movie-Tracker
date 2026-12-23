@@ -12,7 +12,7 @@ const all = () => savedFile('checklists.json').then((rows) => rows.map(([id, nam
 export const checklist = async (id) => (await all()).find((l) => l.id === id) || null;
 
 const checklistRow = (l, kind = '') => h('a.fold-link', { href: `#/checklist/${l.id}` }, h('span', l.name, h('span.muted.small', kind + progress(l.films))), icon('chevron'));
-const OSCARS = /^((the|oscars?|academy|awards?|winners?|winning|won|best|picture|animated|feature|international|foreign|movies?|films?) )+$/;
+const OSCARS = /^((the|oscars?|academy|awards?|(19|20)\d\d|winners?|winning|won|best|picture|animated|feature|international|foreign|movies?|films?) )+$/;
 /** On the search page: the checklists these words name, "pixar", "studio ghibli movies" or "oscar winners". */
 export async function checklistNamed(q) {
   const plain = (text) => norm(text).split(' ').filter((w) => !/^(studios?|movies?|films?|animation|animated|classics|the)$/.test(w)).join(' ');
