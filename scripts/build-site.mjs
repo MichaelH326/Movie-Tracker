@@ -92,7 +92,7 @@ await writeFile('dist/site/index.html', html);
 // Never ship a local database config, or catalog data meant for the separate upload step.
 await rm('dist/site/api/config.php', { force: true });
 for (const f of await readdir('dist/site/api/cache').catch(() => [])) if (f !== '.htaccess') await rm(`dist/site/api/cache/${f}`, { force: true });
-for (const f of await readdir('dist/site/api/data').catch(() => [])) if (f !== '.htaccess') await rm(`dist/site/api/data/${f}`, { force: true });
+for (const f of await readdir('dist/site/api/data').catch(() => [])) if (f !== '.htaccess') await rm(`dist/site/api/data/${f}`, { recursive: true, force: true });
 console.log(`build id ${v} (assets in ${A}/)`);
 
 let files = 0, bytes = 0, biggest = ['', 0];
