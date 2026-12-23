@@ -285,6 +285,9 @@ async function render({ keepScroll = false, restore = null } = {}) {
   // Only show a spinner when loading is actually slow, so re-renders don't flash.
   // A page that can already show part of itself does that instead (`preview`).
   let previewed = false;
+  // Pages fade in as you move around, but the first one is simply there. Browsers don't count what starts out invisible as
+  // painted, so with a fade the page had no "largest contentful paint" and speed tests answered with errors (NO_LCP).
+  const opening = !shownPath;
   const spin = setTimeout(() => {
     if (token !== renderToken || keepScroll || landed) return;
     const early = samePage ? null : view.preview?.({ params, query });
@@ -292,7 +295,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
     frame(path); // with the way back in place, a slow page can be left again
     if (!early || restore) return;
     previewed = true;
-    early.classList.add('view-enter');
+    if (!opening) early.classList.add('view-enter');
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, 150);
   let node;
@@ -304,7 +307,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
   }
   clearTimeout(spin);
   if (token !== renderToken) return;
-  if (!keepScroll && !restore && !samePage && !landed && !previewed && node instanceof Element) node.classList.add('view-enter');
+  if (!opening && !keepScroll && !restore && !samePage && !landed && !previewed && node instanceof Element) node.classList.add('view-enter');
   // An update in place keeps keyboard focus on the control that caused it.
   const focusKey = keepScroll && main.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
   const settle = keepScroll ? holdPlace() : null;

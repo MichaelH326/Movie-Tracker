@@ -6,7 +6,7 @@ import { cp, rm, mkdir, readdir, stat, readFile, writeFile } from 'node:fs/promi
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { build } from 'esbuild';
+import { build, transform } from 'esbuild';
 import { bundleFirebase } from './build-firebase.mjs';
 
 await rm('dist', { recursive: true, force: true });
@@ -25,7 +25,7 @@ let main = await readFile('dist/bundle/main.js', 'utf8');
 // Firebase stays a file of its own, beside the script: only people who sign in download it.
 await bundleFirebase('dist/bundle/firebase.js');
 const firebase = await readFile('dist/bundle/firebase.js', 'utf8');
-let css = await readFile('web/css/app.css', 'utf8');
+let { code: css } = await transform(await readFile('web/css/app.css', 'utf8'), { loader: 'css', minify: true, target: ['safari16.4', 'chrome111', 'firefox113'] });
 await rm('dist/bundle', { recursive: true });
 
 // The script and stylesheet live in a folder named after their contents, assets/<build id>/. A deploy only ever writes
