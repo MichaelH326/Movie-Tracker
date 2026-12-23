@@ -1,14 +1,15 @@
 // Enrich people pages from free sources, most popular people first (resumable):
-//   1. Wikidata ids: matched through the films they're credited on (cast / director / writer statements),
+//   1. Wikidata ids: matched through the films they're credited on (cast / director / writer / voice statements),
 //      so a name is only linked to the person actually credited on that film.
 //   2. Wikidata facts (CC0): description, birth and death dates, birthplace, occupations, Wikipedia article.
 //   3. Photo: the person's Wikidata image, which lives on Wikimedia Commons (free licenses only); each
 //      file's author and license are confirmed and stored, otherwise the photo isn't used.
-//   4. Bio: the intro of their English Wikipedia article (CC BY-SA), from the REST summary endpoint.
+//   4. Bio: the intro of their English Wikipedia article (CC BY-SA).
 
 import { sparql, getJSON, chunk, log } from './http.mjs';
 import { transaction } from '../../server/db.mjs';
 import { PEOPLE_SCHEMA, personId } from '../../server/people.mjs';
+import { summariesOf } from './wikipedia.mjs';
 import { commonsThumb, credits as fileCredits } from './posters.mjs';
 
 const qidOf = (uri) => uri.slice(uri.lastIndexOf('/') + 1);
@@ -37,7 +38,7 @@ async function matchIds(db, people) {
   for (const part of chunk([...films.keys()], 80)) {
     const rows = await robust((ids) => `SELECT ?p ?pl WHERE {
       VALUES ?film { ${ids.map((q) => 'wd:' + q).join(' ')} }
-      VALUES ?prop { wdt:P161 wdt:P57 wdt:P58 wdt:P162 wdt:P86 }
+      VALUES ?prop { wdt:P161 wdt:P57 wdt:P58 wdt:P162 wdt:P86 wdt:P725 }
       ?film ?prop ?p. ${label('?p', 'pl')} FILTER(BOUND(?pl))
     }`, part, 'ids');
     for (const b of rows) {
@@ -87,26 +88,22 @@ async function facts(qids) {
 }
 
 /** Step 4: Wikipedia intro as the bio. */
-async function bios(db, limit) {
+export async function bios(db, limit) {
   const rows = db.prepare('SELECT id, enwiki FROM people WHERE enwiki IS NOT NULL AND bio IS NULL ORDER BY score DESC LIMIT ?').all(limit);
   log(`people: fetching ${rows.length} bios`);
-  let next = 0, done = 0;
   const upd = db.prepare('UPDATE people SET bio = ? WHERE id = ?');
-  async function worker() {
-    while (next < rows.length) {
-      const r = rows[next++];
-      const s = await getJSON(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(r.enwiki.replace(/ /g, '_'))}`,
-        { paceKey: 'en.wikipedia.org/rest', retries: 6 }).catch(() => null);
-      upd.run(s?.extract && s.type !== 'disambiguation' ? s.extract.trim() : '', r.id); // '' = checked, nothing found
-      if (++done % 250 === 0) log(`people: bios ${done}/${rows.length}`);
-    }
+  let done = 0;
+  for (const part of chunk(rows, 20)) {
+    const found = await summariesOf(part.map((r) => r.enwiki)).catch(() => null);
+    if (!found) continue; // asked again next time
+    transaction(db, () => { for (const r of part) upd.run(found.get(r.enwiki)?.overview || '', r.id); }); // '' = checked, nothing found
+    if ((done += part.length) % 500 === 0) log(`people: bios ${done}/${rows.length}`);
   }
-  await Promise.all([worker(), worker(), worker()]);
 }
 
 export async function enrichPeople(db, { limit = 3000, bioLimit = 1500 } = {}) {
   db.exec(PEOPLE_SCHEMA);
-  const all = db.prepare('SELECT id, name FROM people WHERE enriched_at IS NULL ORDER BY score DESC LIMIT ?').all(limit);
+  const all = db.prepare('SELECT id, name FROM people WHERE enriched_at IS NULL AND qid IS NULL ORDER BY score DESC LIMIT ?').all(limit);
   log(`people: ${all.length} to enrich, in groups of 500 (each group is saved as it finishes)`);
   for (const people of chunk(all, 500)) {
     const ids = await matchIds(db, people);
