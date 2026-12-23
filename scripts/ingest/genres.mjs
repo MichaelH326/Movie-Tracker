@@ -152,6 +152,7 @@ export const SUBGENRES = [
   ['Food', /^food$/i],
   ['Nature', /^nature$/i],
   ['Travel', /^travel$/i],
+  ['Kids', /^children$/i], // TVmaze's; its "Family" is about families: Succession, Shameless
 ];
 export const SUBGENRE_NAMES = SUBGENRES.map(([name]) => name);
 

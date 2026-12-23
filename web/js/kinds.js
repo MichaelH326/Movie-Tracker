@@ -9,7 +9,7 @@ const ALSO = {
   'reality tv': 'Reality', quiz: 'Game Show', detective: 'Mystery', gangster: 'Crime', mafia: 'Crime', cowboy: 'Western', gay: 'LGBTQ+', lgbt: 'LGBTQ+', lgbtq: 'LGBTQ+', queer: 'LGBTQ+', sport: 'Sports', dramas: 'Drama', spies: 'Spy', suspense: 'Thriller', parody: 'Satire & Parody', satire: 'Satire & Parody',
 };
 const SPOKEN = { bollywood: 'Hindi', indian: 'Hindi', kdrama: 'Korean', kdramas: 'Korean', 'k drama': 'Korean', 'k dramas': 'Korean', mandarin: 'Chinese', cantonese: 'Chinese', iranian: 'Persian', brazilian: 'Portuguese', kollywood: 'Tamil', tollywood: 'Telugu' };
-const FILMS = /^(movies?|films?|flicks?)$/, SHOWS = /^(shows?|series|tv|television|sitcoms?)$/, SMALL = /^(the|a|of|from|in|with|to|watch|all|time|good|great|some)$/, BEST = /^(best|top|greatest|rated|classic|classics)$/, NEW = /^(new|newest|latest|recent)$/;
+const FILMS = /^(movies?|films?|flicks?)$/, SHOWS = /^(shows?|series|tv|television|sitcoms?)$/, SMALL = /^(the|a|of|for|from|in|with|to|watch|all|time|good|great|some)$/, BEST = /^(best|top|greatest|rated|classic|classics)$/, NEW = /^(new|newest|latest|recent)$/;
 
 // "Movies with Tom Hanks", "directed by Spielberg", "nolan's films" and "films like Inception".
 const BY = /^(?:(?:the )?(?:movies|films|(?:tv )?(?:shows|series)|anything) (?:with|by|starring|directed by|written by)|starring|directed by|director) (.+)$/i;
@@ -71,6 +71,8 @@ export function kindOf(q, genres, languages = []) {
     else if (NEW.test(w)) kind.fresh = true;
     else if (!SMALL.test(w)) return null;
   }
+  // Only shows are sorted into those for children. "Family" is about families there: Succession, too.
+  if (/^(Family|Kids)$/.test(kind.genre) && /\b(kids|children|childrens)\b/.test(words.join(' '))) kind.genre = kind.tv && genres.includes('Kids') ? 'Kids' : 'Family';
   const said = [kind.genre, kind.language, kind.year || kind.decade, kind.best || kind.fresh].filter(Boolean).length;
   if (!said || (!kind.genre && !kind.language && !kind.year && !kind.decade && !films)) return null; // "best" and "new" alone say nothing
   return { ...kind, sure: films || said > 1 };

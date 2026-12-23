@@ -17,7 +17,7 @@ const FINDER_COLS = 'id, type, title, original_title, year, popularity, search_t
 const SUBGENRES = ['Anime', 'Superhero', 'Martial Arts', 'Heist', 'Noir', 'Spy', 'Biopic', 'Musical', 'Sports', 'Coming-of-Age', 'Teen',
   'Romantic Comedy', 'Black Comedy', 'Satire & Parody', 'Buddy', 'Psychological', 'Political', 'Legal', 'Medical', 'Slasher', 'Supernatural',
   'Zombie', 'Vampire', 'Monster', 'Found Footage', 'Dystopian', 'Cyberpunk', 'Space', 'Time Travel', 'Disaster', 'Survival', 'Epic',
-  'Period Piece', 'Fairy Tale', 'Pirates', 'Prison', 'Road Movie', 'Christmas', 'Silent', 'LGBTQ+', 'Food', 'Nature', 'Travel'];
+  'Period Piece', 'Fairy Tale', 'Pirates', 'Prison', 'Road Movie', 'Christmas', 'Silent', 'LGBTQ+', 'Food', 'Nature', 'Travel', 'Kids'];
 // The language a title is in is a row there, too (LANGUAGES in the same file).
 const LANGUAGES = ['Hindi', 'French', 'Japanese', 'Russian', 'Italian', 'Spanish', 'German', 'Korean', 'Chinese', 'Tamil', 'Telugu', 'Malayalam', 'Kannada', 'Bengali',
   'Swedish', 'Polish', 'Danish', 'Norwegian', 'Finnish', 'Icelandic', 'Dutch', 'Portuguese', 'Persian', 'Arabic', 'Hebrew',

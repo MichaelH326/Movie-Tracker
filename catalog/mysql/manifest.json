@@ -1,9 +1,9 @@
 {
- "version": "0cdb24964049",
+ "version": "6fabb4c70115",
  "builtAt": "2026-12-20T03:10:06.734Z",
  "counts": {
   "titles": 48248,
-  "title_genres": 134996,
+  "title_genres": 135756,
   "people": 122449,
   "credits": 495131,
   "sources": 105067,
@@ -88,52 +88,52 @@
   {
    "file": "chunk-016.sql.gz",
    "statements": 17,
-   "bytes": 4454770
+   "bytes": 4454872
   },
   {
    "file": "chunk-017.sql.gz",
    "statements": 17,
-   "bytes": 4448046
+   "bytes": 4448742
   },
   {
    "file": "chunk-018.sql.gz",
    "statements": 17,
-   "bytes": 4444141
+   "bytes": 4444944
   },
   {
    "file": "chunk-019.sql.gz",
    "statements": 17,
-   "bytes": 4458722
+   "bytes": 4459281
   },
   {
    "file": "chunk-020.sql.gz",
    "statements": 17,
-   "bytes": 4458378
+   "bytes": 4458875
   },
   {
    "file": "chunk-021.sql.gz",
    "statements": 17,
-   "bytes": 4465713
+   "bytes": 4462222
   },
   {
    "file": "chunk-022.sql.gz",
    "statements": 17,
-   "bytes": 4449753
+   "bytes": 4454303
   },
   {
    "file": "chunk-023.sql.gz",
    "statements": 17,
-   "bytes": 4454822
+   "bytes": 4455278
   },
   {
    "file": "chunk-024.sql.gz",
    "statements": 17,
-   "bytes": 4297601
+   "bytes": 4298034
   },
   {
    "file": "chunk-025.sql.gz",
    "statements": 17,
-   "bytes": 4412696
+   "bytes": 4430681
   },
   {
    "file": "chunk-026.sql.gz",

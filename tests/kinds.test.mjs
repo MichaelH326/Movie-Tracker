@@ -55,6 +55,13 @@ test('the PHP API knows the same genres and languages', () => {
   assert.deepEqual(list('LANGUAGES'), LANGUAGES);
 });
 
+test('shows for children', () => {
+  const k = (q) => kindOf(q, [...GENRES, 'Family', 'Kids'])?.genre;
+  assert.equal(k('kids shows'), 'Kids');
+  assert.equal(k('family shows'), 'Family');
+  assert.equal(k('kids movies'), 'Family');
+});
+
 test('a name stays a name', () => {
   for (const q of ['the horror of dracula', 'movie 43', 'love actually', 'new york', 'the best man', 'new', 'classic', 'tom hanks movies', 'scary movie 2', '', 'all of us', 'the show', 'series 7']) assert.equal(name(q), null, q);
   // These could be either, so the title comes first and the kind is only a link.
