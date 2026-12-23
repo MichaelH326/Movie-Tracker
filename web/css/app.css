@@ -496,7 +496,7 @@ body.typing .recent { display: block; }
 .summary:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 600px) { .summary:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .stat-value { color: var(--heading); font-weight: 700; font-size: var(--t-2xl); line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; }
-.stat-unit { margin-left: 5px; font-size: var(--t-m); letter-spacing: 0; }
+.stat-unit { font-size: var(--t-m); letter-spacing: 0; }
 .stat-label { margin-top: var(--s1); color: var(--muted); font-size: var(--t-s); }
 .stats-grid { display: grid; gap: var(--section); margin-bottom: var(--section); }
 .stats-grid .panel { display: flex; flex-direction: column; min-width: 0; margin: 0; }
