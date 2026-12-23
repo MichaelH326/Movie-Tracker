@@ -149,6 +149,10 @@ const fits = (r) => {
     && (!SAID[s] || !r.overview || r.type !== 'movie' || SAID[s].test(r.overview));
 };
 
+/** Wikidata calls few films anime outright: Totoro is an "animated film" in Japanese. */
+export const isAnime = (r) => r.type === 'movie' && /"Animation"/.test(r.genres || '')
+  && (JSON.parse(r.extra || '{}').languages?.[0] === 'Japanese' || /\banime\b|\bJapanese (\w+ )*animated\b/i.test((r.overview || '').slice(0, 200)));
+
 /** Store subgenres for every title (titles.subgenres and title_genres). Run after refineGenres. Without labels, those it has are kept if they fit. */
 export function deriveSubgenres(db) {
   const cols = new Set(db.prepare('PRAGMA table_info(titles)').all().map((c) => c.name));
@@ -159,9 +163,10 @@ export function deriveSubgenres(db) {
   let tagged = 0;
   db.exec('BEGIN');
   clear.run(...SUBGENRE_NAMES);
-  for (const r of db.prepare('SELECT id, type, genres, genres_raw, overview, subgenres FROM titles').all()) {
+  for (const r of db.prepare('SELECT id, type, genres, genres_raw, overview, subgenres, extra FROM titles').all()) {
     const all = r.genres_raw ? subgenresOf(JSON.parse(r.genres_raw)) : JSON.parse(r.subgenres || '[]');
     const subs = r.type === 'movie' ? all.filter(fits(r)) : all;
+    if (isAnime(r) && !subs.includes('Anime')) subs.unshift('Anime');
     upd.run(subs.length ? JSON.stringify(subs) : null, r.id);
     for (const s of subs) ins.run(r.id, s);
     if (subs.length) tagged++;

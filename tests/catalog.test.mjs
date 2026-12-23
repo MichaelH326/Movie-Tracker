@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { criticScore } from '../scripts/ingest/extended.mjs';
-import { normalizeGenres, leadGenres, genresOf } from '../scripts/ingest/genres.mjs';
+import { normalizeGenres, leadGenres, genresOf, isAnime } from '../scripts/ingest/genres.mjs';
 import { openDb, upsertTitle, recordSource, rebuildSearch } from '../server/db.mjs';
 import { buildPeople, personId } from '../server/people.mjs';
 
@@ -165,4 +165,12 @@ test('one score from two kinds of critics', () => {
   assert.equal(criticScore({ rottenTomatoes: 0 }), 22);
   assert.equal(criticScore({}), null);
   assert.equal(criticScore(undefined), null);
+});
+
+test('an animated film in Japanese is anime, one that was drawn in Japan for someone else isn’t', () => {
+  const film = (languages, overview = '') => ({ type: 'movie', genres: '["Animation"]', extra: JSON.stringify({ languages }), overview });
+  assert.ok(isAnime(film(['Japanese'])));
+  assert.ok(isAnime(film([], 'Akira is a 1988 Japanese adult animated cyberpunk action film.')));
+  assert.ok(!isAnime(film(['English', 'Japanese'], 'The Animatrix is a 2003 anthology.')));
+  assert.ok(!isAnime({ ...film(['Japanese']), genres: '["Drama"]' }));
 });
