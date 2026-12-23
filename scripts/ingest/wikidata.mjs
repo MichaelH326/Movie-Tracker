@@ -19,12 +19,21 @@ const qid = (uri) => uri.slice(uri.lastIndexOf('/') + 1);
 const val = (b, k) => b[k]?.value;
 
 function listQuery(fromYear, toYear, minSitelinks, classes) {
-  return `SELECT ?film ?sl ?date ?imdb ?tmdb ?dur ?article WHERE {
-    VALUES ?cls { ${classes} }
+  // For a few years it's six times as quick to go by the date first; for decades, by the kind.
+  const few = toYear - fromYear < 3;
+  const first = few
+    ? `hint:Query hint:optimizer "None".
+    ?film wdt:P577 ?date. hint:Prior hint:rangeSafe true.
+    FILTER(?date >= "${fromYear}-01-01T00:00:00Z"^^xsd:dateTime && ?date < "${toYear + 1}-01-01T00:00:00Z"^^xsd:dateTime)
+    ?film wikibase:sitelinks ?sl. FILTER(?sl >= ${minSitelinks})
+    FILTER EXISTS { VALUES ?cls { ${classes} } ?film wdt:P31 ?cls }`
+    : `VALUES ?cls { ${classes} }
     ?film wdt:P31 ?cls; wikibase:sitelinks ?sl.
     FILTER(?sl >= ${minSitelinks})
+    ?film wdt:P577 ?date. FILTER(YEAR(?date) >= ${fromYear} && YEAR(?date) <= ${toYear})`;
+  return `SELECT ?film ?sl ?date ?imdb ?tmdb ?dur ?article WHERE {
+    ${first}
     FILTER NOT EXISTS { ?film wdt:P31 wd:Q21191270 } # an episode of a series, such as Treehouse of Horror
-    ?film wdt:P577 ?date. FILTER(YEAR(?date) >= ${fromYear} && YEAR(?date) <= ${toYear})
     OPTIONAL { ?film wdt:P345 ?imdb }
     OPTIONAL { ?film wdt:P4947 ?tmdb }
     OPTIONAL { ?film wdt:P2047 ?dur }
