@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { sparql, chunk, log } from './http.mjs';
 import { normalizeGenres } from './genres.mjs';
+import { characterName } from './characters.mjs';
 import { upsertTitle, recordSource, transaction } from '../../server/db.mjs';
 
 // film, feature film, animated feature film, animated film, anime film, documentary film, silent film
@@ -178,9 +179,10 @@ export async function ingestFilmDetails(db, films, { batch = 100, refresh = fals
         for (const [c, voice] of [...(C[id] || []).map((c) => [c, false]), ...(V[id] || []).map((c) => [c, true])]) {
           const name = val(c, 'pl');
           const prev = castMap.get(name);
-          if (!prev) castMap.set(name, { name, character: val(c, 'role') || '', sl: Number(val(c, 'sl')) || 0, voice });
+          const character = characterName(val(c, 'role'));
+          if (!prev) castMap.set(name, { name, character, sl: Number(val(c, 'sl')) || 0, voice });
           else {
-            if (!prev.character && val(c, 'role')) prev.character = val(c, 'role');
+            prev.character ||= character;
             if (voice) prev.voice = true;
           }
         }
