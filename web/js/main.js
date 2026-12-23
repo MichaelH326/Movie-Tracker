@@ -1,4 +1,4 @@
-import { subscribe, getSettings, getSync, getDevice, librarySize, updateDevice, backupDue, themeNow, libraryDamaged, damagedCopy } from './store.js';
+import { subscribe, getSettings, getSync, getDevice, librarySize, updateDevice, backupDue, themeNow, libraryDamaged, damagedCopy, today } from './store.js';
 import { h, icon, loading, outline, errorBox, emptyState, toast } from './ui.js';
 import { downloadBackup, saveFile } from './backup.js';
 import './hold.js';
@@ -398,6 +398,13 @@ async function retry() {
 }
 window.addEventListener('kinora:retry', retry);
 window.addEventListener('kinora:redraw', () => render({ keepScroll: true }));
+// Left open overnight: today's puzzle, what's out and "on this day" have changed.
+let drawnOn = today();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || drawnOn === today()) return;
+  drawnOn = today();
+  if (!document.querySelector('dialog[open], .picker') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) render({ keepScroll: true });
+});
 window.addEventListener('pageshow', (e) => { if (e.persisted) render({ keepScroll: true }); }); // Back from Google's page: its button works again
 window.addEventListener('online', () => { if (main.querySelector('.error-box, .film-rest, .from-library, .no-ideas')) retry(); });
 

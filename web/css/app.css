@@ -599,6 +599,8 @@ a.col:hover .col-bar { filter: brightness(1.3); }
 .inline-link { color: var(--accent); font-weight: 600; }
 
 /* ============================== picking, polls, series, your year ============================== */
+.none-next { margin: var(--s4) 0 var(--section); text-align: center; }
+.none-next p { margin: var(--s2) 0 0; }
 .home-actions { flex-wrap: wrap; justify-content: center; margin: calc(var(--s3) - var(--section)) 0 var(--section); }
 .home > h1 + .home-actions { margin-top: var(--s4); }
 button.pill { border: 0; cursor: pointer; }

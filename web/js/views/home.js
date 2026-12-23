@@ -22,7 +22,7 @@ export default async function home() {
   const page = h('div.page.home', h('h1.sr-only', 'Home'));
   if (!librarySize()) page.append(welcome());
   else {
-    if (next.length) page.append(upNext(next));
+    page.append(next.length ? upNext(next) : h('section.none-next', h('h2.title', 'What will you watch next?'), h('p.muted', 'Films you plan to watch wait for you here.')));
     const year = yearToLookBack();
     page.append(h('div.actions.home-actions', h('a.btn-ghost', { href: '#/tonight' }, 'Pick for me'), h('a.btn-ghost', { href: '#/puzzle' }, 'Puzzle'), year && h('a.btn-ghost', { href: `#/year/${year}` }, `Your ${year}`)));
     const then = onThisDay(entries);
