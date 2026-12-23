@@ -9,7 +9,7 @@ export const norm = (s) => (s || '').normalize('NFKD').replace(/[\u0300-\u036f]/
   .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 const squash = (s) => s.replaceAll(' ', '');
-const lead = (s) => s.replace(/^(the|a|an) (?=.)/, ''); // "godfather" is as good as "the godfather"
+export const lead = (s) => s.replace(/^(the|a|an) (?=.)/, ''); // "godfather" is as good as "the godfather"
 const YEAR = /^(18[89]\d|19\d\d|20[0-4]\d)$/;
 const POP = 0.35;       // popularity (0–100) moves a title at most 35 points
 const EXACT = 88;       // the whole name, as typed

@@ -53,6 +53,23 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+const match = async (body) => {
+  const res = await fetch(base + '/match', { method: 'POST', body: JSON.stringify(body) });
+  return { status: res.status, body: await res.json() };
+};
+
+test('api: many titles are looked up at once, by IMDb id or by name and year', async () => {
+  const { status, body } = await match({ titles: [
+    { title: 'Inception', year: '2010', type: 'movie' }, { title: 'INCEPTION!', year: '2011', type: 'movie' }, { title: 'Inception', year: '2015', type: 'movie' },
+    { imdb: 'tt0903747', title: 'Something else', year: '1990', type: 'tv' }, { title: 'The Interstellar' }, { title: 'Breaking Bad', type: 'movie' }, { title: '???' }, null,
+  ] });
+  assert.equal(status, 200);
+  assert.deepEqual(body.items.map((m) => m?.id || null), ['movie:Q25188', 'movie:Q25188', null, 'tv:tvm169', 'movie:Q13417189', null, null, null]);
+  assert.equal(body.items[0].title, 'Inception');
+  assert.equal((await match({ titles: [] })).status, 400);
+  assert.equal((await match({ titles: Array(201).fill({ title: 'x' }) })).status, 400);
+});
+
 const get = async (path) => {
   const res = await fetch(base + path);
   return { status: res.status, body: await res.json(), cors: res.headers.get('access-control-allow-origin') };

@@ -528,7 +528,7 @@ export async function titles(ids) {
 // ============================ matching imported rows ============================
 // Letterboxd and IMDb exports name films by title and year (IMDb also by its id); find the catalog title.
 const norm = (s) => (s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ')
-  .replace(/[^a-z0-9]+/g, ' ').replace(/^(the|a|an) /, '').trim();
+  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^(the|a|an) (?=.)/, '');
 let snapIndex = null;
 function snapshotIndex() {
   if (snapIndex) return snapIndex;
@@ -546,14 +546,15 @@ const pickByYear = (list, year, type) => {
   if (!year) return ok.length === 1 ? ok[0] : ok.sort((a, b) => (b.popularity || 0) - (a.popularity || 0))[0] || null;
   return ok.find((m) => m.year === year) || ok.find((m) => m.year && Math.abs(m.year - year) <= 1) || null;
 };
+function bundledMatch({ imdb, title, year, type }) {
+  const ix = snapshotIndex();
+  const t = (imdb && ix.imdb.get(imdb)) || pickByYear(ix.title.get(norm(title)) || [], Number(year) || 0, type);
+  return t ? snapMedia(t) : null;
+}
 /** Find the catalog title for { imdb, title, year, type }; null when there's no confident match. */
 export async function matchTitle({ imdb, title, year, type }) {
   year = Number(year) || 0;
-  if (active === 'snapshot') {
-    const ix = snapshotIndex();
-    const t = (imdb && ix.imdb.get(imdb)) || pickByYear(ix.title.get(norm(title)) || [], year, type);
-    return t ? snapMedia(t) : null;
-  }
+  if (active === 'snapshot') return bundledMatch({ imdb, title, year, type });
   if (imdb && active !== 'demo') {
     const m = await current().findByImdb(imdb).catch((err) => { if (err.unreachable) throw err; return null; });
     if (m) return m;
@@ -564,6 +565,49 @@ export async function matchTitle({ imdb, title, year, type }) {
   // Not among the bundled titles says nothing about the full catalog, which didn't answer.
   if (!match && res.bundled) throw Object.assign(new Error('The catalog didn’t answer.'), { unreachable: true });
   return match;
+}
+
+const AT_ONCE = 200; // as many as the server takes in one request
+/**
+ * matchTitle for many at once. Gives back a title, null (no confident match) or undefined (the catalog didn't answer) for
+ * each, and calls onProgress(done) along the way. Kinora's server takes 200 per request; others are asked one by one.
+ */
+export async function matchTitles(rows, onProgress = () => {}) {
+  const out = new Array(rows.length);
+  let start = 0;
+  while (active === 'kinora' && start < rows.length) {
+    const part = rows.slice(start, start + AT_ONCE);
+    const items = await askMany(part) || await pause(1000).then(() => askMany(part));
+    if (!items) break;
+    items.forEach((m, i) => { out[start + i] = m; });
+    start += part.length;
+    onProgress(start);
+  }
+  // No answer: what the bundled catalog knows is added now, and the rest waits for another try.
+  if (start < rows.length && active === 'kinora' && down && await loadSnapshot()) {
+    for (; start < rows.length; start++) out[start] = bundledMatch(rows[start]) || undefined;
+    onProgress(start);
+  }
+  let next = start, done = start;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (next < rows.length) {
+      const i = next++;
+      out[i] = await matchTitle(rows[i]).catch(() => undefined);
+      onProgress(++done);
+    }
+  }));
+  return out;
+}
+/** The answers, or null. `down` tells a server that doesn't answer from one too old to know the question. */
+let down = false;
+async function askMany(rows) {
+  try {
+    const titles = rows.map(({ title, year, type, imdb }) => ({ title, year, type, imdb }));
+    const res = await hostFetch(`${serverBase()}/api/match`, { method: 'POST', body: JSON.stringify({ titles }), cache: 'no-store', signal: AbortSignal.timeout(30000) });
+    down = res.status >= 500;
+    const items = res.ok && (await res.json()).items;
+    return Array.isArray(items) && items.length === rows.length ? items : null;
+  } catch { down = true; return null; }
 }
 
 export async function details(id) {

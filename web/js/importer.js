@@ -5,9 +5,7 @@
 //   IMDb: ratings.csv → Watched + rating (1–10), watchlist.csv (or any list export) → Plan to watch
 // Nothing leaves the browser: files are read locally and only catalog lookups are made.
 import { batch, getEntry, saveEntry, getSettings } from './store.js';
-import { matchTitle } from './api.js';
-
-const MISSED = Symbol('no answer');
+import { matchTitles } from './api.js';
 
 /** RFC 4180 CSV: quoted fields, doubled quotes, newlines inside quotes. */
 export function parseCSV(text) {
@@ -119,23 +117,14 @@ export async function importHistory(files, onProgress = () => {}) {
   const showsOn = getSettings().showsEnabled;
   const items = [...merged.values()].filter((r) => showsOn || r.type !== 'tv');
   const skippedShows = merged.size - items.length;
-  const found = new Array(items.length);
-  let next = 0, done = 0;
-  // A few lookups at a time: instant on the bundled catalog, polite to a catalog server.
-  await Promise.all(Array.from({ length: 4 }, async () => {
-    while (next < items.length) {
-      const i = next++;
-      found[i] = await matchTitle(items[i]).catch(() => MISSED);
-      onProgress(++done, items.length);
-    }
-  }));
+  const found = await matchTitles(items, (done) => onProgress(done, items.length));
 
   let added = 0, updated = 0, missed = 0;
   const unmatched = [];
   batch(() => {
     items.forEach((r, i) => {
       const media = found[i];
-      if (media === MISSED) { missed++; return; }
+      if (media === undefined) { missed++; return; }
       if (!media) { unmatched.push({ title: r.title, year: r.year }); return; }
       const prev = getEntry(media.id);
       // Never move something you've watched back to "plan to watch"; keep ratings you've given here.

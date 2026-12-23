@@ -12,6 +12,7 @@
 //   /api/find/imdb/:tt
 //   /api/sync                                   POST: synced libraries (server/sync.mjs)
 //   /api/poll                                   POST: party polls (server/polls.mjs)
+//   /api/match                                  POST: many titles looked up at once (server/find.mjs)
 //   /api/calendar/:code                         a poll's party as a calendar file
 // and /film/:id, /list and /poll/:code, the pages behind shared links (server/open.mjs)
 import { createServer } from 'node:http';
@@ -23,6 +24,7 @@ import { coversEnabled, lookupCovers, storeCovers, pendingCoverRows } from './co
 import { PEOPLE_SCHEMA, personId, popularPeople, personCard, personDetail } from './people.mjs';
 import { openSync, MAX_BODY } from './sync.mjs';
 import { openPolls, MAX_POLL_BODY } from './polls.mjs';
+import { openFind, MAX_FIND_BODY } from './find.mjs';
 import { openPage, SHARED_LINK } from './open.mjs';
 import { SUBGENRE_NAMES } from '../scripts/ingest/genres.mjs';
 import { titleDoc, personDoc, searchDocs } from '../web/js/match.js';
@@ -39,6 +41,7 @@ const db = openDb();
 db.exec(PEOPLE_SCHEMA);
 const sync = openSync();
 const polls = openPolls();
+const find = openFind(db, toMedia);
 const hasPeople = () => Boolean(db.prepare('SELECT 1 FROM people LIMIT 1').get());
 const photoStmt = db.prepare('SELECT photo FROM people WHERE id = ?');
 const photoOf = (id) => photoStmt.get(id)?.photo || '';
@@ -301,8 +304,9 @@ function send(res, status, body, headers = {}) {
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (req.method === 'OPTIONS') return send(res, 204, '', { 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type' });
-  if ((url.pathname === '/api/sync' || url.pathname === '/api/poll') && req.method === 'POST') {
-    const [handle, most] = url.pathname === '/api/poll' ? [polls.handle, MAX_POLL_BODY] : [sync, MAX_BODY];
+  const posted = { '/api/sync': [sync, MAX_BODY], '/api/poll': [polls.handle, MAX_POLL_BODY], '/api/match': [find, MAX_FIND_BODY] }[url.pathname];
+  if (posted && req.method === 'POST') {
+    const [handle, most] = posted;
     const parts = [];
     let size = 0;
     for await (const part of req) { if ((size += part.length) <= most) parts.push(part); }
