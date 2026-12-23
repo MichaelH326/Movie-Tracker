@@ -114,7 +114,7 @@ function shell() {
     const searching = location.hash.startsWith('#/search');
     if (!q && !searching) return;
     const target = q ? `#/search?q=${encodeURIComponent(q)}` : '#/search';
-    if (location.hash === target) return; // only whitespace changed: nothing new to search
+    if (searching && q === (parseHash().query.q || '').trim()) return; // only whitespace changed: nothing new to search
     if (searching) history.replaceState(null, '', target), render();
     else location.hash = target;
   }

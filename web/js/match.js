@@ -158,14 +158,16 @@ const personBonus = (d) => Math.min(19, Math.log2(1 + Math.max(0, d.score)) * 2)
 
 /**
  * { items, people, close }: the refs of the matching docs, best first. close: nothing matched as typed, so these are
- * the nearest names. Pass typos: false to skip that (importing a list looks up exact titles).
+ * the nearest names. Pass typos: false to skip that (importing a list looks up exact titles). Titles come `limit` at a
+ * time: `page` says which ones, and totalPages how many there are, never more than PAGES.
  */
-export function searchDocs(q, titles, people = [], { limit = 40, peopleLimit = 8, typos = true } = {}) {
-  const query = parseQuery(q);
-  if (!query.full.words.length) return { items: [], people: [], close: false };
+export const PAGES = 10;
+export function searchDocs(q, titles, people = [], { limit = 40, peopleLimit = 8, typos = true, page = 1 } = {}) {
+  const query = parseQuery(q), most = limit * PAGES;
+  if (!query.full.words.length) return { items: [], people: [], close: false, totalPages: 1 };
   const who = query.dated || query.full;
-  let items = rank(titles, (d) => best(query, d, strictTier), titleBonus, limit);
-  if (!items.length && query.dated) items = rank(titles, (d) => strictTier(query.dated, d), titleBonus, limit); // wrong year
+  let items = rank(titles, (d) => best(query, d, strictTier), titleBonus, most);
+  if (!items.length && query.dated) items = rank(titles, (d) => strictTier(query.dated, d), titleBonus, most); // wrong year
   let faces = rank(people, (d) => personTier(who, d.names[0]), personBonus, peopleLimit);
   const strict = items.length + faces.length;
   if (typos && (items[0]?.score ?? 0) < STRONG && (faces[0]?.tier ?? 0) < EXACT) {
@@ -173,10 +175,11 @@ export function searchDocs(q, titles, people = [], { limit = 40, peopleLimit = 8
     const tier = (r) => (d) => (have.has(d.ref) ? 0 : closeTier(seen, r, d));
     let near = rank(titles, (d) => (have.has(d.ref) ? 0 : best(query, d, (r, x) => closeTier(seen, r, x))), titleBonus, 20);
     if (!near.length && query.dated) near = rank(titles, tier(query.dated), titleBonus, 20);
-    items = [...items, ...near].sort((a, b) => b.score - a.score).slice(0, limit);
+    items = [...items, ...near].sort((a, b) => b.score - a.score).slice(0, most);
     if (!faces.length) faces = rank(people, (d) => closeTier(seen, who, d), personBonus, peopleLimit);
   }
-  return { items: items.map((x) => x.ref), people: faces.map((x) => x.ref), close: !strict && items.length + faces.length > 0 };
+  return { items: items.slice((page - 1) * limit, page * limit).map((x) => x.ref), people: faces.map((x) => x.ref), close: !strict && items.length + faces.length > 0,
+    totalPages: Math.max(1, Math.ceil(items.length / limit)) };
 }
 
 /** How well q fits one title or person: as typed, and allowing for typos (0: not at all). */

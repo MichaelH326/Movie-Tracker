@@ -207,7 +207,8 @@ function about_words(string $about): array {
 function paged(string $where, array $params, string $order, $page): array {
   $p = max(1, (int)$page);
   $total = (int)q1("SELECT COUNT(*) AS n FROM {T}titles WHERE $where", $params)['n'];
-  $rows = q("SELECT * FROM {T}titles WHERE $where ORDER BY $order LIMIT ? OFFSET ?", array_merge($params, [PAGE_SIZE, ($p - 1) * PAGE_SIZE]));
+  // Hundreds of titles are equally popular: with the id they have one order, so no page repeats or skips any.
+  $rows = q("SELECT * FROM {T}titles WHERE $where ORDER BY $order, id DESC LIMIT ? OFFSET ?", array_merge($params, [PAGE_SIZE, ($p - 1) * PAGE_SIZE]));
   return ['items' => array_map('to_media', $rows), 'page' => $p, 'totalPages' => max(1, (int)ceil($total / PAGE_SIZE)), 'total' => $total];
 }
 

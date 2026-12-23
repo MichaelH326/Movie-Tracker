@@ -312,26 +312,32 @@ export function sideways(title, track) {
 
 /**
  * The button under every long list: adds the next page below what's there. `add(items, page)` draws the new ones, and
- * the address keeps the page number (without a new Back step), so returning here finds the same list.
+ * the address keeps the page number (without a new Back step), so returning here finds the same list. With `endless` it
+ * presses itself a few screens before you get to it, and only waits for a tap after an error.
  */
-export function showMore({ page, totalPages, load, add, hrefFor, label = () => 'Show more' }) {
+export function showMore({ page, totalPages, load, add, hrefFor, label = () => 'Show more', endless = false }) {
   if (page >= totalPages) return null;
   const button = h('button.btn-ghost', { type: 'button', onclick: async () => {
+    const here = location.hash;
     button.disabled = true;
     button.textContent = 'Loading…';
+    if (near) near.disconnect();
     try {
       const { items } = await load(page + 1);
-      if (!button.isConnected) return; // they've moved on to another page
+      if (!button.isConnected || location.hash !== here) return; // they've moved on to another page, or it's on its way
       add(items, ++page);
       history.replaceState(history.state, '', hrefFor(page));
       if (page >= totalPages) { nav.remove(); return; }
       button.textContent = label(page);
+      if (near) near.observe(nav); // says at once whether that filled the space
     } catch {
       button.textContent = 'Couldn’t load more. Try again';
     }
     button.disabled = false;
   } }, label(page));
   const nav = h('div.pager', button);
+  const near = endless && 'IntersectionObserver' in window && new IntersectionObserver((seen) => { if (seen.at(-1).isIntersecting) button.click(); }, { rootMargin: '1500px 0px' });
+  if (near) near.observe(nav);
   return nav;
 }
 

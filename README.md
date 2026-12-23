@@ -182,7 +182,7 @@ The server (`server/index.mjs`, no dependencies, Node ≥ 22.13 for built-in SQL
 | Endpoint | |
 |---|---|
 | `GET /api/meta` | Counts, build time, sources and licenses |
-| `GET /api/search?q=&types=movie,tv` | Search over titles, original titles, directors and cast. Forgives spacing, punctuation, a release year and typos (`web/js/match.js`, and `web/api/search.php` for PHP). `typos=0` keeps only what matches as typed |
+| `GET /api/search?q=&types=movie,tv&page=` | Search over titles, original titles, directors and cast. Forgives spacing, punctuation, a release year and typos (`web/js/match.js`, and `web/api/search.php` for PHP). `typos=0` keeps only what matches as typed. 40 titles at a time, 400 at most |
 | `GET /api/section/:type/:key` | Movies: `popular`, `recent`, `upcoming`, `acclaimed`, `classics`. Shows: `popular`, `airing`, `top_rated`, `recent`, `classics` |
 | `GET /api/discover/:type?genre=&language=&about=&sort=` | Sort by `popularity`, `newest`, `oldest`, `title` or `rating`. `about`: words of which one is in the description |
 | `GET /api/title/:id` | Full record, recommendations, external links, attribution |

@@ -7,7 +7,7 @@
 //   /api/genres?type=movie
 //   /api/section/:type/:key?page=               popular | acclaimed | recent | upcoming | classics | airing | top_rated
 //   /api/discover/:type?genre=&sort=&page=      sort: popularity | newest | oldest | title | rating
-//   /api/search?q=&types=movie,tv&typos=        typos=0: only what matches as typed
+//   /api/search?q=&types=movie,tv&typos=&page=  typos=0: only what matches as typed
 //   /api/title/:id                              full record + recommendations + attribution
 //   /api/find/imdb/:tt
 //   /api/sync                                   POST: synced libraries (server/sync.mjs)
@@ -188,11 +188,11 @@ function searchIndex() {
   const people = db.prepare('SELECT id, name, score FROM people').all().map((p) => personDoc(p, p.score));
   return (index = { version, titles, people });
 }
-function search(q, types, typos) {
+function search(q, types, typos, page) {
   const { titles, people } = searchIndex();
-  const res = searchDocs(q, titles.filter((d) => types.includes(d.ref.type)), people, { typos });
+  const res = searchDocs(q, titles.filter((d) => types.includes(d.ref.type)), people, { typos, page: Math.max(1, Math.floor(Number(page)) || 1) });
   const title = db.prepare('SELECT * FROM titles WHERE id = ?'), person = db.prepare('SELECT * FROM people WHERE id = ?');
-  return { items: res.items.map((t) => toMedia(title.get(t.id))), people: res.people.map((p) => personCard(person.get(p.id))), close: res.close };
+  return { items: res.items.map((t) => toMedia(title.get(t.id))), people: res.people.map((p) => personCard(person.get(p.id))), close: res.close, totalPages: res.totalPages };
 }
 
 /** The language each of these titles is in, unless that's English: id → language. */
@@ -283,7 +283,7 @@ const routes = [
   }],
   [/^\/api\/search$/, (_, q) => {
     const types = (q.get('types') || 'movie').split(',').filter((t) => t === 'movie' || t === 'tv');
-    return search(q.get('q') || '', types.length ? types : ['movie'], q.get('typos') !== '0');
+    return search(q.get('q') || '', types.length ? types : ['movie'], q.get('typos') !== '0', q.get('page'));
   }],
   [/^\/api\/title\/((?:movie|tv):[\w-]+)$/, ([id]) => {
     const r = db.prepare('SELECT * FROM titles WHERE id = ?').get(id);
