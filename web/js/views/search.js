@@ -34,7 +34,7 @@ export default async function search({ query }) {
   const named = subject && items.some((m) => norm(m.title).startsWith(norm(q).replace(/s$/, ''))), theirs = subject && !named && isNameSearch(subject.topic, items, people);
   if (theirs) ({ items, people, close } = await searchApi(subject.topic, { types }).catch(() => ({ items, people, close })));
   if (subject && !named && !theirs) {
-    const page = await filmsAbout(subject, q, types);
+    const page = (!subject.told && await filmsOf(subject.topic, q)) || await filmsAbout(subject, q, types);
     if (page) return page;
   }
   if (kind && !kind.films && (close || !items.length)) kind.films = await kind.load(); // nothing is called "2026"
@@ -113,6 +113,13 @@ async function filmsAbout({ topic, told }, q, types) {
   const { items } = await discover(shows ? 'tv' : 'movie', { about: wordsFor(topic) }).catch(() => ({ items: [] }));
   const href = `#/browse?${new URLSearchParams({ about: topic, ...(shows && { type: 'tv' }) })}`;
   return items.length > (told ? 2 : 7) ? shelfOf(q[0].toUpperCase() + q.slice(1).replace(/^v(?= )/, 'V'), items.slice(0, 20), q, href) : null;
+}
+/** "Star wars movies" are a series: all of them, in order. */
+async function filmsOf(topic, q) {
+  const s = await seriesNamed(writtenOut(topic) || topic), films = s ? await catalogTitles(s.films).catch(() => []) : [];
+  if (!films.length) return null;
+  const at = (m) => s.films.indexOf(m.id);
+  return shelfOf(s.name, films.sort((a, b) => at(a) - at(b)), q, `#/series/${s.id}`);
 }
 /** The answer to a question, as a page. */
 const shelfOf = (title, items, q, href) => h('div.page', h('section.shelf.of-kind',
