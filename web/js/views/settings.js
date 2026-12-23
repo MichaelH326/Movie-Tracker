@@ -168,7 +168,7 @@ function catalogPanel(s, covers) {
 
   return fold('data', 'About the movie data',
     h('p.muted', 'Built from open sources: Wikidata for movies, Wikipedia for summaries and free-licensed images, and TVmaze for shows.'),
-    h('div.catalog-status', { style: { '--c': color } }, 'Using: ', label, counts && h('span.muted', ` ⋅ ${counts}`)),
+    h('div.catalog-status', { style: { '--c': color } }, h('span', `Using: ${label}`, counts && h('span.muted', ` ⋅ ${counts}`))),
     h('details.more-details', h('summary', 'Sources and licenses'),
       meta?.sources && h('ul.source-list.small', meta.sources.map((src) =>
         h('li', h('a', { href: src.url, target: '_blank', rel: 'noopener' }, src.name), h('span.muted', ` ⋅ ${src.license}`)))),
