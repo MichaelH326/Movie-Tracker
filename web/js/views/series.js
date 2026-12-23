@@ -32,9 +32,9 @@ export async function seriesView({ params: [id] }) {
 /** The year under a poster that keeps its tick. */
 export const captioned = (m, text) => { const c = card(m); c.append(h('span.card-caption', text || '')); return c; };
 
-function plan(films) {
+export function plan(films) {
   const undo = batch(() => films.map((m) => undoable(m.id, () => saveEntry(m, { status: 'planning' }, { quiet: true }))));
-  toast(films.length === 1 ? `Added “${films[0].title}”` : `Added ${films.length} films to your list`, { action: 'Undo', onAction: () => batch(() => undo.forEach((back) => back())), about: 'series' });
+  toast(films.length === 1 ? `Added “${films[0].title}”` : `Added ${films.length} ${films.some((m) => m.type === 'tv') ? 'titles' : 'films'} to your list`, { action: 'Undo', onAction: () => batch(() => undo.forEach((back) => back())), about: 'plan-all' });
 }
 
 /** Every series: the ones you've started first, then the best known. */

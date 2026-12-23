@@ -15,7 +15,7 @@ export function openPage(path, query, { titles, poll }) {
     to = `/#/title/${id}`;
     if (r) { title = r.title + (r.year ? ` (${r.year})` : ''); about = r.overview || r.description || ''; image = r.poster || ''; }
   } else if (path === 'list') {
-    const name = (query.get('n') || '').trim().slice(0, 60), f = /^t?\d{1,12}(\.t?\d{1,12}){0,99}$/.test(query.get('f') || '') ? query.get('f') : '';
+    const name = (query.get('n') || '').trim().slice(0, 60), f = (query.get('f') || '').split('.').filter((x) => /^t?\d{1,12}$/.test(x)).slice(0, 100).join('.');
     const ids = f ? f.split('.').map((x) => (x[0] === 't' ? `tv:tvm${x.slice(1)}` : `movie:Q${x}`)) : [];
     to = `/#/shared?n=${encodeURIComponent(name)}&f=${f}`;
     let names;
@@ -36,7 +36,7 @@ export function openPage(path, query, { titles, poll }) {
     title = 'Guess today’s film';
     about = 'One blurred poster, six guesses. A new film every day.';
   } else if (path === 'match') {
-    const name = (query.get('n') || '').trim().slice(0, 30), r = /^[1-9a][0-9a-z]{1,8}(\.[1-9a][0-9a-z]{1,8}){0,249}$/.test(query.get('r') || '') ? query.get('r') : '';
+    const name = (query.get('n') || '').trim().slice(0, 30), r = (query.get('r') || '').split('.').filter((x) => /^[1-9a][0-9a-z]{1,8}$/.test(x)).slice(0, 250).join('.');
     to = `/#/match?n=${encodeURIComponent(name)}&r=${r}`;
     title = name ? `Do you and ${name} like the same films?` : 'Do we like the same films?';
     about = 'Compare your film ratings on Kinora. No account needed.';

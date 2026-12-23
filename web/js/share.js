@@ -29,15 +29,17 @@ export function matchLink(name, ratings) {
   const qs = `n=${encodeURIComponent(name)}&r=${list.join('.')}`;
   return link(`match?${qs}`, `match?${qs}`);
 }
+/** The whole parts of a list in a link. One that lost its end, or gained a full stop from a message, keeps the rest. */
+const partsOf = (text, one, most) => text.split('.').filter((x) => one.test(x)).slice(0, most);
 export const readMatch = ({ n = '', r = '' }) => ({
   name: n.trim().slice(0, 30),
-  ratings: new Map(/^[1-9a][0-9a-z]{1,8}(\.[1-9a][0-9a-z]{1,8})*$/.test(r) ? r.split('.').slice(0, MOST_RATINGS).map((x) => [`movie:Q${parseInt(x.slice(1), 36)}`, parseInt(x[0], 36) * 10]) : []),
+  ratings: new Map(partsOf(r, /^[1-9a][0-9a-z]{1,8}$/, MOST_RATINGS).map((x) => [`movie:Q${parseInt(x.slice(1), 36)}`, parseInt(x[0], 36) * 10])),
 });
 
 /** What a shared list's address holds. */
 export const readList = ({ n = '', f = '' }) => ({
   name: n.trim().slice(0, 60),
-  ids: [...new Set(/^t?\d{1,12}(\.t?\d{1,12})*$/.test(f) ? f.split('.').slice(0, MOST).map(long) : [])],
+  ids: [...new Set(partsOf(f, /^t?\d{1,12}$/, MOST).map(long))],
 });
 
 /** Opens the phone's share sheet. `text` goes in the message with the link. On a computer the link is copied, ready to paste. */

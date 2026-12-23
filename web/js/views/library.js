@@ -136,8 +136,9 @@ export default async function library({ query }) {
     month && ['month', `Watched in ${monthName(month)}`],
   ].filter(Boolean);
 
-  // Two lists, and whichever other one you're looking at.
-  const tabs = ['planning', 'completed', ...(['planning', 'completed'].includes(status) ? [] : [status])];
+  // Two lists, what you're in the middle of if there is any, and whichever other one you're looking at.
+  const lists = ['planning', ...(all.some((e) => e.status === 'watching') ? ['watching'] : []), 'completed'];
+  const tabs = lists.includes(status) ? lists : [...lists, status];
   const rateThem = unrated && pool.length > 1 && h('div.row.rate-them', h('a.btn-ghost', { href: '#/rate' }, 'Rate them one by one'));
   const root = h('div.page.library',
     h('header.page-head', h('h1', 'Library'), find,

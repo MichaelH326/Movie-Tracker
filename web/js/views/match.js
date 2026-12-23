@@ -37,7 +37,7 @@ function send(ratings) {
 
 export default async function match({ query }) {
   const { name, ratings } = readMatch(query);
-  if (!ratings.size) return invite();
+  if (!ratings.size) return invite(Boolean(query.r));
   const them = name || 'your friend', They = name || 'Your friend';
   const box = h('div.match');
   const own = mine();
@@ -86,8 +86,9 @@ export default async function match({ query }) {
   return h('div.page', h('header.page-head', title), box);
 }
 
-function invite() {
+function invite(broken = false) {
   const ratings = mine();
+  if (broken) return h('div.page', h('header.page-head', h('h1', 'Taste match')), emptyState('This link isn’t complete. Ask your friend to send it again.', h('a.btn-ghost', { href: '#/match' }, 'Compare your own taste')));
   return h('div.page', h('header.page-head', h('h1', 'Taste match')),
     ratings.size >= ENOUGH
       ? emptyState('Send a friend your film ratings. They see which films you both love and where you disagree, and can send theirs back.', h('button.btn', { type: 'button', onclick: () => send(ratings) }, icon('share'), 'Send my ratings'))
