@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { openDb } from '../server/db.mjs';
 import { buildPeople, personId } from '../server/people.mjs';
 import { namesakeId, tellApart } from './ingest/namesakes.mjs';
-import { listFilms, allDates, firstDate, ingestFilmDetails } from './ingest/wikidata.mjs';
+import { listFilms, allDates, firstDate, ingestFilmDetails, dropOthers } from './ingest/wikidata.mjs';
 import { enrichFromWikipedia } from './ingest/wikipedia.mjs';
 import { fillFromInfoboxes } from './ingest/infobox.mjs';
 import { countReaders, countPeopleReaders } from './ingest/views.mjs';
@@ -100,6 +100,7 @@ async function run(dir) {
   if (films.size < FEWEST) throw new Error(`only ${films.size} films found; leaving the catalog as it is`);
   await ingestFilmDetails(db, films);
   await enrichFromWikipedia(db);
+  dropOthers(db);
   await countReaders(db);
   await wikipediaPosters(db);
   await fillFromInfoboxes(db);

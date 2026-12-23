@@ -171,6 +171,19 @@ async function resolveGenres(qids) {
 /** Popularity 0–100 from Wikipedia language editions (log-scaled; ~150 editions ≈ 100). */
 const popularity = (sitelinks, awards) => Math.min(100, Math.round((100 * Math.log1p(sitelinks)) / Math.log1p(150) + Math.min(5, awards / 4)));
 
+// Wikipedia writes a film's name without quotation marks, and an episode's, a commercial's and a YouTube video's with them.
+// Now and then the article is about the band or the ride instead.
+const NOT_A_FILM = /^["“]|^[^.]{0,120}\b(?:is|was|are) (?:an?|the) (?:(?!film|video|documentary)[^.]){0,60}\b(?:rock band|studio album|live album|publisher of|simulator ride)\b/i;
+/** Takes out what Wikidata calls a television special or a short film and Wikipedia something else. Run it once the summaries are in. */
+export function dropOthers(db) {
+  const gone = db.prepare("SELECT id, overview FROM titles WHERE type = 'movie' AND overview IS NOT NULL").all().filter((r) => NOT_A_FILM.test(r.overview));
+  for (const [table, key] of [['title_genres', 'title_id'], ['sources', 'title_id'], ['titles', 'id']]) {
+    const del = db.prepare(`DELETE FROM ${table} WHERE ${key} = ?`);
+    for (const r of gone) del.run(r.id);
+  }
+  return gone.length;
+}
+
 /** Pass 2: details in batches, written as we go. Films already fetched are skipped unless refresh is set. */
 export async function ingestFilmDetails(db, films, { batch = 100, refresh = false } = {}) {
   const have = refresh ? new Set() : new Set(db.prepare("SELECT source_id FROM sources WHERE source = 'wikidata'").all().map((r) => r.source_id));

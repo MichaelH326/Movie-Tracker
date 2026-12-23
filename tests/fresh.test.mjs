@@ -6,7 +6,7 @@ import { buildPeople } from '../server/people.mjs';
 import { farewells, statements, unDouble, UPDATES } from '../scripts/fresh.mjs';
 import { eachTitle } from '../scripts/fill-summaries.mjs';
 import { COLUMNS, inserts, rowsOf } from '../scripts/mysql-rows.mjs';
-import { allDates, firstDate } from '../scripts/ingest/wikidata.mjs';
+import { allDates, dropOthers, firstDate } from '../scripts/ingest/wikidata.mjs';
 
 test('a new film goes in whole, and one that is there already keeps what this one doesn’t have', () => {
   const db = openDb(':memory:');
@@ -67,4 +67,16 @@ test('a missing summary is filled in, and nothing else in the file changes', () 
   const after = eachTitle(before, (t) => (t.overview ? '' : "The film's\nstory."));
   db.prepare('UPDATE titles SET overview = ? WHERE id = ?').run("The film's\nstory.", 'movie:Q1');
   assert.equal(after, [...inserts('titles', COLUMNS.titles, rowsOf(db, 'titles'))].join('\n--;;\n') + '\n');
+});
+
+test('a television special isn’t a film when Wikipedia says it’s an episode', () => {
+  const db = openDb(':memory:');
+  const film = (id, title, overview) => upsertTitle(db, { id, type: 'movie', title, year: 2000, genres: ['Comedy'], overview });
+  film('movie:Q1', 'Treehouse of Horror', '"Treehouse of Horror" is the third episode of the second season of The Simpsons.');
+  film('movie:Q2', 'A Charlie Brown Christmas', 'A Charlie Brown Christmas is a 1965 animated television special.');
+  film('movie:Q3', 'Hysteria', 'Def Leppard are an English rock band formed in Sheffield in 1976.');
+  film('movie:Q4', 'This Is Spinal Tap', 'This Is Spinal Tap is a 1984 mockumentary film about a fictional rock band.');
+  assert.equal(dropOthers(db), 2);
+  assert.deepEqual(db.prepare('SELECT title FROM titles ORDER BY id').all().map((r) => r.title), ['A Charlie Brown Christmas', 'This Is Spinal Tap']);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM title_genres').get().n, 2);
 });

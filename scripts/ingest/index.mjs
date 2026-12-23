@@ -33,7 +33,7 @@
 
 import { readFileSync } from 'node:fs';
 import { openDb, rebuildSearch, setMeta, DB_PATH } from '../../server/db.mjs';
-import { listFilms, allDates, ingestFilmDetails, saveList, loadList } from './wikidata.mjs';
+import { listFilms, allDates, ingestFilmDetails, dropOthers, saveList, loadList } from './wikidata.mjs';
 import { dirname, join } from 'node:path';
 import { enrichFromWikipedia } from './wikipedia.mjs';
 import { listShows, ingestShows } from './tvmaze.mjs';
@@ -94,7 +94,10 @@ if (run('shows')) {
   await ingestShows(db, shows, { detailLimit: opt('show-details', 1500) });
 }
 
-if (run('wikipedia') || run('movies')) await enrichFromWikipedia(db, { limit: opt('wiki-limit', Infinity) });
+if (run('wikipedia') || run('movies')) {
+  await enrichFromWikipedia(db, { limit: opt('wiki-limit', Infinity) });
+  log(`wikipedia: left out ${dropOthers(db)} that aren’t films`);
+}
 if (run('movies') || run('shows')) await countReaders(db); // how many people read about each title, for its popularity
 if (run('posters') || run('movies')) await freePosters(db);
 // Opt-in: poster links from Wikipedia infoboxes (free API, no key; most posters are non-free images, see wikiposters.mjs).
