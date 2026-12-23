@@ -1,8 +1,9 @@
 // Home answers one question, "what do I watch next?": your next films to swipe through, then rows of ideas: some picked
 // from what you liked, then what everyone is watching, what's new, what's coming and the best there is.
-import { getEntries, getEntry, getSettings, librarySize, getSync } from '../store.js';
+import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows } from '../store.js';
 import { h, icon, poster, titleHref, shelf, loading, metaLine, episodesSeen } from '../ui.js';
-import { section, sectionsFor, provider, top, trending, details } from '../api.js';
+import { section, sectionsFor, provider, top, trending, details, person } from '../api.js';
+import { yearToLookBack } from './year.js';
 import { accountsHere } from '../account.js';
 
 let place = { id: '', at: 0 }; // which of your next films is in the middle; kept while you're in the app
@@ -20,7 +21,11 @@ export default async function home() {
 
   const page = h('div.page.home', h('h1.sr-only', 'Home'));
   if (!librarySize()) page.append(welcome());
-  else if (next.length) page.append(upNext(next));
+  else {
+    if (next.length) page.append(upNext(next));
+    const year = yearToLookBack();
+    page.append(h('div.actions.home-actions', h('a.btn-ghost', { href: '#/tonight' }, 'Pick for me'), year && h('a.btn-ghost', { href: `#/year/${year}` }, `Your ${year}`)));
+  }
   // Your own films are on the device, so they never wait for the rows, which come from the server.
   const box = h('div', loading());
   page.append(box);
@@ -36,7 +41,8 @@ async function rows(entries, demo, showsEnabled) {
     .sort((a, b) => (b.finishedAt || '').localeCompare(a.finishedAt || '') || byUpdated(a, b)).slice(0, 4);
   const list = (type, key) => section(type, key).then((r) => r.items).catch(() => []);
   const has = new Set(sectionsFor('movie').map((s) => s.key));
-  const [hot, recent, upcoming, best, acclaimed, shows, ...similar] = await Promise.all([
+  const [fromPeople, hot, recent, upcoming, best, acclaimed, shows, ...similar] = await Promise.all([
+    demo ? [] : followedFilms(showsEnabled),
     (demo ? Promise.resolve(null) : trending('movie').catch(() => null)), // recent Wikipedia pageviews
     has.has('recent') ? list('movie', 'recent') : [],
     has.has('upcoming') ? list('movie', 'upcoming') : [],
@@ -55,6 +61,7 @@ async function rows(entries, demo, showsEnabled) {
   const out = [];
   const shown = new Set(); // a film is in one row only
   for (const [title, items, href] of [
+    ['From people you follow', fromPeople, '#/people'],
     ['For you', [...ideas.values()]],
     hot ? ['Trending', hot] : ['Popular', popular, '#/browse?section=popular'],
     ['New releases', recent, '#/browse?section=recent'],
@@ -64,11 +71,22 @@ async function rows(entries, demo, showsEnabled) {
     ['Award winners', acclaimed, '#/browse?section=acclaimed'],
   ]) {
     const row = items.filter((m) => m.poster && !shown.has(m.id)).slice(0, 20);
-    if (row.length < 4) continue;
+    if (row.length < (items === fromPeople ? 1 : 4)) continue;
     for (const m of row) shown.add(m.id);
     out.push(shelf(title, row, href));
   }
   return out;
+}
+
+/** What the people you follow have coming, soonest first, and then what came out in the last year. */
+async function followedFilms(showsEnabled) {
+  const now = new Date(), day = (d) => d.toISOString().slice(0, 10);
+  const today = day(now), since = day(new Date(now - 365 * 864e5));
+  const people = await Promise.all(getFollows().slice(0, 30).map((p) => person(p.id).catch(() => null)));
+  const films = new Map(people.filter(Boolean).flatMap((p) => p.credits).map((c) => c.media)
+    .filter((m) => m.date >= since && (showsEnabled || m.type === 'movie') && getEntry(m.id)?.status !== 'completed').map((m) => [m.id, m]));
+  const all = [...films.values()];
+  return [...all.filter((m) => m.date > today).sort((a, b) => a.date.localeCompare(b.date)), ...all.filter((m) => m.date <= today).sort((a, b) => b.date.localeCompare(a.date))];
 }
 
 /** Your next films side by side. The one in the middle is large, with its name under it; its own page has the rest. */

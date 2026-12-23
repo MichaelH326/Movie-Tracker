@@ -1,8 +1,9 @@
 import { getEntries, getActivity, getSettings, STATUS_ORDER, STATUSES, statusLabel, SCORE_FORMATS } from '../store.js';
-import { h, poster, shelf, fold, scoreBucket, emptyLibrary } from '../ui.js';
+import { yearsWatched } from './year.js';
+import { h, icon, poster, shelf, fold, scoreBucket, emptyLibrary } from '../ui.js';
 
 /** Minutes watched for one entry, counting rewatches. */
-function minutesWatched(e) {
+export function minutesWatched(e) {
   const m = e.media;
   const per = m.runtime || (m.type === 'tv' ? 45 : 110); // sensible fallback when runtime is unknown
   if (m.type === 'tv') {
@@ -77,6 +78,9 @@ export default async function stats() {
     ['Average rating', formatMean(st.mean)],
   ].filter(Boolean);
   page.append(h('section.summary', tiles.map(([l, v]) => h('div.stat', h('div.stat-value', v), h('div.stat-label', l)))));
+
+  const [year] = yearsWatched();
+  if (year) page.append(h('a.fold-link.year-link', { href: `#/year/${year}` }, `Your ${year} in film`, icon('chevron')));
 
   const inEach = h('ul.plain-list', STATUS_ORDER.filter((s) => st.byStatus[s]).map((s) =>
     h('li', h('a', { href: inLibrary({ status: s }) }, statusLabel(s, showsEnabled ? 'tv' : 'movie'), h('span.muted', st.byStatus[s])))));

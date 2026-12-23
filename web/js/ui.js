@@ -60,6 +60,7 @@ export const icon = (name) => {
     library: 'M5 4h4v16H5zM11 4h4v16h-4zM16.5 5.2l3.4-.9 3.1 15.5-3.4.9z',
     star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z',
     chevron: 'M6 9l6 6 6-6',
+    share: 'M12 15V4M8 8l4-4 4 4M5 12v8h14v-8',
     info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16v-5M12 8h.01',
     calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M12 13v4M10 15h4',
     filter: 'M4 7h16M7 12h10M10 17h4',
@@ -519,7 +520,7 @@ function remove(media) {
 
 let openPicker = null;
 /** Small floating menu of list statuses, anchored to a button. Works for cards and title pages alike. */
-export function statusPicker(media, anchor, { onDone } = {}) {
+export function statusPicker(media, anchor, { onDone, onShare } = {}) {
   openPicker?.remove();
   const entry = getEntry(media.id);
   const choose = (status) => {
@@ -538,6 +539,7 @@ export function statusPicker(media, anchor, { onDone } = {}) {
     h('button.picker-item.plain', { type: 'button', role: 'menuitemcheckbox', 'aria-checked': String(Boolean(entry?.favorite)), onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); const on = !entry?.favorite; change(media, () => saveEntry(media, { favorite: on }), on ? 'Added to favorites' : 'Removed from favorites'); } }, icon('heart'), entry?.favorite ? 'Remove from favorites' : 'Add to favorites'),
     entry?.status === 'completed' && media.type === 'movie' && h('button.picker-item.plain', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); watchedAgain(media); } }, icon('check'), 'Watched it again'),
     h('button.picker-item.plain', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); openEditor(media); } }, icon('edit'), 'Rating, dates & notes…'),
+    onShare && h('button.picker-item.plain', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); onShare(); } }, icon('share'), 'Share'),
     entry && h('button.picker-item.plain.danger', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); remove(media); } }, 'Remove from library'));
   // Phones get a bottom sheet with a backdrop; larger screens a small menu under the button.
   const sheet = matchMedia('(max-width: 720px)').matches;

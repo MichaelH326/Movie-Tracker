@@ -9,6 +9,12 @@
 #   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 # </IfModule>
 
+# Links people share (js/share.js): a page with a name and poster for the message's preview, which then opens the app.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(film/[A-Za-z0-9]+|poll/[A-Z0-9]+|list)/?$ api/index.php?route=open/$1 [QSA,L]
+</IfModule>
+
 DirectoryIndex index.html
 Options -Indexes
 

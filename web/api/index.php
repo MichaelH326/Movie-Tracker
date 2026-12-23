@@ -2,7 +2,7 @@
 // Kinora catalog API for PHP + MySQL hosting. Same routes and JSON as server/index.mjs:
 //   /api/meta  /api/genres?type=  /api/section/:type/:key  /api/discover/:type  /api/top/:type
 //   /api/search?q=&types=&typos=  /api/title/:id  /api/find/imdb/:tt  /api/people  /api/person/:id  /api/covers?ids=
-//   /api/sync (POST; sync.php)
+//   /api/sync (POST; sync.php)  /api/poll (POST; poll.php)  /api/open/… (shared links; open.php)
 // .htaccess rewrites /api/<route> to index.php?route=<route>.
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
@@ -12,8 +12,12 @@ $route = trim((string)($_GET['route'] ?? ''), '/');
 $g = fn(string $k, string $def = '') => isset($_GET[$k]) ? (string)$_GET[$k] : $def;
 
 try {
-  // ---- synced libraries: the only route that writes ----
+  // ---- synced libraries: written by the app, as polls are ----
   if ($route === 'sync') { require __DIR__ . '/sync.php'; sync_api(); }
+
+  // ---- party polls, and the pages behind shared links ----
+  if ($route === 'poll') { require __DIR__ . '/poll.php'; poll_api(); }
+  if (str_starts_with($route, 'open/')) { require __DIR__ . '/open.php'; open_link(substr($route, 5)); }
 
   // ---- meta ----
   if ($route === 'meta') {

@@ -44,10 +44,10 @@ test('a device remembers whose library it holds until it is cleared', () => {
 
 test('the theme and list view follow an account, but not a sync code, and the TMDB key follows neither', () => {
   store.setSync({ code: 'X'.repeat(20), server: '', rev: '', base: null });
-  assert.deepEqual(Object.keys(store.syncedLibrary().prefs), ['showsEnabled', 'scoreFormat']);
+  assert.deepEqual(Object.keys(store.syncedLibrary().prefs), ['showsEnabled', 'scoreFormat', 'follows']);
   const account = { account: 'ann', email: 'ann@example.com', rev: '', base: null };
   store.setSync(account);
-  assert.deepEqual(Object.keys(store.syncedLibrary().prefs), ['showsEnabled', 'scoreFormat', 'theme', 'libraryView']);
+  assert.deepEqual(Object.keys(store.syncedLibrary().prefs), ['showsEnabled', 'scoreFormat', 'follows', 'theme', 'libraryView']);
   store.applySynced({ entries: {}, activity: [], prefs: { theme: 'light', tmdbKey: 'x' } }, account);
   assert.equal(store.getSettings().theme, 'light');
   assert.equal(store.getSettings().tmdbKey, '');

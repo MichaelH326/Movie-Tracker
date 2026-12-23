@@ -8,7 +8,7 @@
 import { subscribe, getSync, setSync, syncedLibrary, applySynced, reload, updateDevice, usableEntry, clearAll } from './store.js';
 import { serverBase } from './api.js';
 import { tokenFor, signOutHere } from './account.js';
-import { merge, baseOf, matches, sameLibrary } from './merge.js';
+import { merge, baseOf, matches, sameLibrary, fingerprint } from './merge.js';
 
 const POLL = 30 * 1000;       // while the app is on screen
 const AFTER_CHANGE = 1500;    // several quick changes go up together
@@ -118,7 +118,7 @@ function follows(rev, mine) {
  * would only make it leave them out again, without end. So one that's missing there counts only if it was changed here.
  */
 function nothingToAdd(merged, remote, base) {
-  const prefs = Object.fromEntries(Object.entries(merged.prefs).filter(([k, v]) => k in remote.prefs || (base && k in base.prefs && base.prefs[k] !== v)));
+  const prefs = Object.fromEntries(Object.entries(merged.prefs).filter(([k, v]) => k in remote.prefs || (base && k in base.prefs && fingerprint(base.prefs[k]) !== fingerprint(v))));
   return sameLibrary({ ...merged, prefs }, remote);
 }
 

@@ -17,7 +17,13 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Library**: posters under Plan to watch and Watched, with your rating below each. Watching, On hold, Dropped, favorites, genres, sorting and a list view are behind the filter button.
 - **Entries**: status, score, episode progress, start and finish dates (filled in automatically), rewatch count, private notes and favourite.
 - **Score formats**: 10 point, 10 point decimal, 100 point or 5 stars. Scores are stored precisely, so switching formats loses nothing.
-- **Home**: your next films in a carousel, then rows: For you, Trending, New releases, Coming soon, Top rated and Award winners.
+- **Home**: your next films in a carousel, then rows: From people you follow, For you, Trending, New releases, Coming soon, Top rated and Award winners.
+- **Pick for me**: one film for tonight from your list, by length and mood (`#/tonight`).
+- **Party polls**: choose some films, send the link, and everyone taps what they'd be happy to watch. Guests need no account. Polls are deleted after 60 days.
+- **Follow people**: follow a director or actor, and their new and upcoming films show on Home as the catalog gets them.
+- **Series**: film series in order, with how far you are, and one button to plan the rest (`#/series`).
+- **Sharing**: a film from its "…" menu, or a list from the library's filter button. The links open without an account, and show a poster in messaging apps that the host lets through.
+- **Your year**: your year in film as a few cards and one picture to share. It's under Stats, and on Home in December and January.
 - **Stats**: time watched, mean score, score distribution, top genres with average score, release decades, titles finished per month, highest rated and favourites.
 - **Search**: one search box, then shortcuts to genres, Top 100, people, new releases, coming soon, award winners and classics, all from Kinora's own catalog.
 - **Your data**: everything is stored in your browser, and no account is needed. Each device has its own library unless you sign in or turn on **sync** (see below). Settings has a backup you can download and restore, here or on another device; a dot on Settings says when a backup is due.
@@ -125,6 +131,7 @@ npm run ingest -- --shows --min-weight 50 --show-details 3000
 npm run ingest -- --wikipedia                         # fill in missing summaries (resumes)
 npm run ingest -- --posters                           # free posters linked from Wikidata
 npm run snapshot                                      # refresh web/data/snapshot.json
+node scripts/series.mjs                               # refresh web/data/series.json, the film series
 ```
 
 Set `KINORA_CONTACT` to a URL or email address of your own so the APIs' operators can reach you, as Wikimedia's user-agent policy asks. Behind an HTTPS proxy, run with `NODE_USE_ENV_PROXY=1`.
@@ -141,6 +148,8 @@ The server (`server/index.mjs`, no dependencies, Node ≥ 22.13 for built-in SQL
 | `GET /api/discover/:type?genre=&sort=` | Sort by `popularity`, `newest`, `oldest`, `title` or `rating` |
 | `GET /api/title/:id` | Full record, recommendations, external links, attribution |
 | `GET /api/find/imdb/:tt` | IMDb ID → title (used by the extension's IMDb button) |
+| `POST /api/poll` | Party polls: `create`, `get`, `vote`, `add`, `open` and `delete`, described in `web/api/poll.php` (`server/polls.mjs` for Node) |
+| `GET /film/:id`, `/poll/:code`, `/list?n=&f=` | Shared links: a page with a name and poster for link previews, which then opens the app (`web/api/open.php`, `server/open.mjs`) |
 | `POST /api/sync` | Synced libraries: `create`, `pull`, `push` and `delete`, described in `web/api/sync.php` |
 
 ### How the app picks a catalog

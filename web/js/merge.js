@@ -54,6 +54,13 @@ function reconcile(a, b) {
   return out;
 }
 
+/** The people followed on either side, without those one side has stopped following since they last agreed. */
+export function mergeFollows(local, remote, was) {
+  const [here, there, before] = [local, remote, was].map((l) => new Map((Array.isArray(l) ? l : []).filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string').map((p) => [p.id, p])));
+  return [...new Map([...there, ...here])].filter(([id]) => (here.has(id) && there.has(id)) || !before.has(id))
+    .map(([, p]) => p).sort((a, b) => (b.at || 0) - (a.at || 0) || (a.id < b.id ? -1 : 1));
+}
+
 /** One library out of this device's (local) and the synced one (remote). base: see the top; null on a first sync. */
 export function merge(local, remote, base = null) {
   // A device whose whole library is suddenly gone has lost it; that isn't someone removing every title.
@@ -79,7 +86,8 @@ export function merge(local, remote, base = null) {
 
   const prefs = { ...local.prefs };
   for (const k of Object.keys(remote.prefs)) {
-    if (known ? local.prefs[k] === known.prefs[k] : true) prefs[k] = remote.prefs[k];
+    if (k === 'follows') prefs[k] = mergeFollows(local.prefs[k], remote.prefs[k], known?.prefs[k]);
+    else if (known ? local.prefs[k] === known.prefs[k] : true) prefs[k] = remote.prefs[k];
   }
   if (!known) prefs.showsEnabled = Boolean(local.prefs.showsEnabled || remote.prefs.showsEnabled); // never hide shows someone saved
   return { entries, activity, prefs };

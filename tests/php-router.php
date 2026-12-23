@@ -2,6 +2,7 @@
 // Router for PHP's built-in server in tests: does what web/api/.htaccess does on Apache.
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $root = getenv('KINORA_DOCROOT') ?: __DIR__ . '/../web';
+if (preg_match('#^/(film/[A-Za-z0-9]+|poll/[A-Z0-9]+|list)/?$#', $path, $m)) $path = "/api/open/{$m[1]}"; // web/.htaccess
 $file = $root . $path;
 if (str_starts_with($path, '/api/') && !is_file($file)) {
   $_GET['route'] = substr($path, 5);

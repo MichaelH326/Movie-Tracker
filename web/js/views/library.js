@@ -2,6 +2,7 @@
 // the other lists and the row view are behind the two buttons at the top.
 import { getEntries, getSettings, updateSettings, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore } from '../store.js';
 import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, card, scoreBucket, longList, rowsTall, gridTall, emptyState, emptyLibrary } from '../ui.js';
+import { shareList } from '../share.js';
 import { norm } from '../match.js';
 
 const SORTS = [
@@ -82,7 +83,9 @@ export default async function library({ query }) {
   const words = new Map();
   const textOf = (e) => words.get(e) ?? words.set(e, norm(`${e.media.title} ${e.media.director} ${e.notes}`)).get(e);
 
+  let shown = []; // what sharing this list sends
   function draw() {
+    shown = [];
     const q = norm(filterInput.value);
     const items = pool.filter((e) => !q || textOf(e).includes(q)).sort(sorters[sort]);
     if (!items.length) {
@@ -91,6 +94,7 @@ export default async function library({ query }) {
         narrowed && h('a.btn-ghost', { href: unfiltered() }, 'Clear filters')));
       return;
     }
+    shown = items.map((e) => e.media);
     let before = 0;
     listHost.replaceChildren(...groupsOf(items).map((g) => {
       const at = { before, name: g.title };
@@ -134,7 +138,7 @@ export default async function library({ query }) {
   const tabs = ['planning', 'completed', ...(['planning', 'completed'].includes(status) ? [] : [status])];
   const root = h('div.page.library',
     h('header.page-head', h('h1', 'Library'), find,
-      h('button.icon-btn', { type: 'button', 'aria-haspopup': 'dialog', 'aria-label': 'Filter and sort', onclick: () => openFilters({ all, status, sort, view, genre, query, settings, labelType, href }) }, icon('filter'))),
+      h('button.icon-btn', { type: 'button', 'aria-haspopup': 'dialog', 'aria-label': 'Filter and sort', onclick: () => openFilters({ share: () => shareList(chips.length === 1 && !genre ? chips[0][1] : genre ? `${genre} films` : status === 'planning' ? 'Films to watch' : status === 'completed' ? 'Films I’ve watched' : 'My films', shown), all, status, sort, view, genre, query, settings, labelType, href }) }, icon('filter'))),
     h('nav.tabs', { 'aria-label': 'Lists' }, tabs.map((s) =>
       h(`a${status === s ? '.on' : ''}`, { href: href({ status: s, sort: '', ...(s === 'all' ? {} : { month: '', score: '', unrated: '' }) }), 'aria-current': status === s ? 'page' : null }, s === 'all' ? 'Everything' : statusLabel(s, labelType)))),
     findBar,
@@ -145,7 +149,7 @@ export default async function library({ query }) {
 }
 
 /** Everything that changes what the list shows, on one sheet. Nothing moves until Show is pressed. */
-function openFilters({ all, status, sort, view, genre, query, settings, labelType, href }) {
+function openFilters({ share, all, status, sort, view, genre, query, settings, labelType, href }) {
   const count = (s) => all.filter((e) => e.status === s).length;
   const genres = [...new Set([...all.flatMap((e) => e.media.genres || []), ...(genre ? [genre] : [])])].sort();
   const select = (label, value, options) => {
@@ -171,7 +175,7 @@ function openFilters({ all, status, sort, view, genre, query, settings, labelTyp
       if (viewSel.value !== view) updateSettings({ libraryView: viewSel.value });
       location.hash = to;
     } }, listField, onlyField, settings.showsEnabled && typeField, genreField, sortField, viewField,
-    h('button.btn', { type: 'submit' }, 'Show'), h('a.btn-text', { href: '#/stats', onclick: close }, 'See your stats')));
+    h('button.btn', { type: 'submit' }, 'Show'), h('div.row.sheet-links', h('button.btn-text', { type: 'button', onclick: () => { close(); share(); } }, 'Share this list'), h('a.btn-text', { href: '#/stats', onclick: close }, 'See your stats'))));
   dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
   dlg.addEventListener('cancel', () => dlg.remove());
   document.body.append(dlg);

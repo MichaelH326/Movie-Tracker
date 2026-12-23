@@ -2,7 +2,9 @@
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
 import { getEntry, getSettings, saveEntry, statusLabel } from '../store.js';
 import { h, icon, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, change, statusPicker, markWatched, ratePrompt, openEditor, formatScore } from '../ui.js';
-import { details, coverSource, personSlug, peopleAvailable } from '../api.js';
+import { shareLink, filmLink, shareable } from '../share.js';
+import { seriesOf } from '../series.js';
+import { details, titles, coverSource, personSlug, peopleAvailable } from '../api.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
 const SEASONS = ['Winter', 'Winter', 'Spring', 'Spring', 'Spring', 'Summer', 'Summer', 'Summer', 'Fall', 'Fall', 'Fall', 'Winter'];
@@ -16,7 +18,8 @@ const fmtDate = (d) => {
 const money = (n) => (n >= 1e9 ? `$${(n / 1e9).toFixed(2)} billion` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)} million` : `$${n.toLocaleString()}`);
 
 export default async function detail({ params: [id], query }) {
-  const media = await details(id);
+  // The list of series is a small file; a page never waits long for it.
+  const [media, series] = await Promise.all([details(id), Promise.race([seriesOf(id), new Promise((done) => { setTimeout(done, 1500, []); })])]);
   const isTv = media.type === 'tv';
   const x = media.extra || {};
 
@@ -47,7 +50,7 @@ export default async function detail({ params: [id], query }) {
         entryBar(media),
         description(media.overview || media.description || ''),
         watchLine(media))),
-    ...body(media, staff));
+    ...body(media, staff, series));
 }
 
 const genreLink = (g, type) => `#/genre/${encodeURIComponent(g)}${type === 'tv' ? '?type=tv' : ''}`;
@@ -94,7 +97,7 @@ function entryBar(media) {
   else steps = [planned(media)];
   return h('div.entry-bar',
     h('div.actions', steps,
-      h('button.icon-btn.ring', { type: 'button', 'aria-haspopup': 'menu', 'aria-label': `More for ${media.title}`, onclick: (e) => statusPicker(media, e.currentTarget) }, icon('dots'))),
+      h('button.icon-btn.ring', { type: 'button', 'aria-haspopup': 'menu', 'aria-label': `More for ${media.title}`, onclick: (e) => statusPicker(media, e.currentTarget, { onShare: shareable(media.id) && (() => shareLink(media.title, filmLink(media.id))) }) }, icon('dots'))),
     entry && isTv && entry.status !== 'planning' && h('a.muted.small', { href: `#/title/${media.id}?tab=episodes` }, episodesSeen(entry)),
     entry && logLine(media, entry));
 }
@@ -200,27 +203,37 @@ function castPage(media, staff) {
 }
 
 /** Under the film: who's in it, what to watch after it, and everything else we know, folded away. */
-function body(media, staff) {
+function body(media, staff, series) {
   const isTv = media.type === 'tv';
   const x = media.extra || {};
   const { onScreen, voices } = splitCast(media.cast);
   const cast = [...onScreen, ...voices].slice(0, 12);
   const related = [x.prequel, x.sequel].filter(Boolean).map((r) => media.recommendations?.find((m) => m.id === r.id) || { ...r, type: media.type, genres: media.genres });
-  const similar = [...related, ...(media.recommendations || []).filter((m) => !related.some((r) => r.id === m.id))];
+  // Its series has a row of its own, so those films aren't repeated under it.
+  const [own] = series;
+  const similar = [...related, ...(media.recommendations || []).filter((m) => !related.some((r) => r.id === m.id))].filter((m) => !own?.films.includes(m.id));
   const genres = [...(media.genres || []), ...(media.subgenres || []).filter((g) => !media.genres?.includes(g))];
   const rows = [
     genres.length && ['Genres', genres.map((g, i) => [i ? ', ' : '', h('a', { href: genreLink(g, media.type) }, g)])],
     ...specRows(media, staff),
-    x.series && ['Series', x.series.title],
+    series.length ? ['Series', series.map((s, i) => [i ? ', ' : '', h('a', { href: `#/series/${s.id}` }, s.name)])] : null,
   ].filter(Boolean);
   const details = fold(`about-${media.id}`, 'Details',
     h('dl.spec', rows.map(([k, v]) => h('div.spec-row', h('dt', k), h('dd', v)))), staff.length ? crewList(staff) : null, linksFooter(media));
   return [
     isTv && (media.episodeList?.length || media.seasonList?.length) && h('a.fold-link', { href: `#/title/${media.id}?tab=episodes` }, 'Episodes', icon('chevron')),
     cast.length && section('Cast', h('div.people-grid.row-scroll', cast.map((c) => personOf(c, c.voice ? voiceRole(c) : c.character || ''))), media.cast.length > 12 && `#/title/${media.id}?tab=cast`),
+    own && seriesShelf(own, media.id),
     similar.length && shelf('More like this', similar),
     details,
   ].filter(Boolean);
+}
+/** The rest of a film's series, in order. It fills in when it's there, so the page doesn't wait for it. */
+function seriesShelf(s, id) {
+  const at = s.films.indexOf(id), from = Math.max(0, Math.min(at - 2, s.films.length - 20)); // a long series starts near this film
+  const box = h('div');
+  titles(s.films.slice(from, from + 20)).then((films) => { if (films.length > 1) box.replaceWith(shelf(s.name, films, `#/series/${s.id}`)); }).catch(() => {});
+  return box;
 }
 const voiceRole = (c) => (!c.character ? 'Voice' : /voice/i.test(c.character) ? c.character[0].toUpperCase() + c.character.slice(1) : `Voice of ${c.character}`);
 
