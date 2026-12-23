@@ -14,13 +14,13 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 
 ## Features
 
-- **Library** in the AniList style: Watching, Plan to watch, Completed (shown as "Watched" for movies), On hold and Dropped. Each status has a count, and you can filter, sort, switch between rows and a grid, and view favourites.
+- **Library**: posters under Plan to watch and Watched, with your rating below each. Watching, On hold, Dropped, favorites, genres, sorting and a list view are behind the filter button.
 - **Entries**: status, score, episode progress, start and finish dates (filled in automatically), rewatch count, private notes and favourite.
 - **Score formats**: 10 point, 10 point decimal, 100 point or 5 stars. Scores are stored precisely, so switching formats loses nothing.
-- **Home**: what you left unfinished (still watching, or watched but not rated), Up next, a few suggestions, then popular titles and new releases.
+- **Home**: one film to watch next, and one row of suggestions.
 - **Stats**: time watched, mean score, score distribution, top genres with average score, release decades, titles finished per month, highest rated and favourites.
-- **Browse and search**: popular, recent, coming soon, award winners and classics (airing now and top rated for shows), with genre and sort filters, all from Kinora's own catalog.
-- **Your data**: everything is stored in your browser, and no account is needed. Each device has its own library unless you sign in or turn on **sync** (see below). Settings has a backup you can download and restore, here or on another device; Home mentions it once there's a library worth keeping.
+- **Search**: one search box, then shortcuts to genres, Top 100, people, new releases, coming soon, award winners and classics, all from Kinora's own catalog.
+- **Your data**: everything is stored in your browser, and no account is needed. Each device has its own library unless you sign in or turn on **sync** (see below). Settings has a backup you can download and restore, here or on another device; a dot on the Settings button says when a backup is due.
 
 ## Sync between devices
 
@@ -241,12 +241,13 @@ tests/    store.test.mjs, catalog.test.mjs
 
 ## Design
 
-The design takes **AniList**, **Kitsu** and **MyAnimeList** as references and applies their patterns to movies and shows. No data comes from those sites.
+One purpose and one main button per screen; everything else is one tap away.
 
-- **Look (after AniList):** deep navy surfaces, one red-pink accent, the Overpass typeface, cover cards whose hover popover shows date, score, credit and genre chips, and uppercase section heads.
-- **Title pages (after Kitsu):** a full-width banner with the cover overlapping it, an "Add to List" button with a status menu, a favourite heart, and tabs for Overview, Cast, Staff and Episodes. Overview has a library box, relations, two-sided character/actor cards and recommendations.
-- **Information density (after MyAnimeList):** a sidebar of data rows (format, duration, status, dates, season, broadcast, score, popularity rank, studios, source, genres, country, language, rating, budget, box office, alternative titles) with ranking badges ("#1 Most popular 2008"). The Top 100 page is a ranked table, and shows have a per-episode watch list.
-- **Browse (after AniList search):** a labelled filter bar (genres, year, status, sort, format) with removable filter chips.
+- **Look:** a plain black or white page, one typeface (Archivo), and posters as the only color. The accent is for the logo and switches.
+- **Navigation:** Home, Search and Library, with Settings at the top right.
+- **Posters** are plain links with a tick once watched. Actions live on the film's own page, never on rows or grids.
+- **Film and person pages:** picture, name, facts, one next step and a "…" menu. Crew, facts, links and sources are under a closed "Details" part (`fold` in `web/js/ui.js`).
+- **Posters are 210 to 280 px wide**, so layouts keep them small enough to stay sharp.
 
 Rows without data are hidden. Run `npm run ingest -- --extended` (opt-in) to add Wikidata's staff, studios, source material, sequels, MPA ratings, budgets, critic scores and streaming links to the title pages.
 

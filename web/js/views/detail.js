@@ -1,7 +1,7 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
 import { getEntry, getSettings, saveEntry, statusLabel } from '../store.js';
-import { h, icon, poster, runtime, shelf, personCard, plusOne, episodesSeen, change, statusPicker, markWatched, ratePrompt, openEditor, formatScore } from '../ui.js';
+import { h, icon, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, change, statusPicker, markWatched, ratePrompt, openEditor, formatScore } from '../ui.js';
 import { details, coverSource, personSlug, peopleAvailable } from '../api.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
@@ -84,7 +84,7 @@ function entryBar(media) {
   const set = (status) => () => change(media, () => saveEntry(media, { status }), `${media.title}: ${statusLabel(status, media.type)}`);
   const button = (cls, name, label, onclick) => h(`button.${cls}`, { type: 'button', onclick }, icon(name), label);
   const watched = (cls) => button(cls, 'check', cls === 'btn' ? 'Mark as watched' : 'Watched', () => markWatched(media));
-  const start = (cls) => button(cls, 'play', 'Start watching', set('watching'));
+  const start = (cls) => button(cls, 'play', cls === 'btn' ? 'Start watching' : 'Start', set('watching'));
   let steps;
   if (!entry) steps = [button('btn', 'plus', statusLabel('planning', media.type), set('planning')), !unreleased(media) && (isTv ? start('btn-ghost') : watched('btn-ghost'))];
   else if (entry.status === 'planning') steps = [unreleased(media) ? calendarLink(media) || planned(media) : isTv ? start('btn') : watched('btn')];
@@ -213,7 +213,7 @@ function body(media, staff) {
     ...specRows(media, staff),
     x.series && ['Series', x.series.title],
   ].filter(Boolean);
-  const details = h('details.fold', { open: openDetails === media.id, ontoggle: (e) => { if (e.target.isConnected) openDetails = e.target.open ? media.id : ''; } }, h('summary', 'Details', icon('chevron')),
+  const details = fold(`about-${media.id}`, 'Details',
     h('dl.spec', rows.map(([k, v]) => h('div.spec-row', h('dt', k), h('dd', v)))), staff.length ? crewList(staff) : null, linksFooter(media));
   return [
     isTv && (media.episodeList?.length || media.seasonList?.length) && h('a.fold-link', { href: `#/title/${media.id}?tab=episodes` }, 'Episodes', icon('chevron')),
@@ -222,7 +222,6 @@ function body(media, staff) {
     details,
   ].filter(Boolean);
 }
-let openDetails = '';
 const voiceRole = (c) => (!c.character ? 'Voice' : /voice/i.test(c.character) ? c.character[0].toUpperCase() + c.character.slice(1) : `Voice of ${c.character}`);
 
 const splitCast = (cast = []) => ({ onScreen: cast.filter((c) => !c.voice), voices: cast.filter((c) => c.voice) });

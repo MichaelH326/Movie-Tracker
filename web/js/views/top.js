@@ -1,7 +1,6 @@
-// Ranked lists in the spirit of MyAnimeList's "Top" pages and AniList's Top 100: big rank numbers,
-// cover, title with genre chips, score, format and year.
-import { getSettings, getEntry, getEntries, STATUSES } from '../store.js';
-import { h, poster, titleHref, runtime, metaLine, planButton, loadPages, showMore } from '../ui.js';
+// The hundred best rated or most popular titles: a number, a poster and a name. The rest is on the title's page.
+import { getSettings, getEntry, getEntries } from '../store.js';
+import { h, icon, poster, titleHref, metaLine, loadPages, showMore } from '../ui.js';
 import { top } from '../api.js';
 
 export default async function topView({ query }) {
@@ -16,21 +15,20 @@ export default async function topView({ query }) {
     return '#/top' + (p.toString() ? '?' + p : '');
   };
   const rows = (items, offset) => items.slice(0, Math.max(0, 100 - offset)).map((m, i) => rankRow(m, offset + i + 1));
-  const list = h(`ol.rank-list${res.items.some((m) => m.rating) ? '' : '.no-scores'}`, rows(res.items, 0));
+  const list = h(`ol.rank-list`, rows(res.items, 0));
 
   // How far through the list you are. It needs all 100, so it fills in after the page is up.
-  const seen = getEntries({ type }).some((e) => e.status === 'completed') && h('div.top-seen');
+  const seen = getEntries({ type }).some((e) => e.status === 'completed') && h('p.top-seen.muted');
   loadPages(load, Math.min(4, res.totalPages)).then(({ items }) => {
     const list100 = items.slice(0, 100);
     const n = list100.filter((m) => getEntry(m.id)?.status === 'completed').length;
     if (n && seen) seen.append(
-      h('p', h('strong.figure', n), `of ${list100.length} watched`),
-      h('div.bar', { 'aria-hidden': 'true' }, h('span', { style: { width: `${(n / list100.length) * 100}%`, background: STATUSES.completed.color } })));
+`You’ve watched ${n} of ${list100.length}`);
   }).catch(() => {}); // the list itself is unaffected
 
   return h('div.page.top-page',
     h('header.page-head',
-      h('h1', `Top 100 ${type === 'tv' ? 'shows' : 'movies'}`),
+      h('h1', 'Top 100'),
       showsOn && h('div.segmented', { role: 'tablist' }, [['movie', 'Movies'], ['tv', 'Shows']].map(([t, l]) =>
         h(`a${t === type ? '.on' : ''}`, { href: href({ type: t, page: '' }), role: 'tab' }, l))),
       h('div.segmented', { role: 'tablist', 'aria-label': 'Ranking' },
@@ -46,16 +44,10 @@ export default async function topView({ query }) {
 }
 
 function rankRow(m, rank) {
-  const isTv = m.type === 'tv';
-  return h('li.rank-row',
-    h('span.rank-num', { class: rank <= 3 ? `rank-num top${rank}` : 'rank-num' }, String(rank)),
-    h('a.rank-cover', { href: titleHref(m), tabIndex: -1, 'aria-hidden': 'true' }, poster(m, 'sm')),
-    h('div.rank-main',
-      h('a.rank-title', { href: titleHref(m) }, m.title),
-      h('div.rank-meta', metaLine(m)),
-      m.genres?.length ? h('div.rank-genres', m.genres.slice(0, 4).map((g) => h('span', g))) : null),
-    h('div.rank-col.rank-score', m.rating ? [h('strong', m.ratingSource === 'Metacritic' ? String(m.rating) : `${m.rating}%`), h('span.muted.small', isTv ? 'TVmaze' : m.ratingSource || 'critics')] : h('span.muted', '–')),
-    h('div.rank-col', h('span', isTv ? (m.episodes ? `${m.episodes} episodes` : '') : m.runtime ? runtime(m.runtime) : '')),
-    h('div.rank-col', h('strong', m.year || '–'), h('span.muted.small', m.director ? m.director.split(', ')[0] : '')),
-    h('div.rank-col.rank-act', planButton(m, { short: true })));
+  const seen = getEntry(m.id)?.status === 'completed';
+  return h('li', h('a.rank-row', { href: titleHref(m) },
+    h('span.rank-num', String(rank)),
+    poster(m, 'sm'),
+    h('span.cell-title', h('span.t', m.title), h('span.muted.small', metaLine(m))),
+    seen && h('span.seen-mark', { role: 'img', 'aria-label': 'Watched' }, icon('check'))));
 }

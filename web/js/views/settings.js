@@ -1,5 +1,5 @@
-import { getSettings, updateSettings, SCORE_FORMATS, importData, clearAll, librarySize, getDevice, getSync } from '../store.js';
-import { h, toast } from '../ui.js';
+import { getSettings, updateSettings, SCORE_FORMATS, importData, clearAll, librarySize, getDevice, getSync, backupDue } from '../store.js';
+import { h, icon, fold, toast } from '../ui.js';
 import { testKey, provider, catalogMeta, snapshotInfo, hasServer } from '../api.js';
 import { importHistory } from '../importer.js';
 import { downloadBackup } from '../backup.js';
@@ -16,7 +16,7 @@ function toggle(label, desc, checked, onChange) {
 // Kept outside the view: saving the imported titles redraws the page, and the result has to survive that.
 const importStatus = h('div.import-status', { 'aria-live': 'polite' });
 
-export default async function settings() {
+export default async function settings({ query }) {
   const s = getSettings();
 
   const keyInput = h('input', { type: 'password', value: s.tmdbKey, placeholder: 'TMDB API key or read access token', 'aria-label': 'TMDB API key or read access token', autocomplete: 'off', spellcheck: false });
@@ -71,30 +71,28 @@ export default async function settings() {
     panels = next;
   }
 
-  return h('div.page.settings',
+  const root = h('div.page.settings',
     h('header.page-head', h('h1', 'Settings')),
     panels[0],
 
-    h('section.panel',
-      h('h2', 'Preferences'),
-      toggle('Track TV shows', 'Off by default. When on, shows appear in browse, search, your library and stats, with episode progress.',
-        s.showsEnabled, (v) => { updateSettings({ showsEnabled: v }); toast(v ? 'Shows turned on' : 'Shows turned off. Your show entries are kept.'); }),
-      h('label.setting', h('div', h('div.setting-label', 'Rating scale'), h('div.muted.small', 'Your ratings are stored precisely, so you can switch any time.')),
-        h('select', { onchange: (e) => updateSettings({ scoreFormat: e.target.value }) },
+    h('section.prefs',
+      h('h2.sr-only', 'Preferences'),
+      toggle('TV shows', 'Track shows as well as movies', s.showsEnabled, (v) => { updateSettings({ showsEnabled: v }); toast(v ? 'Shows turned on' : 'Shows turned off. Your show entries are kept.'); }),
+      h('label.setting', h('span.setting-label', 'Rating scale'),
+        h('select.quiet', { onchange: (e) => updateSettings({ scoreFormat: e.target.value }) },
           Object.entries(SCORE_FORMATS).map(([k, f]) => h('option', { value: k, selected: k === s.scoreFormat }, f.label)))),
-      h('label.setting', h('div', h('div.setting-label', 'Theme')),
-        h('select', { onchange: (e) => updateSettings({ theme: e.target.value }) },
+      h('label.setting', h('span.setting-label', 'Theme'),
+        h('select.quiet', { onchange: (e) => updateSettings({ theme: e.target.value }) },
           [['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => h('option', { value: v, selected: v === s.theme }, l))))),
 
-    h('section.panel', { id: 'import' },
-      h('h2', 'Import from Letterboxd or IMDb'),
+    h('a.fold-link', { href: '#/stats' }, 'Your stats', icon('chevron')),
+    fold('import', 'Import from Letterboxd or IMDb',
       h('p.muted', 'Bring in what you’ve watched, your ratings and your watchlist. Your files are read here in your browser.'),
       h('dl.import-steps',
         h('div', h('dt', 'From Letterboxd'), h('dd', 'On letterboxd.com, open Settings, then Data, and export your data. Choose the .zip file here as it is.')),
         h('div', h('dt', 'From IMDb'), h('dd', 'On imdb.com, open your ratings and press Export, then do the same for your watchlist. The files appear at imdb.com/exports. Choose both here.'))),
       h('div.row', h('button.btn-ghost', { type: 'button', onclick: () => historyInput.click() }, 'Choose files'), historyInput),
       importStatus),
-
     panels[1],
 
     catalogPanel(s, h('div.advanced-group', h('h3', 'Cover art from TMDB'),
@@ -116,6 +114,10 @@ export default async function settings() {
       }, keyInput, h('button.btn-ghost', { type: 'submit' }, 'Save')),
       keyStatus,
       h('p.attribution.small.muted', 'This product uses the TMDB API but is not endorsed or certified by TMDB.'))));
+  // A link to one part of the page opens it.
+  const asked = root.querySelector(`#${['import', 'backup', 'sync'].includes(query.at) ? query.at : 'none'}`)?.closest('details');
+  if (asked) asked.open = true;
+  return root;
 }
 
 /** Where the library lives, and how to share it between devices, keep a copy or clear it. */
@@ -124,9 +126,8 @@ function backupPanel(fileInput, redraw) {
   const { backupAt } = getDevice();
   const last = backupAt ? `Last backup: ${new Date(backupAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}.` : 'Not backed up yet.';
   const canSync = hasServer() || Boolean(getSync()) || accountsHere();
-  return h('section.panel', { id: 'backup' },
-    h('h2', 'Your library'),
-    n > 0 && h('p.saved-count', h('strong.figure', n.toLocaleString()), `${n === 1 ? 'title' : 'titles'} saved in this browser`),
+  return fold('backup', backupDue() ? 'Backup (due)' : 'Backup',
+    n > 0 && h('p', `${n.toLocaleString()} ${n === 1 ? 'title' : 'titles'} saved in this browser.`),
     h('p.muted', !n && h('strong', 'Nothing saved in this browser yet.'),
       getSync()?.account ? ' They’re also in your account, and the same wherever you sign in.' : getSync() ? ' They’re kept the same on every device you connect.' : ` Clearing its site data deletes your library, so ${accountsHere() ? 'sign in or ' : canSync ? 'turn on sync or ' : ''}keep a backup.`),
     canSync && !accountsHere() && syncSection(redraw),
@@ -161,8 +162,7 @@ function catalogPanel(s, covers) {
   const urlInput = h('input', { type: 'url', value: s.serverUrl, 'aria-label': 'Catalog server address', placeholder: 'Same site (default), e.g. https://kinora.example.com', spellcheck: false });
   const counts = meta?.counts ? [meta.counts.movie && `${meta.counts.movie.toLocaleString()} movies`, meta.counts.tv && `${meta.counts.tv.toLocaleString()} shows`].filter(Boolean).join(' ⋅ ') : '';
 
-  return h('section.panel',
-    h('h2', 'Movie data'),
+  return fold('data', 'About the movie data',
     h('p.muted', 'Built from open sources: Wikidata for movies, Wikipedia for summaries and free-licensed images, and TVmaze for shows.'),
     h('div.catalog-status', { style: { '--c': color } }, 'Using: ', label, counts && h('span.muted', ` ⋅ ${counts}`)),
     h('details.more-details', h('summary', 'Sources and licenses'),

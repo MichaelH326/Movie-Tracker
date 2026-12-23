@@ -1,7 +1,7 @@
 // Small DOM helpers and shared components (poster, card, entry editor, toasts).
 
 import {
-  STATUSES, STATUS_ORDER, statusLabel, getEntry, saveEntry, removeEntry, getSettings,
+  STATUS_ORDER, statusLabel, getEntry, saveEntry, removeEntry, getSettings,
   SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today,
 } from './store.js';
 import { attachCover } from './covers.js';
@@ -231,13 +231,13 @@ export function longList(cls, items, draw, tall, { before = 0, name = '', batch 
   }
   return parts.length > 1 ? h('div.long-list', parts) : parts[0];
 }
-const ROW = 89; // a library row with its line
+const ROW = 88; // a library row
 export const rowsTall = (n) => n * ROW;
 /** As the .grid rules in app.css lay cards out. */
-export function gridTall(n) {
-  const wide = Math.min(window.innerWidth, 1400), side = window.innerWidth < 600 ? 32 : window.innerWidth < 900 ? 48 : 80;
-  const [cols, gap] = window.innerWidth < 600 ? [3, 12] : [Math.floor((wide - side + 16) / ((window.innerWidth < 1200 ? 140 : 160) + 16)), 16];
-  return Math.ceil(n / cols) * (((wide - side - gap * (cols - 1)) / cols) * 1.5 + 44);
+export function gridTall(n, captioned) {
+  const wide = Math.min(window.innerWidth, 1240), side = window.innerWidth < 600 ? 40 : window.innerWidth < 900 ? 56 : 80;
+  const [cols, gap] = window.innerWidth < 600 ? [3, 12] : [Math.floor((wide - side + 16) / ((window.innerWidth < 1200 ? 128 : 148) + 16)), 16];
+  return Math.ceil(n / cols) * (((wide - side - gap * (cols - 1)) / cols) * 1.5 + gap + (captioned ? 28 : 0));
 }
 
 export function cardGrid(items, empty = 'Nothing here yet.') {
@@ -281,8 +281,8 @@ export function shelf(title, items, moreHref) {
   if (!items.length) return document.createDocumentFragment(); // empty shelves are just noise
   const track = h('div.rail-track', items.slice(0, 20).map((m) => card(m)));
   const page = (dir) => track.scrollBy({ left: dir * track.clientWidth * 0.85, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  const prev = h('button.rail-btn.prev', { type: 'button', 'aria-label': `Scroll ${title} back`, onclick: () => page(-1) }, icon('chevron'));
-  const next = h('button.rail-btn.next', { type: 'button', 'aria-label': `Scroll ${title} forward`, onclick: () => page(1) }, icon('chevron'));
+  const prev = h('button.rail-btn.back', { type: 'button', 'aria-label': `Scroll ${title} back`, onclick: () => page(-1) }, icon('chevron'));
+  const next = h('button.rail-btn.ahead', { type: 'button', 'aria-label': `Scroll ${title} forward`, onclick: () => page(1) }, icon('chevron'));
   const sync = () => {
     prev.hidden = track.scrollLeft < 8;
     next.hidden = track.scrollLeft + track.clientWidth > track.scrollWidth - 8;
@@ -292,6 +292,13 @@ export function shelf(title, items, moreHref) {
   return h('section.shelf.rail',
     h('header.shelf-head', h('h2', title), moreHref && h('a.more', { href: moreHref }, 'View all', icon('chevron'))),
     h('div.rail-body', prev, track, next));
+}
+
+const openFolds = new Set();
+/** A part of a page that stays closed until it's wanted. Once opened it stays open while you're in the app. */
+export function fold(id, title, ...body) {
+  return h('details.fold', { id, open: openFolds.has(id), ontoggle: (e) => { if (e.target.isConnected) openFolds[e.target.open ? 'add' : 'delete'](id); } },
+    h('summary', h('h2', title), icon('chevron')), h('div.fold-body', body));
 }
 
 export function loading() {
@@ -472,7 +479,7 @@ export function progressBar(entry) {
 export const episodesSeen = (e) => (e.media.episodes ? `${e.progress} of ${e.media.episodes} episodes` : `${e.progress} episodes watched`);
 
 /** Marks the next episode watched, and says which one that is. */
-export function plusOne(entry, cls = '.plus-one') {
+export function plusOne(entry, cls = '.btn-ghost.small.plus-one') {
   const next = Math.min(entry.progress + 1, entry.media.episodes || Infinity);
   return h(`button${cls}`, {
     type: 'button', title: `Mark episode ${next} watched`, 'aria-label': `Mark episode ${next} of ${entry.media.title} watched`,
@@ -507,7 +514,7 @@ export function statusPicker(media, anchor, { onDone } = {}) {
   const menu = h('div.picker', { role: 'menu', 'aria-label': `List status for ${media.title}` },
     h('div.picker-title', entry ? 'Move to' : 'Add to'),
     STATUS_ORDER.filter((s) => media.type === 'tv' || s !== 'paused').map((s) => h(`button.picker-item${entry?.status === s ? '.on' : ''}`, {
-      type: 'button', role: 'menuitemradio', 'aria-checked': String(entry?.status === s), style: { '--c': STATUSES[s].color },
+      type: 'button', role: 'menuitemradio', 'aria-checked': String(entry?.status === s),
       onclick: (e) => { e.preventDefault(); e.stopPropagation(); choose(s); },
     }, statusLabel(s, media.type), entry?.status === s ? icon('check') : null)),
     h('hr'),
@@ -547,30 +554,11 @@ export function statusPicker(media, anchor, { onDone } = {}) {
   openPicker = menu;
 }
 
-/**
- * The one way to add a title outside its own page: "Plan to watch" in one tap. Once it's in the library the same
- * button shows its status and opens the menu. `short` is for rows, where the full label doesn't fit.
- */
-export function planButton(media, { short = false, onAdd } = {}) {
+/** On a search result: add the film to a list, or change the one it's on. Everywhere else a film is just its poster. */
+export function addButton(media, { onAdd } = {}) {
   const entry = getEntry(media.id);
-  const plan = statusLabel('planning', media.type);
-  if (entry) {
-    const label = statusLabel(entry.status, media.type);
-    return h('button.btn-ghost.small.plan-btn', { type: 'button', 'aria-haspopup': 'menu', 'aria-label': `${label}: change status of ${media.title}`, onclick: (e) => statusPicker(media, e.currentTarget) },
-      h('span.status-dot', { style: { '--c': STATUSES[entry.status].color } }, label));
-  }
-  return h('button.btn-ghost.small.plan-btn', { type: 'button', 'aria-label': `Add ${media.title} to ${plan}`,
-    onclick: () => { onAdd?.(); change(media, () => saveEntry(media, { status: 'planning' }), `${media.title}: ${plan}`); } }, icon('plus'), short ? 'Plan' : plan);
-}
-
-/** For a title you haven't got yet, the same second choice as on its page: seen it already, or for a show, starting it. */
-export function seenButton(media, { onAdd } = {}) {
-  if (getEntry(media.id) || (media.date || String(media.year || '')) > today()) return null;
-  const isTv = media.type === 'tv';
-  const label = isTv ? 'Start watching' : 'Watched';
-  return h('button.btn-ghost.small.seen-btn', { type: 'button', title: label, 'aria-label': isTv ? `Start watching ${media.title}` : `Mark ${media.title} as watched`,
-    onclick: () => { onAdd?.(); if (isTv) change(media, () => saveEntry(media, { status: 'watching' }), `${media.title}: ${statusLabel('watching', 'tv')}`); else markWatched(media); },
-  }, icon(isTv ? 'play' : 'check'), h('span.seen-label', label));
+  return h(`button.icon-btn.add${entry ? '.added' : ''}`, { type: 'button', 'aria-haspopup': 'menu', 'aria-label': entry ? `${media.title}: ${statusLabel(entry.status, media.type)}. Change it` : `Add ${media.title}`,
+    onclick: (e) => { onAdd?.(); statusPicker(media, e.currentTarget); } }, icon(entry ? 'check' : 'plus'));
 }
 
 // ---------- one-tap watched & rating ----------
@@ -582,8 +570,6 @@ export function rate(media, score) {
   change(media, () => saveEntry(media, { score, ...(nowWatched ? { status: 'completed' } : {}) }),
     score ? `Rated ${formatScore(score)}${nowWatched ? ' and marked as watched' : ''}` : 'Rating cleared');
 }
-
-export const quickRating = (media) => ratingScale(getEntry(media.id)?.score || 0, (v) => rate(media, v));
 
 /** Mark as watched, then offer the rating while it's fresh. */
 export function markWatched(media) {

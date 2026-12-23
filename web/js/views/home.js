@@ -1,7 +1,7 @@
 // Home answers one question, "what do I watch next?": one film with one thing to do, and a row of ideas under it.
 // Everything there is to look through (new films, genres, rankings, people) is on Search.
 import { getEntries, getEntry, saveEntry, getSettings, librarySize, getSync, statusLabel } from '../store.js';
-import { h, icon, poster, titleHref, shelf, cardGrid, metaLine, plusOne, episodesSeen, planButton, markWatched, change } from '../ui.js';
+import { h, icon, poster, titleHref, shelf, cardGrid, metaLine, plusOne, episodesSeen, markWatched, change } from '../ui.js';
 import { section, provider, top, trending, details } from '../api.js';
 import { accountsHere } from '../account.js';
 
@@ -72,9 +72,9 @@ function step(e) {
 /** First visit, while the library is empty: what Kinora is for, and how to start. */
 function welcome() {
   return h('section.welcome',
-    h('h2.title', 'Keep track of the films you watch'),
+    h('h2.title', 'Keep track of the movies you watch'),
     h('div.actions',
-      h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:search')) }, 'Find a film'),
+      h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:search')) }, 'Find a movie'),
       h('a.btn-text', { href: '#/settings?at=import' }, 'Import my list')),
     !getSync()?.account && accountsHere() && h('p.muted.small', h('a.link', { href: '#/signin' }, 'Sign in'), ' to keep your library on every device.'));
 }

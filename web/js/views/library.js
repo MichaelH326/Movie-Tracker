@@ -38,7 +38,7 @@ export default async function library({ query }) {
   const favOnly = query.fav === '1', unrated = query.unrated === '1';
   const all = getEntries({ type: type || undefined });
   const labelType = settings.showsEnabled && type !== 'movie' ? 'tv' : 'movie'; // generic labels when mixing movies and shows
-  if (!librarySize()) return h('div.page', h('header.page-head', h('h1', 'Library')), emptyLibrary('Every film you plan or watch is kept here.'));
+  if (!librarySize()) return h('div.page', h('header.page-head', h('h1', 'Library')), emptyLibrary('Every movie you plan or watch is kept here.'));
 
   // Opened from the tab bar, the library starts with what's left to watch. A link that narrows it looks at everything.
   const narrowed = genre || decade || score || month || favOnly || unrated;
@@ -87,7 +87,7 @@ export default async function library({ query }) {
     const items = pool.filter((e) => !q || textOf(e).includes(q)).sort(sorters[sort]);
     if (!items.length) {
       listHost.replaceChildren(emptyState(q ? `Nothing here matches “${filterInput.value.trim()}”.` : narrowed ? 'No titles match these filters.' : 'Nothing here yet.',
-        q && h('a.btn-ghost', { href: `#/search?q=${encodeURIComponent(filterInput.value.trim())}` }, 'Search all films'),
+        q && h('a.btn-ghost', { href: `#/search?q=${encodeURIComponent(filterInput.value.trim())}` }, 'Search all movies'),
         narrowed && h('a.btn-ghost', { href: unfiltered() }, 'Clear filters')));
       return;
     }
@@ -97,7 +97,7 @@ export default async function library({ query }) {
       before += g.items.length;
       return h('section.list-group', g.title && h('h2.group-title', g.title),
         view === 'rows' ? longList('div.table', g.items, (e) => row(e), rowsTall, at)
-          : longList(`div.grid${status === 'planning' ? '' : '.captioned'}`, g.items, (e) => card(e.media, { caption: status === 'planning' ? null : yourScore(e) }), gridTall, at));
+          : longList(`div.grid${status === 'planning' ? '' : '.captioned'}`, g.items, (e) => card(e.media, { caption: status === 'planning' ? null : yourScore(e) }), (n) => gridTall(n, status !== 'planning'), at));
     }));
   }
 

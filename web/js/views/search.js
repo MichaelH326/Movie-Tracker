@@ -1,9 +1,8 @@
-// Search: films as rows (poster, year, director, and a button to add or change status), so the right one is easy
-// to tell apart and adding it doesn't need its page. Before you type: recent searches and popular titles.
+// Search, and the way to everything there is to look through. Results are rows (poster, year, director), so the right
+// film is easy to tell apart, each with one button to add it.
 import { getSettings, updateSettings } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, personCard, cardGrid, planButton, seenButton, emptyState } from '../ui.js';
-import { search as searchApi, section, provider } from '../api.js';
-import { tint } from '../tint.js';
+import { h, icon, poster, titleHref, metaLine, personCard, cardGrid, addButton, emptyState } from '../ui.js';
+import { search as searchApi, section, sectionsFor, provider } from '../api.js';
 import { fitsTitle, isNameSearch, norm } from '../match.js';
 
 const RECENT = 'kinora:recent-searches';
@@ -20,19 +19,15 @@ export default async function search({ query }) {
   const { items, people, close } = await searchApi(q, { types });
   // Asked at the same time, so it's rarely late; when it is, films you can see now matter more.
   const show = await (items.length || people.length ? Promise.race([showing, new Promise((done) => setTimeout(done, 400))]) : showing);
-  const root = h('div.page', h('header.page-head', h('h1.search-title', items.length || people.length ? `Results for “${q}”` : `No results for “${q}”`)));
+  const root = h('div.page', items.length || people.length ? h('h1.sr-only', `Results for “${q}”`) : h('header.page-head', h('h1.search-title', `No results for “${q}”`)));
   if (!items.length && !people.length) {
     root.append(...await noResults(q, show));
     return root;
   }
   if (close) root.append(h('p.search-note', 'Nothing matches that exactly. These are the closest names.'));
 
-  // The title these words name leads, in its own color. The rest are rows to tell apart.
   const byName = isNameSearch(q, items, people);
-  const best = !close && !byName && items.length && fitsTitle(q, items[0]) ? items[0] : null;
-  const titles = items.length ? h('section.shelf', people.length && byName ? h('h2.section-title', 'Titles') : null,
-    best && tint(resultRow(best, q, '.lead.film'), best.poster),
-    h('div.result-list', items.filter((m) => m !== best).map((m) => resultRow(m, q)))) : null;
+  const titles = items.length ? h('section.shelf', h('h2.sr-only', 'Titles'), h('div.result-list', items.map((m) => resultRow(m, q)))) : null;
   const faces = people.length ? h('section.shelf', h('h2.section-title', 'People'),
     h('div.people-grid.row-scroll', { onclick: (e) => { if (e.target.closest('a')) remember(q); } }, people.map((p) => personCard(p)))) : null;
   // Someone typing a show's name should learn that shows are off, not that Kinora doesn't have it.
@@ -44,13 +39,12 @@ export default async function search({ query }) {
   return root;
 }
 
-function resultRow(m, q, kind = '') {
-  return h(`div.result${kind}`,
+function resultRow(m, q) {
+  const by = m.director?.split(', ').slice(0, 2).join(', ');
+  return h('div.result',
     h('a.result-link', { href: titleHref(m), onclick: () => remember(q) }, poster(m, 'sm'),
-      h('span.result-copy', h(`span.result-title${kind ? '.t-title.long' : ''}`, m.title), h('span.muted.small', metaLine(m)),
-        m.director && h('span.muted.small.result-by', m.director.split(', ').slice(0, 2).join(', ')))),
-    seenButton(m, { onAdd: () => remember(q) }),
-    planButton(m, { short: true, onAdd: () => remember(q) }));
+      h('span.cell-title', h('span.t', m.title), h('span.muted.small', metaLine(m)), by && h('span.muted.small', by))),
+    addButton(m, { onAdd: () => remember(q) }));
 }
 
 /** The TV show these words name, while shows are turned off. */
@@ -76,17 +70,22 @@ async function noResults(q, show) {
 async function popularShelf() {
   const popular = await section('movie', 'popular').catch(() => null);
   if (!popular?.items?.length) return null;
-  return h('section.shelf', h('header.shelf-head', h('h2', 'Popular movies')), cardGrid(popular.items.slice(0, 18)));
+  return h('section.shelf', h('header.shelf-head', h('h2', 'Popular')), cardGrid(popular.items.slice(0, 18)));
 }
 
-/** Nothing typed yet. */
+/** Nothing typed yet: the ways to look around, then popular films. While the field is in use, what you searched before. */
 async function start() {
-  const root = h('div.page', h('header.page-head', h('h1', 'Search')));
+  const type = getSettings().showsEnabled ? [['#/browse?type=tv', 'Shows']] : [];
+  const root = h('div.page.explore', h('h1.sr-only', 'Search'),
+    h('nav.pills', { 'aria-label': 'Look around' }, [
+      ['#/genres', 'Genres'], ['#/top', 'Top 100'], ['#/people', 'People'], ...type,
+      ...sectionsFor('movie').filter((s) => s.key !== 'popular').map((s) => [`#/browse?section=${s.key}`, s.title]),
+      ['#/browse', 'All movies'],
+    ].map(([href, label]) => h('a.pill', { href }, label))));
   const past = recent();
   if (past.length) {
-    const box = h('section.shelf', h('header.shelf-head', h('h2', 'Recent searches'),
-      h('button.more', { type: 'button', onclick: () => { saveRecent([]); box.remove(); } }, 'Clear')),
-    h('div.recent', past.map((q) => h('a.hub-chip', { href: `#/search?q=${encodeURIComponent(q)}` }, icon('search'), q))));
+    const box = h('section.recent', h('header.shelf-head', h('h2', 'Recent'), h('button.btn-text', { type: 'button', onclick: () => { saveRecent([]); box.remove(); } }, 'Clear')),
+      past.map((q) => h('a.recent-item', { href: `#/search?q=${encodeURIComponent(q)}` }, icon('search'), q)));
     root.append(box);
   }
   const popular = await popularShelf();

@@ -1,4 +1,4 @@
-import { subscribe, getSettings, getSync, getDevice, librarySize, updateDevice } from './store.js';
+import { subscribe, getSettings, getSync, getDevice, librarySize, updateDevice, backupDue } from './store.js';
 import { h, icon, loading, errorBox, emptyState } from './ui.js';
 import { findByImdb, provider, init as initCatalog } from './api.js';
 import { arriveOnHttps, leaveHttp } from './move.js';
@@ -60,6 +60,8 @@ function shell() {
       if (matchMedia('(hover: none)').matches) searchInput.blur(); // puts the phone's keyboard away, off the results
     },
     oninput: debounce(go, 350),
+    onfocus: () => document.body.classList.add('typing'),
+    onblur: () => setTimeout(() => document.body.classList.toggle('typing', document.activeElement === searchInput), 250), // after a tap on a recent search has landed
   });
   // Typing refines one search page, so Cancel or Back leaves it in one step.
   function go() {
@@ -183,12 +185,13 @@ let shownWho = '';
 function showWho() {
   const s = getSync()?.account ? getSync() : null;
   const trouble = Boolean(s && syncStatus().problem);
-  const who = s ? `${s.name}|${s.email}|${trouble}` : '';
+  const unsaved = !s && backupDue(); // a dot, and Settings says what it's about
+  const who = `${s?.name}|${s?.email}|${trouble}|${unsaved}`;
   if (who === shownWho) return;
   shownWho = who;
-  const label = s ? `Settings, signed in as ${s.name || s.email}${trouble ? ', not syncing right now' : ''}` : 'Settings';
+  const label = s ? `Settings, signed in as ${s.name || s.email}${trouble ? ', not syncing right now' : ''}` : unsaved ? 'Settings: your library isn’t backed up' : 'Settings';
   navEls.settings.replaceChildren(s ? initial(s) : icon('gear'));
-  navEls.settings.classList.toggle('trouble', trouble);
+  navEls.settings.classList.toggle('trouble', trouble || unsaved);
   navEls.settings.setAttribute('aria-label', label);
   navEls.settings.title = label;
 }
