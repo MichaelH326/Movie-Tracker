@@ -536,6 +536,13 @@ export async function episodeNames(id) {
   return new Map(rows.map((x) => [`${x.season}x${x.number}`, { name: x.name, date: x.airdate || '', rating: x.rating?.average || 0 }]));
 }
 
+/** Who's in a show whose cast the catalog doesn't have, also from TVmaze. */
+export async function showCast(id) {
+  const n = id.match(/^tv:tvm(\d+)$/)?.[1];
+  const rows = n ? await answer(`https://api.tvmaze.com/shows/${n}/cast`, 5000).catch(() => []) : [];
+  return rows.slice(0, 20).map(({ person: p, character: c, voice }) => ({ name: p.name, character: c?.name || '', voice, photo: p.image?.medium || '' }));
+}
+
 /** One of the small files published beside the app, in data/. */
 export const savedFile = (name) => answer(new URL('../data/' + name + new URL(import.meta.url).search, import.meta.url).href, 8000);
 

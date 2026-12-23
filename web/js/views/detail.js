@@ -4,7 +4,7 @@ import { getEntry, getSettings, updateSettings, saveEntry, refreshMedia, statusL
 import { h, icon, sideways, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, formatScore, drawnBefore, loading, emptyState } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
 import { seriesOf } from '../series.js';
-import { details, titles, episodeNames, coverSource, personSlug, peopleAvailable } from '../api.js';
+import { details, titles, episodeNames, showCast, coverSource, personSlug, peopleAvailable } from '../api.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
 const SEASONS = ['Winter', 'Winter', 'Spring', 'Spring', 'Spring', 'Summer', 'Summer', 'Summer', 'Fall', 'Fall', 'Fall', 'Winter'];
@@ -242,20 +242,26 @@ function body(media, staff, series) {
   ].filter(Boolean);
   const details = fold(`about-${media.id}`, 'Details',
     h('dl.spec', rows.map(([k, v]) => h('div.spec-row', h('dt', k), h('dd', v)))), staff.length ? crewList(staff) : null, linksFooter(media));
+  const role = (c) => (c.voice ? voiceRole(c) : c.character || '');
   return [
     isTv && (media.episodeList?.length || media.seasonList?.length) && h('a.fold-link', { href: `#/title/${media.id}?tab=episodes` }, 'Episodes', icon('chevron')),
-    cast.length && section('Cast', sideways('Cast', h('div.people-grid.row-scroll', cast.map((c) => personOf(c, c.voice ? voiceRole(c) : c.character || '')))), media.cast.length > 12 && `#/title/${media.id}?tab=cast`),
+    cast.length && section('Cast', sideways('Cast', h('div.people-grid.row-scroll', cast.map((c) => personOf(c, role(c))))), media.cast.length > 12 && `#/title/${media.id}?tab=cast`),
+    isTv && !cast.length && later(showCast(media.id).then((found) => found.length && section('Cast', sideways('Cast', h('div.people-grid.row-scroll', found.map((c) => personCard(c, role(c)))))))), // not all of them have a page here
     own && seriesShelf(own, media.id),
     similar.length && shelf('More like this', similar),
     details,
   ].filter(Boolean);
 }
-/** The rest of a film's series, in order. It fills in when it's there, so the page doesn't wait for it. */
+/** A part of the page that fills in when it's there, so the rest doesn't wait for it. */
+function later(coming) {
+  const box = h('div');
+  coming.then((part) => (part ? box.replaceWith(part) : box.remove())).catch(() => box.remove());
+  return box;
+}
+/** The rest of a film's series, in order. */
 function seriesShelf(s, id) {
   const at = s.films.indexOf(id), from = Math.max(0, Math.min(at - 2, s.films.length - 20)); // a long series starts near this film
-  const box = h('div');
-  titles(s.films.slice(from, from + 20)).then((films) => { if (films.length > 1) box.replaceWith(shelf(s.name, films, `#/series/${s.id}`)); }).catch(() => {});
-  return box;
+  return later(titles(s.films.slice(from, from + 20)).then((films) => films.length > 1 && shelf(s.name, films, `#/series/${s.id}`)));
 }
 const voiceRole = (c) => (!c.character ? 'Voice' : /voice/i.test(c.character) ? c.character[0].toUpperCase() + c.character.slice(1) : `Voice of ${c.character}`);
 
