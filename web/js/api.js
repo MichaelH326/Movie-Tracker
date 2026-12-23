@@ -515,7 +515,7 @@ async function sequelNamed(q) {
   if (!asked) return null;
   const { allSeries } = await import('./series.js');
   const s = (await allSeries()).find((x) => bare(x.name).replaceAll(' ', '') === asked.name.replaceAll(' ', ''));
-  return s ? pickNumber(await titles(s.films), asked.n) : null;
+  return s ? pickNumber(await titles(s.films), asked.n, asked.name) : null;
 }
 
 // ============================ trending ============================

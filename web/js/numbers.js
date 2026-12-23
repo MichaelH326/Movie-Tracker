@@ -37,9 +37,11 @@ export function numbered(q) {
 /** Whether a title has that number in it, after its first word. */
 export const saysNumber = (title, n) => norm(title).split(' ').slice(1).some((w) => valueOf(w) === n);
 
-/** From a series in the order it came out: the best known film with n in its title ("Episode V", "Part Two"), or else the nth. */
-export function pickNumber(films, n) {
-  const named = films.filter((m) => saysNumber(m.title, n));
+/** From a series in the order it came out: the best known film with n in its title ("Episode V", "Part Two"), or else the nth.
+ *  With the series' name, only titles that share a word with it count: "x-men 2" is X2, not Deadpool 2. */
+export function pickNumber(films, n, name = '') {
+  const theirs = name.split(' ').filter(Boolean);
+  const named = films.filter((m) => saysNumber(m.title, n) && (!theirs.length || norm(m.title).split(' ').some((w) => theirs.includes(w))));
   return named.sort((a, b) => (b.popularity || 0) - (a.popularity || 0))[0] || films[n - 1] || null;
 }
 
