@@ -274,7 +274,7 @@ export function saveEntry(media, patch, { quiet = false, undated = false } = {})
   }
   // A film starts and ends the same day, so moving that day moves both. Seeing it again keeps the first date.
   if (entry.media.type === 'movie' && prev?.startedAt && prev.startedAt === prev.finishedAt && entry.startedAt === prev.startedAt && entry.rewatches === prev.rewatches) entry.startedAt = entry.finishedAt;
-  if ((entry.status === 'watching' || entry.status === 'completed') && !entry.startedAt) {
+  if ((entry.status === 'watching' || (entry.status === 'completed' && !undated)) && !entry.startedAt) {
     entry.startedAt = entry.status === 'completed' && entry.media.type === 'movie' ? entry.finishedAt : today();
   }
 

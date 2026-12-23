@@ -91,7 +91,7 @@ export default async function settings({ query }) {
     h('a.fold-link', { href: '#/stats' }, 'Your stats', icon('chevron')),
     h('a.fold-link', { href: '#/start' }, 'Add films you’ve seen', icon('chevron')),
     fold('import', 'Import from Letterboxd or IMDb',
-      h('p.muted', 'Bring in what you’ve watched, your ratings and your watchlist. Your files are read here in your browser.'),
+      h('p.muted', 'Bring in what you’ve watched, your ratings, reviews and watchlist. Your files are read here in your browser.'),
       h('dl.import-steps',
         h('div', h('dt', 'From Letterboxd'), h('dd', 'On letterboxd.com, open Settings, then Data, and export your data. Choose the .zip file here as it is.')),
         h('div', h('dt', 'From IMDb'), h('dd', 'On imdb.com, open your ratings and press Export, then do the same for your watchlist. The files appear at imdb.com/exports. Choose both here.'))),
