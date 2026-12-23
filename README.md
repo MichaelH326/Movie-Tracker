@@ -41,6 +41,7 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Dialogs** all go through `openDialog` in `ui.js`, so Back always closes them. Leaving the editor with unsaved changes offers to go back to them.
 - **New versions:** an open app looks for one when someone comes back to it after half an hour, and moves to it the next time, but never while they're in the middle of something (end of `main.js`).
 - **The live site** is opened in a real browser after every deploy and every six hours (`site-check.yml`). The run fails when the app doesn't start or the catalog doesn't answer.
+- **Going back** after a bad release: press Revert on the merged pull request and merge the one GitHub makes. The deploy workflow then puts the earlier app and its catalog back. People's libraries, accounts and polls are in tables of their own that an install never touches, and the earlier app reads a library saved by the newer one.
 - **Privacy** (`#/privacy`, `web/js/views/privacy.js`) says what's kept and where. Change it with whatever it describes.
 
 ## Sync between devices
@@ -244,7 +245,7 @@ switches visitors to the new version only once everything else is in place.
 
 Hosts like InfinityFree can't run Node, but they do run PHP with MySQL. `web/api/` is a PHP version of the catalog API
 (same routes and JSON as `server/index.mjs`), and `npm run export:mysql` writes the catalog as compressed SQL chunks to
-`catalog/mysql/` (committed, about 35 MB). With a `MYSQL_PASSWORD` repository secret, the deploy workflow:
+`catalog/mysql/` (committed, about 43 MB). With a `MYSQL_PASSWORD` repository secret, the deploy workflow:
 
 1. writes `api/config.php` from the secret (never committed; `.htaccess` keeps it and the data from being served),
 2. uploads the chunks to `api/data/<version>/` and checks every file's size on the server,
