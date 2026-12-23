@@ -283,10 +283,10 @@ async function render({ keepScroll = false, restore = null } = {}) {
     if (token !== renderToken || keepScroll || landed) return;
     const early = samePage ? null : view.preview?.({ params, query });
     main.replaceChildren(early || loading());
+    frame(path); // with the way back in place, a slow page can be left again
     if (!early || restore) return;
     previewed = true;
     early.classList.add('view-enter');
-    frame(path);
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, 150);
   let node;

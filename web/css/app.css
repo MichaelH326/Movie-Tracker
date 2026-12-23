@@ -776,6 +776,13 @@ button.pill { border: 0; cursor: pointer; }
 @media (max-height: 480px) and (max-width: 899px) {
   :root { --tabbar: 46px; }
   .tabbar a { grid-auto-flow: column; justify-content: center; gap: 8px; }
+  .next { --next-w: 26vh; }
+  /* the film beside its words, as on a computer */
+  .film-head { grid-template-columns: 140px minmax(0, 1fr); justify-items: start; align-items: start; column-gap: var(--s5); text-align: left; }
+  :is(.film-art, .person .film-art, .pick .film-art, .rate-page .film-art) { width: 140px; }
+  :is(.film-copy, .entry-bar), .film-copy > div:has(> .media-desc) { justify-items: start; }
+  .entry-bar .actions { justify-content: flex-start; }
+  .entry-log { text-align: left; }
 }
 
 /* ============================== touch & motion ============================== */

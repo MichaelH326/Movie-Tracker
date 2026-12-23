@@ -31,12 +31,13 @@ export default async function search({ query }) {
   const titles = items.length ? h('section.shelf', h('h2.sr-only', 'Titles'), h('div.result-list', items.map((m) => resultRow(m, q)))) : null;
   const faces = people.length ? h('section.shelf', h('h2.section-title', 'People'),
     h('div.people-grid.row-scroll', { onclick: (e) => { if (e.target.closest('a')) remember(q); } }, people.map((p) => personCard(p)))) : null;
-  // Someone typing a show's name should learn that shows are off, not that Kinora doesn't have it.
-  // Only when it's the likelier meaning: "heat" is the film, "severance" the show.
-  const rival = items.find((m) => fitsTitle(q, m));
-  if (show && (!rival || show.popularity > rival.popularity)) root.append(h('div.show-hint', h('p', `“${show.title}”${show.year ? ` (${show.year})` : ''} is a TV show, and shows are turned off.`), showsButton()));
   // Titles first, unless the words are someone's name and no title has them.
   root.append(...(byName ? [faces, titles] : [titles, faces]).filter(Boolean));
+  // Someone typing a show's name should learn that shows are off, not that Kinora doesn't have it. Above the results when
+  // no film has that name, below them when the show is only the better known of the two ("heat" is the film, "fargo" both).
+  const rival = items.find((m) => fitsTitle(q, m));
+  if (show && !rival) (titles || faces).before(showHint(`“${show.title}”${show.year ? ` (${show.year})` : ''} is a TV show, and shows are turned off.`));
+  else if (show && show.popularity > rival.popularity) root.append(showHint(`There’s also a TV show called “${show.title}”${show.year ? ` (${show.year})` : ''}. Shows are turned off.`));
   return root;
 }
 
@@ -62,6 +63,7 @@ async function hiddenShow(q) {
   const found = (await searchApi(q, { types: ['tv'] }).catch(() => null))?.items || [];
   return found.slice(0, 5).find((m) => norm(m.title) === norm(q)) || (found[0] && fitsTitle(q, found[0]) ? found[0] : null);
 }
+const showHint = (text) => h('div.show-hint', h('p', text), showsButton());
 /** Saving the setting redraws the search, now with shows in it. */
 const showsButton = () => h('button.btn-ghost.small', { type: 'button', onclick: () => updateSettings({ showsEnabled: true }) }, 'Turn on TV shows');
 
