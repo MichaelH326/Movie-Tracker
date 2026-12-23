@@ -389,6 +389,7 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 /* ============================== browse & search ============================== */
 .page-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-height: 48px; margin-bottom: var(--s4); }
 .page-head h1 { margin-right: auto; font-size: var(--t-3xl); font-weight: 650; letter-spacing: -0.025em; }
+.page-head > div:first-child { margin-right: auto; }
 .page-head > .segmented { order: 5; flex-basis: 100%; margin-top: calc(-1 * var(--s3)); }
 .filter-bar { margin-bottom: var(--s4); }
 .filter-bar:not(.open) { display: none; }
