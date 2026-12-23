@@ -19,7 +19,7 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Score formats**: 10 point, 10 point decimal, 100 point or 5 stars. Scores are stored precisely, so switching formats loses nothing.
 - **Home**: your next films in a carousel, then rows: From people you follow, For you, Trending, New releases, Coming soon, Top rated and Award winners.
 - **Pick for me**: one film for tonight from your list, by length and mood (`#/tonight`).
-- **Party polls**: choose some films, send the link, and everyone taps what they'd be happy to watch. Guests need no account. Polls are deleted after 60 days.
+- **Party polls**: choose some films, send the link, and everyone taps what they'd be happy to watch. Votes are anonymous: only totals are shown, and guests need no name or account. Polls are deleted after 60 days.
 - **Follow people**: follow a director or actor, and their new and upcoming films show on Home as the catalog gets them.
 - **Series**: film series in order, with how far you are, and one button to plan the rest (`#/series`).
 - **Sharing**: a film from its "…" menu, or a list from the library's filter button. The links open without an account, and show a poster in messaging apps that the host lets through.

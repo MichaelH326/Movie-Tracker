@@ -1,13 +1,15 @@
 <?php
 // Party polls (web/js/polls.js): a few films, and which of them each guest would watch. POST /api/poll, JSON in and out,
 // one "action" per request:
-//   create {name, by, films, voter}       → {code, key}, and the poll. The key lets its maker end or delete it
-//   get    {code, voter}                  → the poll: {code, name, by, open, films, votes: [{name, picks, you}]}
-//   vote   {code, voter, name, picks}     → the poll; voting again replaces the vote
+//   create {name, films, voter}           → {code, key}, and the poll. The key lets its maker end or delete it
+//   get    {code, voter}                  → the poll: {code, name, open, films, counts, voters, mine}
+//   vote   {code, voter, picks}           → the poll; voting again replaces the vote
 //   add    {code, voter, film}            → the poll, with one more film
 //   open   {code, key, open: true|false}  → the poll, ended or opened again
 //   delete {code, key}                    → {ok}
 // Errors: 400 "bad", 404 "unknown", 403 "key", 409 "closed" or "full", 507 "busy".
+// Votes are anonymous: no one is asked for a name, and a poll only says how many want each film ("counts", in the order of
+// "films"), how many voted, and what the device asking picked itself ("mine", null before it votes).
 // Nobody signs in: the code in the link is what lets people in. "voter" is a random name each device makes up for itself; it
 // and the key are stored hashed and never sent back. Polls are removed after 60 days. server/polls.mjs does the same
 // for the Node server, and tests/polls.test.mjs checks both.
@@ -38,19 +40,26 @@ function poll_tables(): void {
   $t = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
   $c = 'CHARACTER SET ascii COLLATE ascii_bin';
   db()->query("CREATE TABLE IF NOT EXISTS polls (code CHAR(8) $c NOT NULL PRIMARY KEY, secret CHAR(64) $c NOT NULL, name VARCHAR(80) NOT NULL,
-    maker VARCHAR(40) NOT NULL, is_open TINYINT NOT NULL DEFAULT 1, created DATETIME NOT NULL) $t");
+    is_open TINYINT NOT NULL DEFAULT 1, created DATETIME NOT NULL) $t");
   db()->query("CREATE TABLE IF NOT EXISTS poll_films (n INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, code CHAR(8) $c NOT NULL, film VARCHAR(40) $c NOT NULL,
     UNIQUE KEY one (code, film)) $t");
   db()->query("CREATE TABLE IF NOT EXISTS poll_votes (n INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, code CHAR(8) $c NOT NULL, voter CHAR(64) $c NOT NULL,
-    name VARCHAR(40) NOT NULL, picks TEXT NOT NULL, UNIQUE KEY one (code, voter)) $t");
+    picks TEXT NOT NULL, UNIQUE KEY one (code, voter)) $t");
 }
 function poll_read(string $code, string $voter): ?array {
   $p = q1('SELECT * FROM polls WHERE code = ?', [$code]);
   if (!$p) return null;
-  return ['code' => $code, 'name' => $p['name'], 'by' => $p['maker'], 'open' => (bool)$p['is_open'],
-    'films' => array_column(q('SELECT film FROM poll_films WHERE code = ? ORDER BY n', [$code]), 'film'),
-    'votes' => array_map(fn($v) => ['name' => $v['name'], 'picks' => jdec($v['picks']) ?? [], 'you' => $v['voter'] === $voter],
-      q('SELECT voter, name, picks FROM poll_votes WHERE code = ? ORDER BY n', [$code]))];
+  $films = array_column(q('SELECT film FROM poll_films WHERE code = ? ORDER BY n', [$code]), 'film');
+  $counts = array_fill_keys($films, 0);
+  $mine = null;
+  $votes = q('SELECT voter, picks FROM poll_votes WHERE code = ?', [$code]);
+  foreach ($votes as $v) {
+    $picks = jdec($v['picks']) ?? [];
+    foreach ($picks as $f) if (isset($counts[$f])) $counts[$f]++;
+    if ($v['voter'] === $voter) $mine = $picks;
+  }
+  return ['code' => $code, 'name' => $p['name'], 'open' => (bool)$p['is_open'], 'films' => $films,
+    'counts' => array_values($counts), 'voters' => count($votes), 'mine' => $mine];
 }
 
 function poll_api(): void {
@@ -64,8 +73,8 @@ function poll_api(): void {
   poll_tables();
 
   if ($action === 'create') {
-    $name = poll_text($in['name'] ?? null, 60); $by = poll_text($in['by'] ?? '', 30); $films = poll_films($in['films'] ?? null);
-    if (!$name || $by === null || !$films || count($films) < 2 || count($films) > POLL_FILMS) send(400, ['error' => 'bad']);
+    $name = poll_text($in['name'] ?? null, 60); $films = poll_films($in['films'] ?? null);
+    if (!$name || !$films || count($films) < 2 || count($films) > POLL_FILMS) send(400, ['error' => 'bad']);
     $old = gmdate('Y-m-d H:i:s', time() - POLL_DAYS * 86400);
     foreach (['poll_votes', 'poll_films'] as $t) poll_write("DELETE FROM $t WHERE code IN (SELECT code FROM polls WHERE created < ?)", [$old]);
     poll_write('DELETE FROM polls WHERE created < ?', [$old]);
@@ -74,7 +83,7 @@ function poll_api(): void {
     $code = '';
     for ($i = 0; $i < 8; $i++) $code .= $letters[random_int(0, 31)];
     $key = bin2hex(random_bytes(16));
-    poll_write('INSERT INTO polls (code, secret, name, maker, created) VALUES (?, ?, ?, ?, ?)', [$code, hash('sha256', "kinora-poll:$key"), $name, $by, gmdate('Y-m-d H:i:s')]);
+    poll_write('INSERT INTO polls (code, secret, name, created) VALUES (?, ?, ?, ?)', [$code, hash('sha256', "kinora-poll:$key"), $name, gmdate('Y-m-d H:i:s')]);
     foreach ($films as $f) poll_write('INSERT INTO poll_films (code, film) VALUES (?, ?)', [$code, $f]);
     send(200, ['key' => $key] + poll_read($code, $voter));
   }
@@ -89,13 +98,13 @@ function poll_api(): void {
     if (!$poll['is_open']) send(409, ['error' => 'closed']);
   }
   if ($action === 'vote') {
-    $name = poll_text($in['name'] ?? null, 30); $picks = poll_films($in['picks'] ?? null);
-    if (!$name || $picks === null) send(400, ['error' => 'bad']);
+    $picks = poll_films($in['picks'] ?? null);
+    if ($picks === null) send(400, ['error' => 'bad']);
     $films = array_column(q('SELECT film FROM poll_films WHERE code = ?', [$code]), 'film');
     $picks = json_encode(array_values(array_intersect($picks, $films)));
     $known = q1('SELECT 1 AS x FROM poll_votes WHERE code = ? AND voter = ?', [$code, $voter]);
     if (!$known && (int)q1('SELECT COUNT(*) AS n FROM poll_votes WHERE code = ?', [$code])['n'] >= POLL_VOTERS) send(409, ['error' => 'full']);
-    poll_write('INSERT INTO poll_votes (code, voter, name, picks) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), picks = VALUES(picks)', [$code, $voter, $name, $picks]);
+    poll_write('INSERT INTO poll_votes (code, voter, picks) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE picks = VALUES(picks)', [$code, $voter, $picks]);
   } elseif ($action === 'add') {
     $film = poll_films([$in['film'] ?? null]);
     if (!$film) send(400, ['error' => 'bad']);

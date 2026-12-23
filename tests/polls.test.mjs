@@ -18,17 +18,18 @@ const ana = 'anaanaanaanaanaana', ben = 'benbenbenbenbenben';
 
 for (const [name, ask] of servers) {
   test(`${name}: guests vote, change their vote and add a film; only the maker ends it`, async () => {
-    const [status, made] = await ask({ action: 'create', name: '  Movie   night 🎬 ', by: 'Ana', films, voter: ana });
+    const [status, made] = await ask({ action: 'create', name: '  Movie   night 🎬 ', films, voter: ana });
     assert.equal(status, 200);
     const { code, key } = made;
     assert.match(code, /^[0-9A-Z]{8}$/);
     assert.equal(made.name, 'Movie night 🎬');
     assert.deepEqual(made.films, films);
 
-    await ask({ action: 'vote', code, voter: ana, name: 'Ana', picks: films.slice(0, 2) });
-    await ask({ action: 'vote', code, voter: ben, name: 'Ben', picks: [films[2], 'movie:Q1'] }); // one that isn't in the poll
-    const [, p] = await ask({ action: 'vote', code, voter: ana, name: 'Ana', picks: [films[1]] });
-    assert.deepEqual(p.votes, [{ name: 'Ana', picks: [films[1]], you: true }, { name: 'Ben', picks: [films[2]], you: false }]);
+    await ask({ action: 'vote', code, voter: ana, picks: films.slice(0, 2) });
+    await ask({ action: 'vote', code, voter: ben, picks: [films[2], 'movie:Q1'] }); // one that isn't in the poll
+    const [, p] = await ask({ action: 'vote', code, voter: ana, picks: [films[1]] });
+    assert.deepEqual(p, { code, name: 'Movie night 🎬', open: true, films, counts: [0, 1, 1], voters: 2, mine: [films[1]] }, 'totals, and nobody else’s vote');
+    assert.equal((await ask({ action: 'get', code, voter: 'someoneelse12345' }))[1].mine, null);
     assert.ok(!JSON.stringify(p).includes(ben) && !JSON.stringify(p).includes(key), 'secrets stay on the server');
 
     assert.equal((await ask({ action: 'add', code, voter: ben, film: 'movie:Q25188' }))[1].films.length, 4);
@@ -36,7 +37,7 @@ for (const [name, ask] of servers) {
 
     assert.deepEqual(await ask({ action: 'open', code, key: 'x', open: false }), [403, { error: 'key' }]);
     assert.equal((await ask({ action: 'open', code, key, open: false }))[1].open, false);
-    assert.deepEqual(await ask({ action: 'vote', code, voter: ben, name: 'Ben', picks: [] }), [409, { error: 'closed' }]);
+    assert.deepEqual(await ask({ action: 'vote', code, voter: ben, picks: [] }), [409, { error: 'closed' }]);
     assert.deepEqual(await ask({ action: 'delete', code, key: ben }), [403, { error: 'key' }]);
     assert.deepEqual(await ask({ action: 'delete', code, key }), [200, { ok: true }]);
     assert.deepEqual(await ask({ action: 'get', code }), [404, { error: 'unknown' }]);
@@ -50,10 +51,10 @@ for (const [name, ask] of servers) {
     assert.deepEqual(await ask({ action: 'create', name: 'x', films: Array.from({ length: 21 }, (_, i) => `movie:Q${i}`) }), bad);
     assert.deepEqual(await ask({ action: 'get', code: "' OR 1=1" }), [404, { error: 'unknown' }]);
     const [, { code }] = await ask({ action: 'create', name: 'x', films: Array.from({ length: 20 }, (_, i) => `movie:Q${i}`) });
-    assert.deepEqual(await ask({ action: 'vote', code, name: 'Ana', picks: [] }), bad);
+    assert.deepEqual(await ask({ action: 'vote', code, picks: [] }), bad);
     assert.deepEqual(await ask({ action: 'add', code, voter: ben, film: 'movie:Q99' }), [409, { error: 'full' }]);
-    for (let i = 0; i < 50; i++) await ask({ action: 'vote', code, voter: `voter${String(i).padStart(12, '0')}`, name: `Guest ${i}`, picks: [] });
-    assert.deepEqual(await ask({ action: 'vote', code, voter: ben, name: 'Ben', picks: [] }), [409, { error: 'full' }]);
+    for (let i = 0; i < 50; i++) await ask({ action: 'vote', code, voter: `voter${String(i).padStart(12, '0')}`, picks: [] });
+    assert.deepEqual(await ask({ action: 'vote', code, voter: ben, picks: [] }), [409, { error: 'full' }]);
   });
 }
 

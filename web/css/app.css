@@ -591,7 +591,7 @@ button.pill { border: 0; cursor: pointer; }
 .series-actions > * { max-width: 100%; }
 .cut { overflow: hidden; text-overflow: ellipsis; }
 .sheet-links { justify-content: center; column-gap: var(--s4); }
-.poll-fields { display: grid; gap: var(--s3); margin-bottom: var(--s4); }
+.poll-name { max-width: 400px; margin-bottom: var(--s4); }
 .pick-film { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; min-width: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
 .pick-film .card-caption { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.3; }
 .pick-film .poster { transition: opacity 0.15s; }
@@ -604,7 +604,6 @@ button.pill { border: 0; cursor: pointer; }
 .add-film .icon { width: 28px; height: 28px; }
 .stick { position: sticky; bottom: calc(var(--tabbar) + env(safe-area-inset-bottom)); z-index: 5; display: flex; gap: var(--s2); margin: var(--s4) calc(-1 * var(--gutter)) 0; padding: var(--s3) var(--gutter); background: var(--bg); }
 .stick > .btn { flex: 1; }
-.stick > input { flex: 1; height: 48px; border-radius: var(--r-btn); padding: 0 var(--s4); }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .find-list { display: grid; align-content: start; min-height: 40vh; }
 .find-list .tr { width: 100%; padding-inline: 0; border: 0; background: none; text-align: left; cursor: pointer; }
@@ -635,8 +634,7 @@ button.pill { border: 0; cursor: pointer; }
 .y-actions { justify-content: center; }
 @media (min-width: 900px) {
   .stick { bottom: 0; }
-  .stick > :is(.btn, input) { flex: 0 1 320px; }
-  .poll-fields { grid-template-columns: repeat(2, minmax(0, 320px)); }
+  .stick > .btn { flex: 0 1 320px; }
   .y-stage .next-arrow.back { left: calc(50% - 320px); }
   .y-stage .next-arrow.ahead { right: calc(50% - 320px); }
 }

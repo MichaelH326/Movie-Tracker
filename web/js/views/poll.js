@@ -1,9 +1,9 @@
-// Party polls. Making one: tap films from your list, or search for others. The poll itself: tap what you'd watch, say who
-// you are, and see what everyone wants. Guests need no account.
+// Party polls. Making one: tap films from your list, or search for others. The poll itself: tap what you'd watch, and
+// see how many want each film. Votes are anonymous, and guests need no account.
 import { getEntries, getSettings } from '../store.js';
 import { h, icon, poster, titleHref, metaLine, toast, emptyState } from '../ui.js';
 import { search, titles } from '../api.js';
-import { createPoll, getPoll, vote, addFilm, setOpen, deletePoll, tally, myKey, myName, MOST_FILMS } from '../polls.js';
+import { createPoll, getPoll, vote, addFilm, setOpen, deletePoll, tally, myKey, MOST_FILMS } from '../polls.js';
 import { shareLink, pollLink, openSheet, shareable } from '../share.js';
 
 const known = new Map(); // films by id, so a refresh every few seconds doesn't ask for them again
@@ -65,20 +65,19 @@ export async function newPoll() {
     label();
   };
   const name = h('input', { type: 'text', value: draft.name, maxLength: 60, required: true, autocomplete: 'off', oninput: () => { draft.name = name.value; } });
-  const by = h('input', { type: 'text', value: myName(), maxLength: 30, placeholder: 'So guests know who’s asking', autocomplete: 'given-name' });
   draw();
   return h('form.page.poll', { onsubmit: async (e) => {
     e.preventDefault();
     button.disabled = true;
     button.textContent = 'Creating…';
     try {
-      const poll = await createPoll({ name: name.value.trim() || 'Movie night', by: by.value.trim(), films: draft.picks });
+      const poll = await createPoll({ name: name.value.trim() || 'Movie night', films: draft.picks });
       draft = null;
       location.replace(`#/poll/${poll.code}`); // Back leads past the form
     } catch (err) { toast(err.message); label(); }
   } },
   h('header.page-head', h('h1', 'New poll')),
-  h('div.poll-fields', h('label.field', h('span.field-label', 'What’s it for?'), name), h('label.field', h('span.field-label', 'Your name'), by)),
+  h('label.field.poll-name', h('span.field-label', 'What’s it for?'), name),
   h('p.muted', mine.length ? 'Tap the films to vote on. These are from your list.' : 'Add the films to vote on.'),
   grid, h('div.stick', button));
 }
@@ -94,31 +93,29 @@ export async function pollView({ params: [code] }) {
     if (err.unreachable) throw err;
     return h('div.page', h('header.page-head', h('h1', 'Poll')), emptyState(err.message, h('a.btn-ghost', { href: '#/poll' }, 'Start a new one')));
   }
-  const mineIn = (p) => p.votes.find((v) => v.you);
 
   async function draw() {
     const films = await filmsOf(poll.films);
     const byId = new Map(films.map((m) => [m.id, m]));
-    const voting = poll.open && (mode === 'vote' || (mode === '' && !mineIn(poll)));
-    const n = poll.votes.length;
-    const head = h('header.page-head', h('div', h('h1', poll.name), h('p.facts', [poll.by && `From ${poll.by}`, !poll.open ? 'Ended' : n ? `${n} ${n === 1 ? 'vote' : 'votes'}` : 'No votes yet'].filter(Boolean).join(' · '))),
+    const voting = poll.open && (mode === 'vote' || (mode === '' && !poll.mine));
+    const n = poll.voters;
+    const head = h('header.page-head', h('div', h('h1', poll.name), h('p.facts', !poll.open ? 'Ended' : n ? `${n} ${n === 1 ? 'person has' : 'people have'} voted` : 'No votes yet')),
       poll.open && h('button.btn-ghost', { type: 'button', onclick: () => shareLink(`${poll.name}: vote on what to watch`, pollLink(code)) }, 'Invite'));
     root.replaceChildren(head, ...(voting ? ballot(films) : results(byId)));
   }
 
   function ballot(films) {
-    if (!choices.has(code)) choices.set(code, new Set(mineIn(poll)?.picks));
+    if (!choices.has(code)) choices.set(code, new Set(poll.mine));
     const picks = choices.get(code);
-    const name = h('input', { type: 'text', value: mineIn(poll)?.name || myName(), maxLength: 30, required: true, placeholder: 'Your name', 'aria-label': 'Your name', autocomplete: 'given-name' });
     const button = h('button.btn', { type: 'submit' });
     const label = () => { button.textContent = picks.size ? `Vote for ${picks.size}` : 'Vote'; button.disabled = !picks.size; };
     label();
-    return [h('p.muted', 'Tap every film you’d be happy to watch.'),
+    return [h('p.muted', 'Tap every film you’d be happy to watch. Votes are anonymous.'),
       h('form', { onsubmit: async (e) => {
         e.preventDefault();
         button.disabled = true;
         try {
-          poll = await vote(code, name.value.trim(), [...picks]);
+          poll = await vote(code, [...picks]);
           choices.delete(code);
           mode = '';
           await draw();
@@ -129,30 +126,30 @@ export async function pollView({ params: [code] }) {
         films.length < MOST_FILMS && addTile(() => findFilm(async (m) => {
           try { poll = await addFilm(code, m.id); picks.add(m.id); await draw(); } catch (err) { toast(err.message); }
         }))),
-      h('div.stick', name, button)),
-      poll.votes.length > 0 && h('button.btn-text', { type: 'button', onclick: () => { mode = 'votes'; draw(); } }, 'See the votes so far')].filter(Boolean);
+      h('div.stick', button)),
+      poll.voters > 0 && h('button.btn-text', { type: 'button', onclick: () => { mode = 'votes'; draw(); } }, 'See the votes so far')].filter(Boolean);
   }
 
   function results(byId) {
-    const order = tally(poll), best = order[0]?.who.length || 0;
-    const winners = best ? order.filter((x) => x.who.length === best) : [];
-    const row = ({ id, who }) => {
+    const order = tally(poll), best = order[0]?.n || 0;
+    const winners = best ? order.filter((x) => x.n === best) : [];
+    const row = ({ id, n }) => {
       const m = byId.get(id);
       return h('a.tr.poll-row', { href: titleHref(m) }, poster(m, 'xs'),
-        h('span.cell-title', h('span.t', m.title), h('span.muted.small', who.length ? who.join(', ') : 'No votes'),
-          h('span.bar', { 'aria-hidden': 'true' }, h('span', { style: { width: `${poll.votes.length ? (who.length / poll.votes.length) * 100 : 0}%` } }))),
-        h('span.poll-count', { 'aria-label': `${who.length} of ${poll.votes.length} votes` }, String(who.length)));
+        h('span.cell-title', h('span.t', m.title),
+          h('span.bar', { 'aria-hidden': 'true' }, h('span', { style: { width: `${poll.voters ? (n / poll.voters) * 100 : 0}%` } }))),
+        h('span.poll-count', { 'aria-label': `${n} of ${poll.voters} would watch it` }, String(n)));
     };
     const top = byId.get(winners[0]?.id);
     const rest = winners.length === 1 && !poll.open ? order.slice(1) : order;
     const run = (job) => async () => { try { await job(); } catch (err) { toast(err.message); } };
     return [
       !poll.open && winners.length === 1 && h('section.film-head', h('a.film-art', { href: titleHref(top), tabIndex: -1, 'aria-hidden': 'true' }, poster(top, 'lg')),
-        h('div.film-copy', h('p.muted', 'You’re watching'), h('h2.title', top.title), h('p.facts', `${best} of ${poll.votes.length} would watch it`), h('div.actions', h('a.btn', { href: titleHref(top) }, 'See this film')))),
+        h('div.film-copy', h('p.muted', 'You’re watching'), h('h2.title', top.title), h('p.facts', `${best} of ${poll.voters} would watch it`), h('div.actions', h('a.btn', { href: titleHref(top) }, 'See this film')))),
       winners.length > 1 && h('p.muted', `${winners.length} films are tied${poll.open ? ' so far' : ''}.`),
       h('div.poll-results', rest.map(row)),
       h('div.actions.poll-actions',
-        poll.open && h(mineIn(poll) ? 'button.btn-ghost' : 'button.btn', { type: 'button', onclick: () => { mode = 'vote'; draw(); } }, mineIn(poll) ? 'Change my vote' : 'Vote'),
+        poll.open && h(poll.mine ? 'button.btn-ghost' : 'button.btn', { type: 'button', onclick: () => { mode = 'vote'; draw(); } }, poll.mine ? 'Change my vote' : 'Vote'),
         myKey(code) && h('button.btn-text', { type: 'button', onclick: run(async () => { poll = await setOpen(code, !poll.open); mode = ''; await draw(); }) }, poll.open ? 'End the poll' : 'Open it again'),
         myKey(code) && !poll.open && h('button.btn-text.danger', { type: 'button', onclick: run(async () => { await deletePoll(code); location.hash = '#/tonight'; toast('Poll deleted'); }) }, 'Delete')),
     ].filter(Boolean);

@@ -15,16 +15,18 @@ const filmList = (l) => (Array.isArray(l) && l.every((id) => typeof id === 'stri
 export function openPolls(path = process.env.KINORA_POLLS_DB || 'data/polls.db') {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
-  db.exec(`CREATE TABLE IF NOT EXISTS polls (code TEXT PRIMARY KEY, secret TEXT NOT NULL, name TEXT NOT NULL, maker TEXT NOT NULL, is_open INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL);
+  db.exec(`CREATE TABLE IF NOT EXISTS polls (code TEXT PRIMARY KEY, secret TEXT NOT NULL, name TEXT NOT NULL, is_open INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS poll_films (n INTEGER PRIMARY KEY, code TEXT NOT NULL, film TEXT NOT NULL, UNIQUE (code, film));
-    CREATE TABLE IF NOT EXISTS poll_votes (n INTEGER PRIMARY KEY, code TEXT NOT NULL, voter TEXT NOT NULL, name TEXT NOT NULL, picks TEXT NOT NULL, UNIQUE (code, voter));`);
+    CREATE TABLE IF NOT EXISTS poll_votes (n INTEGER PRIMARY KEY, code TEXT NOT NULL, voter TEXT NOT NULL, picks TEXT NOT NULL, UNIQUE (code, voter));`);
   const films = (code) => db.prepare('SELECT film FROM poll_films WHERE code = ? ORDER BY n').all(code).map((r) => r.film);
 
   function read(code, voter = '') {
     const p = db.prepare('SELECT * FROM polls WHERE code = ?').get(code);
     if (!p) return null;
-    return { code, name: p.name, by: p.maker, open: Boolean(p.is_open), films: films(code),
-      votes: db.prepare('SELECT * FROM poll_votes WHERE code = ? ORDER BY n').all(code).map((v) => ({ name: v.name, picks: JSON.parse(v.picks), you: v.voter === voter })) };
+    const votes = db.prepare('SELECT voter, picks FROM poll_votes WHERE code = ?').all(code).map((v) => ({ voter: v.voter, picks: JSON.parse(v.picks) }));
+    const list = films(code);
+    return { code, name: p.name, open: Boolean(p.is_open), films: list,
+      counts: list.map((f) => votes.filter((v) => v.picks.includes(f)).length), voters: votes.length, mine: votes.find((v) => v.voter === voter)?.picks ?? null };
   }
 
   /** body: the request as text. Returns [status, answer]. */
@@ -37,14 +39,14 @@ export function openPolls(path = process.env.KINORA_POLLS_DB || 'data/polls.db')
     if (voter) voter = hash('voter', voter);
 
     if (q.action === 'create') {
-      const name = text(q.name, 60), by = text(q.by ?? '', 30), list = filmList(q.films);
-      if (!name || by === null || !list || list.length < 2 || list.length > FILMS) return [400, { error: 'bad' }];
+      const name = text(q.name, 60), list = filmList(q.films);
+      if (!name || !list || list.length < 2 || list.length > FILMS) return [400, { error: 'bad' }];
       const old = Date.now() - DAYS * 864e5;
       for (const t of ['poll_votes', 'poll_films']) db.prepare(`DELETE FROM ${t} WHERE code IN (SELECT code FROM polls WHERE created < ?)`).run(old);
       db.prepare('DELETE FROM polls WHERE created < ?').run(old);
       if (db.prepare('SELECT COUNT(*) AS n FROM polls WHERE created > ?').get(Date.now() - 864e5).n >= MAX_NEW) return [507, { error: 'busy' }];
       const code = Array.from({ length: 8 }, () => LETTERS[randomInt(32)]).join(''), key = randomBytes(16).toString('hex');
-      db.prepare('INSERT INTO polls (code, secret, name, maker, created) VALUES (?, ?, ?, ?, ?)').run(code, hash('poll', key), name, by, Date.now());
+      db.prepare('INSERT INTO polls (code, secret, name, created) VALUES (?, ?, ?, ?)').run(code, hash('poll', key), name, Date.now());
       for (const f of list) db.prepare('INSERT INTO poll_films (code, film) VALUES (?, ?)').run(code, f);
       return [200, { key, ...read(code, voter) }];
     }
@@ -57,13 +59,13 @@ export function openPolls(path = process.env.KINORA_POLLS_DB || 'data/polls.db')
       if (!poll.is_open) return [409, { error: 'closed' }];
     }
     if (q.action === 'vote') {
-      const name = text(q.name, 30), picks = filmList(q.picks);
-      if (!name || !picks) return [400, { error: 'bad' }];
+      const picks = filmList(q.picks);
+      if (!picks) return [400, { error: 'bad' }];
       const known = db.prepare('SELECT 1 FROM poll_votes WHERE code = ? AND voter = ?').get(q.code, voter);
       if (!known && db.prepare('SELECT COUNT(*) AS n FROM poll_votes WHERE code = ?').get(q.code).n >= VOTERS) return [409, { error: 'full' }];
       const there = films(q.code);
-      db.prepare('INSERT INTO poll_votes (code, voter, name, picks) VALUES (?, ?, ?, ?) ON CONFLICT (code, voter) DO UPDATE SET name = excluded.name, picks = excluded.picks')
-        .run(q.code, voter, name, JSON.stringify(picks.filter((f) => there.includes(f))));
+      db.prepare('INSERT INTO poll_votes (code, voter, picks) VALUES (?, ?, ?) ON CONFLICT (code, voter) DO UPDATE SET picks = excluded.picks')
+        .run(q.code, voter, JSON.stringify(picks.filter((f) => there.includes(f))));
     } else if (q.action === 'add') {
       const film = filmList([q.film])?.[0], there = films(q.code);
       if (!film) return [400, { error: 'bad' }];

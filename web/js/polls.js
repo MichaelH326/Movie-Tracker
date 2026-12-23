@@ -10,7 +10,7 @@ const KEEP = 60 * 864e5; // as long as the server does
 function load() {
   let saved;
   try { saved = JSON.parse(localStorage.getItem(KEY)); } catch { /* starts afresh */ }
-  return { voter: '', name: '', polls: [], ...saved };
+  return { voter: '', polls: [], ...saved };
 }
 function save(patch) {
   const next = { ...load(), ...patch };
@@ -21,7 +21,6 @@ function save(patch) {
 function voter() {
   return load().voter || save({ voter: [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('') }).voter;
 }
-export const myName = () => load().name;
 export const myPolls = () => load().polls.filter((p) => Date.now() - p.at < KEEP);
 export const myKey = (code) => load().polls.find((p) => p.code === code)?.key || '';
 const forget = (code) => save({ polls: load().polls.filter((p) => p.code !== code) });
@@ -52,16 +51,14 @@ async function ask(body) {
   return out;
 }
 
-export async function createPoll({ name, by, films }) {
-  const poll = await ask({ action: 'create', name, by, films });
-  if (by) save({ name: by });
+export async function createPoll({ name, films }) {
+  const poll = await ask({ action: 'create', name, films });
   keep(poll, poll.key);
   return poll;
 }
 export const getPoll = (code) => ask({ action: 'get', code });
-export async function vote(code, name, picks) {
-  const poll = await ask({ action: 'vote', code, name, picks });
-  save({ name });
+export async function vote(code, picks) {
+  const poll = await ask({ action: 'vote', code, picks });
   keep(poll);
   return poll;
 }
@@ -72,6 +69,6 @@ export async function deletePoll(code) {
   forget(code);
 }
 
-/** Most votes first; the order they were put in settles a tie. Each film with who wants it. */
-export const tally = (poll) => poll.films.map((id, i) => ({ id, i, who: poll.votes.filter((v) => v.picks.includes(id)).map((v) => v.name) }))
-  .sort((a, b) => b.who.length - a.who.length || a.i - b.i);
+/** Most votes first; the order they were put in settles a tie. */
+export const tally = (poll) => poll.films.map((id, i) => ({ id, i, n: poll.counts[i] }))
+  .sort((a, b) => b.n - a.n || a.i - b.i);

@@ -29,7 +29,7 @@ export function openPage(path, query, { titles, poll }) {
       let names;
       [names, image] = first(p.films);
       title = `${p.name}: vote on what to watch`;
-      about = `${p.by ? `From ${p.by}. ` : ''}${names}`;
+      about = names;
     }
   }
   if (about.length > 200) about = `${about.slice(0, 199)}…`;

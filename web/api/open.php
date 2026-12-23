@@ -31,7 +31,7 @@ function open_link(string $path): void {
     if ($p) {
       [$names, $image] = open_titles($p['films']);
       $title = "{$p['name']}: vote on what to watch";
-      $about = ($p['by'] !== '' ? "From {$p['by']}. " : '') . $names;
+      $about = $names;
     }
   }
   $e = fn(string $s) => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
