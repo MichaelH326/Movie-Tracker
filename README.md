@@ -31,7 +31,7 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Sharing**: a film from its "…" menu, or a list from the library's filter button. The links open without an account, and show a poster in messaging apps that the host lets through.
 - **Your year**: your year in film as a few cards and one picture to share. It's under Stats, and on Home in December and January.
 - **Stats**: time watched, mean score, score distribution, top genres with average score, release decades, titles finished per month, highest rated and favourites.
-- **Search**: one search box, then shortcuts to genres, Top 100, people, new releases, coming soon, award winners and classics, all from Kinora's own catalog. It also understands kinds of film: "horror movies", "90s comedies", "best films of 1994" (`web/js/kinds.js`).
+- **Search**: one search box, then shortcuts to genres, Top 100, people, new releases, coming soon, award winners and classics, all from Kinora's own catalog. It also understands kinds of film: "horror movies", "90s comedies", "best films of 1994", "Korean horror". And questions: "movies with Tom Hanks", "movies like Inception", "dinosaur movies" and "films set in Paris", which go by the descriptions (`web/js/kinds.js`).
 - **Your data**: everything is stored in your browser, and no account is needed. Each device has its own library unless you sign in or turn on **sync** (see below). Settings has a backup you can download and restore, here or on another device; a dot on Settings says when a backup is due.
 
 ## When something goes wrong
@@ -183,7 +183,7 @@ The server (`server/index.mjs`, no dependencies, Node ≥ 22.13 for built-in SQL
 | `GET /api/meta` | Counts, build time, sources and licenses |
 | `GET /api/search?q=&types=movie,tv` | Search over titles, original titles, directors and cast. Forgives spacing, punctuation, a release year and typos (`web/js/match.js`, and `web/api/search.php` for PHP). `typos=0` keeps only what matches as typed |
 | `GET /api/section/:type/:key` | Movies: `popular`, `recent`, `upcoming`, `acclaimed`, `classics`. Shows: `popular`, `airing`, `top_rated`, `recent`, `classics` |
-| `GET /api/discover/:type?genre=&sort=` | Sort by `popularity`, `newest`, `oldest`, `title` or `rating` |
+| `GET /api/discover/:type?genre=&language=&about=&sort=` | Sort by `popularity`, `newest`, `oldest`, `title` or `rating`. `about`: words of which one is in the description |
 | `GET /api/title/:id` | Full record, recommendations, external links, attribution |
 | `GET /api/find/imdb/:tt` | IMDb ID → title (used by the extension's IMDb button) |
 | `POST /api/poll` | Party polls: `create`, `get`, `vote`, `add`, `open` and `delete`, described in `web/api/poll.php` (`server/polls.mjs` for Node) |

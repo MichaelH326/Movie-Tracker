@@ -85,8 +85,6 @@ try {
   if (preg_match('#^discover/(movie|tv)$#', $route, $m)) {
     $where = ['type = ?']; $params = [$m[1]];
     foreach (['genre', 'language'] as $k) if ($g($k) !== '') { $where[] = 'id IN (SELECT title_id FROM {T}title_genres WHERE genre = ?)'; $params[] = $g($k); }
-    // Words of which one is in the description, whole. Written so that every version of MySQL and MariaDB knows it.
-    if ($g('about') !== '') { $where[] = 'overview REGEXP ?'; $params[] = '(^|[^[:alnum:]])(' . implode('|', about_words($g('about'))) . ')([^[:alnum:]]|$)'; }
     $year = (int)$g('year', '0'); $decade = (int)$g('decade', '0');
     if ($year) { $where[] = 'year = ?'; $params[] = $year; }
     elseif ($decade) { $where[] = 'year >= ? AND year < ?'; array_push($params, $decade, $decade + 10); }
@@ -97,6 +95,11 @@ try {
       'popularity' => 'popularity DESC', 'newest' => 'date IS NULL, date DESC', 'oldest' => 'date IS NULL, date ASC',
       'title' => 'title ASC', 'rating' => 'rating IS NULL, popularity < 60, ' . ($m[1] === 'tv' ? $settled : 'rating DESC, popularity DESC'),
     ];
+    if ($g('about') !== '') { // Words of which one is in the description, whole. Written so that every version of MySQL and MariaDB knows it, and read once, as it takes a while.
+      $where[] = 'overview REGEXP ?'; $params[] = '(^|[^[:alnum:]])(' . implode('|', about_words($g('about'))) . ')([^[:alnum:]]|$)';
+      $params = array_column(q('SELECT id FROM {T}titles WHERE ' . implode(' AND ', $where) . ' ORDER BY popularity DESC LIMIT 600', $params), 'id');
+      $where = [$params ? 'id IN (' . implode(',', array_fill(0, count($params), '?')) . ')' : '1 = 0'];
+    }
     send(200, paged(implode(' AND ', $where), $params, $sorts[$g('sort')] ?? $sorts['popularity'], $g('page', '1')));
   }
 

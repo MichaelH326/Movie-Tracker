@@ -3,6 +3,7 @@
 // (summaries, genres, cast, recommendations) with no server: static hosting, the extension offline, previews.
 //   npm run snapshot -- --movies 400 --shows 150
 import { SUBGENRE_NAMES } from './ingest/genres.mjs';
+import { img as imgUrl } from './mysql-rows.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { openDb, LICENSES, getMeta } from '../server/db.mjs';
 import { PEOPLE_SCHEMA, personId } from '../server/people.mjs';
@@ -21,8 +22,7 @@ const recentFilms = db.prepare(`SELECT * FROM titles WHERE type = 'movie' AND ov
 const shows = db.prepare(`SELECT * FROM titles WHERE type = 'tv' AND overview IS NOT NULL AND ${SERIES} ORDER BY popularity DESC, rating DESC LIMIT ?`).all(opt('shows', 150));
 
 const srcStmt = db.prepare('SELECT source, url FROM sources WHERE title_id = ?');
-// Wikimedia serves the same thumbnails from upload.wikimedia.org; use that one host everywhere.
-const img = (u) => (u ? u.replace('//thumb.wikimedia.org/', '//upload.wikimedia.org/') : undefined);
+const img = (u) => imgUrl(u) ?? undefined;
 const trim = (text, n) => (text && text.length > n ? text.slice(0, text.lastIndexOf(' ', n)) + '…' : text || '');
 
 // The best-known people always make it in, with their six best-known titles so their pages have a filmography

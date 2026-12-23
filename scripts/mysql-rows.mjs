@@ -6,7 +6,9 @@ import { personId } from '../server/people.mjs';
 export const norm = (s) => ' ' + (s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ';
 // Wikimedia serves the same thumbnails from upload.wikimedia.org; one host everywhere (as the snapshot does).
-export const img = (u) => (u ? u.replace('//thumb.wikimedia.org/', '//upload.wikimedia.org/') : u ?? null);
+// It only draws them in some sizes, and answers 400 for the rest.
+const WIDTHS = [120, 250, 330, 500, 960, 1280];
+export const img = (u) => (u ? u.replace('//thumb.wikimedia.org/', '//upload.wikimedia.org/').replace(/(?<=\/thumb\/.*\/(?:lossy-)?(?:page\d+-)?)(\d+)px-(?=[^/]*$)/, (_, w) => `${WIDTHS.findLast((x) => x <= w) || 120}px-`) : u ?? null);
 // A text cut before, which ends in …, is one longer and stays as it is.
 export const trim = (s, n) => (s && s.length > n + 1 ? s.slice(0, s.lastIndexOf(' ', n)) + '…' : s ?? null);
 
