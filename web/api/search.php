@@ -7,6 +7,8 @@ const SEARCH_POP = 0.35;
 const SEARCH_EXACT = 88;
 const SEARCH_OTHER = 10;
 const SEARCH_STRONG = 60;
+const SEARCH_SIZE = 40; // titles at a time
+const SEARCH_MOST = 400; // and altogether: PAGES in match.js
 
 function squash(string $s): string { return str_replace(' ', '', $s); }
 function lead(string $s): string { return preg_replace('/^(the|a|an) (?=.)/u', '', $s) ?? $s; }
@@ -189,22 +191,22 @@ function strict_candidates(array $r, array $types, ?int $year = null): array {
   $when = $year === null ? '' : ' AND year BETWEEN ? AND ?';
   // Names that start with the words come first, so a short query keeps them inside the limit.
   return array_map('title_doc', q('SELECT ' . TITLE_COLS . ' FROM {T}' . finder() . " WHERE (($words) OR REPLACE(search_title, ' ', '') LIKE ?) AND type IN ($ph)$when
-    ORDER BY (search_title LIKE ? OR search_title LIKE ? OR search_title LIKE ? OR REPLACE(search_title, ' ', '') LIKE ?) DESC, popularity DESC LIMIT 400",
+    ORDER BY (search_title LIKE ? OR search_title LIKE ? OR search_title LIKE ? OR REPLACE(search_title, ' ', '') LIKE ?) DESC, popularity DESC LIMIT " . SEARCH_MOST,
     array_merge($like, ["%$run%"], $types, $year === null ? [] : [$year - 1, $year + 1],
       [" {$r['text']}%", " the {$r['text']}%", " a {$r['text']}%", "$run%"])));
 }
 
-/** ['items' => rows, 'people' => rows, 'close' => bool]: see searchDocs in web/js/match.js. */
-function search_catalog(string $text, array $types, bool $typos = true): array {
+/** ['items' => rows, 'people' => rows, 'close' => bool, 'totalPages' => int]: see searchDocs in web/js/match.js. */
+function search_catalog(string $text, array $types, bool $typos = true, int $page = 1): array {
   $query = parse_query($text);
-  if (!$query['full']['words']) return ['items' => [], 'people' => [], 'close' => false];
+  if (!$query['full']['words']) return ['items' => [], 'people' => [], 'close' => false, 'totalPages' => 1];
   $dated = $query['dated']; $who = $dated ?? $query['full'];
   $ph = implode(',', array_fill(0, count($types), '?'));
 
   $docs = strict_candidates($query['full'], $types);
   if ($dated) $docs = array_merge($docs, strict_candidates($dated, $types, $dated['year']));
-  $items = ranked($docs, fn($d) => best_tier($query, $d, 'strict_tier'), 40);
-  if (!$items && $dated) $items = ranked(strict_candidates($dated, $types), fn($d) => strict_tier($dated, $d), 40);
+  $items = ranked($docs, fn($d) => best_tier($query, $d, 'strict_tier'), SEARCH_MOST);
+  if (!$items && $dated) $items = ranked(strict_candidates($dated, $types), fn($d) => strict_tier($dated, $d), SEARCH_MOST);
 
   $like = array_map(fn($w) => '% ' . addcslashes($w, '%_\\') . '%', $who['words']);
   $faces = ranked(array_map('person_doc', q('SELECT id, search_name, score FROM {T}people WHERE ('
@@ -221,14 +223,14 @@ function search_catalog(string $text, array $types, bool $typos = true): array {
     if (!$near && $dated) $near = ranked($all(), fn($d) => isset($items[$d['id']]) ? 0 : close_tier($dated, $d), 20);
     $items += $near;
     uasort($items, fn($a, $b) => $b[1] <=> $a[1]);
-    $items = array_slice($items, 0, 40, true);
+    $items = array_slice($items, 0, SEARCH_MOST, true);
     if (!$faces) {
       $everyone = function () { foreach (rows('SELECT id, search_name, score FROM {T}people') as $r) yield person_doc($r); };
       $faces = ranked($everyone(), fn($d) => close_tier($who, $d), 8);
     }
   }
-  return ['items' => in_order('titles', array_keys($items)), 'people' => in_order('people', array_keys($faces)),
-    'close' => !$strict && ($items || $faces)];
+  return ['items' => in_order('titles', array_slice(array_keys($items), ($page - 1) * SEARCH_SIZE, SEARCH_SIZE)), 'people' => in_order('people', array_keys($faces)),
+    'close' => !$strict && ($items || $faces), 'totalPages' => max(1, (int)ceil(count($items) / SEARCH_SIZE))];
 }
 
 /** Full rows for these ids, in the same order. */

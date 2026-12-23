@@ -1,7 +1,7 @@
 <?php
 // Kinora catalog API for PHP + MySQL hosting. Same routes and JSON as server/index.mjs:
 //   /api/meta  /api/genres?type=  /api/section/:type/:key  /api/discover/:type  /api/top/:type
-//   /api/search?q=&types=&typos=  /api/title/:id  /api/find/imdb/:tt  /api/people  /api/person/:id  /api/covers?ids=
+//   /api/search?q=&types=&typos=&page=  /api/title/:id  /api/find/imdb/:tt  /api/people  /api/person/:id  /api/covers?ids=
 //   /api/sync (POST; sync.php)  /api/poll (POST; poll.php)  /api/match (POST; find.php)  /api/calendar/:code  /api/open/… (pages for search engines and shared links; open.php)
 // .htaccess rewrites /api/<route> to index.php?route=<route>.
 declare(strict_types=1);
@@ -120,8 +120,8 @@ try {
   // ---- search: forgives spacing, punctuation, a year and typos (search.php) ----
   if ($route === 'search') {
     $types = array_values(array_intersect(explode(',', $g('types', 'movie')), ['movie', 'tv'])) ?: ['movie'];
-    $res = search_catalog($g('q'), $types, $g('typos', '1') !== '0');
-    send(200, ['items' => array_map('to_media', $res['items']), 'people' => array_map('person_card', $res['people']), 'close' => $res['close']]);
+    $res = search_catalog($g('q'), $types, $g('typos', '1') !== '0', max(1, (int)$g('page', '1')));
+    send(200, ['items' => array_map('to_media', $res['items']), 'people' => array_map('person_card', $res['people']), 'close' => $res['close'], 'totalPages' => $res['totalPages']]);
   }
 
   // ---- title page ----

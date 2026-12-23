@@ -76,7 +76,15 @@ test('search: "the" counts when it is typed', () => {
 });
 
 test('search: nonsense and punctuation find nothing', () => {
-  for (const q of ['zzzzqq', '!!!', '', '   ']) assert.deepEqual(search(q), { items: [], people: [], close: false }, q);
+  for (const q of ['zzzzqq', '!!!', '', '   ']) assert.deepEqual(search(q), { items: [], people: [], close: false, totalPages: 1 }, q);
+});
+
+test('search: more titles come page by page, each once and best first', () => {
+  const docs = Array.from({ length: 95 }, (_, i) => titleDoc({ title: `Love ${i}`, year: 2000, popularity: 95 - i }));
+  const pages = [1, 2, 3, 4].map((page) => searchDocs('love', docs, [], { page }));
+  assert.deepEqual(pages.map((p) => p.items.length), [40, 40, 15, 0]);
+  assert.ok(pages.every((p) => p.totalPages === 3 && !p.close));
+  assert.deepEqual(pages.flatMap((p) => p.items.map((t) => t.title)), docs.map((d) => d.ref.title));
 });
 
 test('search: edits counts a swap of neighbours as one', () => {

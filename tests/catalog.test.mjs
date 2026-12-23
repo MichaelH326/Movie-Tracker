@@ -135,7 +135,7 @@ test('api: person page has filmography, known for and collaborators', async () =
 test('api: search forgives typos, spacing and a year', async () => {
   const { body } = await get('/search?q=intersteler');
   assert.deepEqual([body.items.map((i) => i.title), body.close], [['Interstellar'], true]);
-  assert.deepEqual((await get('/search?q=intersteler&typos=0')).body, { items: [], people: [], close: false });
+  assert.deepEqual((await get('/search?q=intersteler&typos=0')).body, { items: [], people: [], close: false, totalPages: 1 });
   assert.equal((await get('/search?q=inter+stellar')).body.items[0].title, 'Interstellar');
   assert.deepEqual((await get('/search?q=nolan+2010')).body.items.map((i) => i.title), ['Inception']);
 });

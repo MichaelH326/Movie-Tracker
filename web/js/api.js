@@ -179,7 +179,7 @@ const kinora = {
   },
   sorts: () => [['popularity', 'Popularity'], ['newest', 'Newest'], ['oldest', 'Oldest'], ['title', 'Title'], ['rating', 'Rating']],
   section: orBundled((type, key, page) => rt(`/section/${type}/${key}`, { page }), (...a) => snapshot.section(...a)),
-  search: orBundled((q, types, typos) => rt('/search', { q, types: types.join(','), typos: typos ? undefined : 0 }), (...a) => snapshot.search(...a)),
+  search: orBundled((q, types, typos, page = 1) => rt('/search', { q, types: types.join(','), typos: typos ? undefined : 0, page: page > 1 ? page : undefined }), (...a) => snapshot.search(...a)),
   genres: orBundled((type) => rt('/genres', { type }), (...a) => snapshot.genres(...a)),
   discover: orBundled((type, { genre, language, about, sort, page, year, decade, status }) => rt(`/discover/${type}`, { genre, language, about, sort, page, year, decade, status }), (...a) => snapshot.discover(...a)),
   top: orBundled((type, by, page) => rt(`/top/${type}`, { by, page }), (...a) => snapshot.top(...a)),
@@ -313,7 +313,7 @@ const demo = {
   sections: { movie: [{ key: 'popular', title: 'Catalog' }], tv: [{ key: 'popular', title: 'Catalog' }] },
   sorts: () => [['popularity', 'Default'], ['newest', 'Newest'], ['title', 'Title']],
   section: async (type) => ({ items: seedOf(type), totalPages: 1 }),
-  search: async (q, types, typos) => searchDocs(q, SEED.filter((x) => types.includes(x.type)).map((x) => titleDoc(x, [x.director])), [], { typos }),
+  search: async (q, types, typos, page) => searchDocs(q, SEED.filter((x) => types.includes(x.type)).map((x) => titleDoc(x, [x.director])), [], { typos, page }),
   genres: async (type) => [...new Set(seedOf(type).flatMap((x) => x.genres))].sort().map((name) => ({ id: name, name })),
   async discover(type, { genre, sort }) {
     let items = seedOf(type).filter((x) => !genre || x.genres.includes(genre));
@@ -403,10 +403,10 @@ const snapshot = {
     }[key];
     return pageOf(pick ? pick() : [], page);
   },
-  async search(q, types, typos) {
+  async search(q, types, typos, page) {
     snap.docs ||= snap.titles.map((t) => titleDoc(t, [t.director || '', ...(t.cast || []).map((c) => c.name)], t.also));
     snap.faces ||= [...snapshotPeople().values()].map((p) => personDoc(p, p.score));
-    const res = searchDocs(q, snap.docs.filter((d) => types.includes(d.ref.type)), snap.faces, { typos });
+    const res = searchDocs(q, snap.docs.filter((d) => types.includes(d.ref.type)), snap.faces, { typos, page });
     return { ...res, items: res.items.map(snapMedia), people: res.people.map(snapCard) };
   },
   async genres(type) {
@@ -482,7 +482,8 @@ export const top = (type, by = 'rated', page = 1) => current().top(type, by, pag
 
 /**
  * Titles and people for what was typed, best first: { items, people, close }. Forgives spacing, punctuation, a year and
- * typos (match.js). close: nothing matched as typed, so these are the nearest names.
+ * typos (match.js). close: nothing matched as typed, so these are the nearest names. When there are more titles than
+ * these, totalPages is over 1 and more(page) gets the next ones, some of which may be here already.
  */
 export async function search(query, { types = ['movie'] } = {}) {
   const q = query.trim().toLowerCase();
@@ -491,12 +492,20 @@ export async function search(query, { types = ['movie'] } = {}) {
   const long = writtenOut(q); // "himym"
   const [found, sequel, meant] = await Promise.all([ask(q), types.includes('movie') ? sequelNamed(long || q).catch(() => null) : null, long ? ask(long).catch(() => null) : null]);
   let res = found;
-  if (meant && !meant.close && meant.items.length) res = { ...found, close: false, items: meant.items.concat(found.close ? [] : found.items), people: meant.people };
+  const asked = [[q, found]]; // each wording that these titles come from
+  if (meant && !meant.close && meant.items.length) {
+    res = { ...found, close: false, items: meant.items.concat(found.close ? [] : found.items), people: meant.people };
+    asked.splice(0, found.close ? 1 : 0, [long, meant]);
+  }
   // Another way to write it, when that finds little: "oceans 11", "twelve angry men", "nolan movies".
   const other = !sequel && (res.close || res.items.length < 3) && otherWording(q);
   if (other) {
     const more = await ask(other).catch(() => null);
-    if (more && !more.close && more.items.length + more.people.length) res = res.close ? more : { ...res, items: res.items.concat(more.items), people: res.people.length ? res.people : more.people };
+    if (more && !more.close && more.items.length + more.people.length) {
+      if (res.close) asked.length = 0;
+      asked.push([other, more]);
+      res = res.close ? more : { ...res, items: res.items.concat(more.items), people: res.people.length ? res.people : more.people };
+    }
   }
   // The film with exactly this name comes first, so "the batman" isn't Batman from 1989.
   const tight = (text) => plain(text).replaceAll(' ', ''); // "oceans" is Ocean's
@@ -509,7 +518,8 @@ export async function search(query, { types = ['movie'] } = {}) {
   // "matrix" is The Matrix, not a show from 1993.
   const goesOn = (m) => !sequel && `${plain(m.title).replace(/^the /, '')} `.startsWith(`${plain(long || q).replace(/^the /, '')} `) && m.popularity > items[0].popularity + 12;
   if (items.some(goesOn)) items.sort((a, b) => goesOn(b) - goesOn(a));
-  return { ...res, close: res.close && !sequel, items };
+  const more = async (page) => ({ items: (await Promise.all(asked.filter(([, r]) => r.totalPages >= page).map(([text]) => current().search(text, types, true, page)))).flatMap((r) => r.items) });
+  return { ...res, close: res.close && !sequel, items, totalPages: Math.max(1, ...asked.map(([, r]) => r.totalPages || 1)), more };
 }
 
 /** "harry potter 3": the third film of that series, or the one with the number in its title. */
