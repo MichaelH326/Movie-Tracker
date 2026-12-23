@@ -1,6 +1,6 @@
 // All films as one wall of posters, narrowed by the filters behind one button. Finding something by name is the search
 // box's job (search.js).
-import { getSettings } from '../store.js';
+import { getSettings, getEntry } from '../store.js';
 import { h, icon, card, cardGrid, loadPages, showMore } from '../ui.js';
 import { sectionsFor, sortsFor, section, genres, discover } from '../api.js';
 
@@ -25,7 +25,7 @@ export default async function browse({ query }) {
   const showsOn = getSettings().showsEnabled;
   const type = showsOn && query.type === 'tv' ? 'tv' : 'movie';
   let genre = query.genre || '';
-  const { sort = '', section: sectionKey = '', year = '', decade = '', status = '' } = query;
+  const { sort = '', section: sectionKey = '', year = '', decade = '', status = '' } = query, unseen = query.seen === 'no';
   const href = (patch) => {
     const p = new URLSearchParams({ ...query, ...patch });
     for (const [k, v] of [...p]) if (!v) p.delete(k);
@@ -59,6 +59,7 @@ export default async function browse({ query }) {
   const active = [
     genre && ['genre', genreName], year && ['year', year], decade && ['decade', `${decade}s`],
     status && ['status', STATUS[type].find(([v]) => v === status)?.[1] || status],
+    unseen && ['seen', 'Not watched'],
     sort && ['sort', sortsFor(type).find(([v]) => v === sort)?.[1] || sort],
   ].filter(Boolean);
   const bar = h(`div.filter-bar${filtersOpen ? '.open' : ''}`,
@@ -66,6 +67,8 @@ export default async function browse({ query }) {
       field('Genres', genreSelect()),
       field('Year', yearSelect()),
       field('Status', select('status', status, STATUS[type], 'Any status')),
+      field('Watched', h('select', { 'aria-label': 'watched', onchange: (e) => { location.hash = href({ seen: e.target.value, page: '' }); } },
+        h('option', { value: '' }, 'Watched or not'), h('option', { value: 'no', selected: unseen }, 'Not watched'))),
       field('Sort', select('sort', sort, sortsFor(type), 'Popularity'))));
 
   const chips = active.length ? h('div.active-filters', active.map(([k, label]) => h('a.filter-chip', { href: href({ [k]: '', page: '' }), title: 'Remove filter' }, label, icon('x')))) : null;
@@ -78,10 +81,15 @@ export default async function browse({ query }) {
       e.currentTarget.setAttribute('aria-expanded', String(filtersOpen));
     } }, icon('filter'))),
   bar, chips);
-  const load = (page) => (sectionKey
+  const fetchPage = (page) => (sectionKey
     ? section(type, sectionKey, page)
     : discover(type, { genre, sort: sort || sortsFor(type)[0][0], page, year, decade, status }));
-  const res = await loadPages(load, query.page);
+  const load = async (page) => {
+    const res = await fetchPage(page);
+    return unseen ? { ...res, items: res.items.filter((m) => getEntry(m.id)?.status !== 'completed') } : res;
+  };
+  let res = await loadPages(load, query.page);
+  while (!res.items.length && res.page < Math.min(res.totalPages, 10)) res = await loadPages(load, res.page + 1); // seen everything so far
   const grid = cardGrid(res.items, 'No titles match these filters.');
   root.append(grid, showMore({ ...res, load, add: (items) => grid.append(...items.map((m) => card(m))), hrefFor: (page) => href({ page }) }) || '');
   return root;

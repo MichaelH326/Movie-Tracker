@@ -37,8 +37,15 @@ function signIn(draw, leave, from) {
   const [message, say] = messageLine();
   const go = (next) => () => { step = next; draw(); };
   const field = (name, attrs) => {
-    const input = h('input', { name, value: typed[name], required: true, oninput: () => { typed[name] = input.value; }, ...attrs });
-    return h('label.login-field', h('span', attrs.label), input);
+    const input = h('input', { id: name, name, value: typed[name], required: true, oninput: () => { typed[name] = input.value; }, ...attrs });
+    if (attrs.type !== 'password') return h('label.login-field', h('span', attrs.label), input);
+    const eye = h('button.btn-text', { type: 'button', 'aria-label': 'Show password', 'aria-pressed': 'false', onclick: () => {
+      const shown = input.type === 'text';
+      input.type = shown ? 'password' : 'text';
+      eye.textContent = shown ? 'Show' : 'Hide';
+      eye.setAttribute('aria-pressed', String(!shown));
+    } }, 'Show');
+    return h('div.login-field.secret', h('label', { htmlFor: 'password' }, attrs.label), input, eye);
   };
 
   const google = action('btn', [googleMark(), 'Continue with Google'], say, async () => {
