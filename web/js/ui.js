@@ -227,7 +227,8 @@ export const runtime = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 6
 export function card(media, { caption } = {}) {
   const entry = getEntry(media.id);
   const seen = entry?.status === 'completed' && caption === undefined;
-  return h('a.card', { href: titleHref(media), 'aria-label': [media.title, media.year, seen && 'watched'].filter(Boolean).join(', '), title: media.title },
+  const said = caption?.getAttribute ? caption.getAttribute('aria-label') || caption.textContent : caption; // a rating, a date
+  return h('a.card', { href: titleHref(media), 'aria-label': [media.title, media.year, seen && 'watched', said].filter(Boolean).join(', '), title: media.title },
     h('span.card-art', poster(media), seen && h('span.seen', icon('check')),
       entry && media.type === 'tv' && media.episodes && entry.status === 'watching' ? h('span.card-progress', h('span', { style: { width: `${Math.min(100, (entry.progress / media.episodes) * 100)}%` } })) : null),
     caption != null && h('span.card-caption', caption));
