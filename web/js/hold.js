@@ -24,6 +24,7 @@ document.addEventListener('touchstart', (e) => {
   from = e.touches[0];
   timer = setTimeout(() => {
     held = true;
+    navigator.vibrate?.(10); // a small tick, on phones that have it
     statusPicker(media, link, { onShare: shareable(media.id) && (() => shareLink(media.title, filmLink(media.id))) });
   }, HOLD);
 }, { passive: true });
