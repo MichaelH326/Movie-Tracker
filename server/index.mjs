@@ -15,6 +15,7 @@
 //   /api/match                                  POST: many titles looked up at once (server/find.mjs)
 //   /api/calendar/:code                         a poll's party as a calendar file
 // and /film/:id, /list and /poll/:code, the pages behind shared links (server/open.mjs)
+import { likeness, traits, weight } from '../web/js/similar.js';
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -180,28 +181,17 @@ function search(q, types, typos) {
 }
 
 function recommendations(r) {
-  const genres = JSON.parse(r.genres || '[]');
-  const dirs = (r.director || '').split(', ').filter((d) => d.length > 2);
-  // Candidates: best genre matches (scored in SQL, so popular titles with partial overlap still make the cut)
-  // plus everything by the same director/creator.
-  const byGenre = genres.length ? db.prepare(`
-    SELECT t.*, COUNT(g.genre) AS shared FROM title_genres g JOIN titles t ON t.id = g.title_id
-    WHERE g.genre IN (${genres.map(() => '?').join(',')}) AND t.type = ? AND t.id != ?
-    GROUP BY t.id ORDER BY COUNT(g.genre) * 8 + t.popularity * 0.5 DESC LIMIT 150`).all(...genres, r.type, r.id) : [];
-  const byPerson = dirs.flatMap((d) => db.prepare(`SELECT *, 0 AS shared FROM titles
+  const own = traits(r), kinds = [...own.kinds];
+  // Candidates: the best of what shares a kind (scored in SQL, so popular titles with partial overlap still make the
+  // cut) plus everything by the same director/creator.
+  const byKind = kinds.length ? db.prepare(`
+    SELECT t.* FROM title_genres g JOIN titles t ON t.id = g.title_id
+    WHERE g.genre IN (${kinds.map(() => '?').join(',')}) AND t.type = ? AND t.id != ? GROUP BY t.id
+    ORDER BY SUM(CASE g.genre ${kinds.map((k) => `WHEN ? THEN ${weight(k)}`).join(' ')} END) + t.popularity * 0.6 DESC LIMIT 200`).all(...kinds, r.type, r.id, ...kinds) : [];
+  const byPerson = own.directors.flatMap((d) => db.prepare(`SELECT * FROM titles
     WHERE type = ? AND id != ? AND director LIKE ? ORDER BY popularity DESC LIMIT 15`).all(r.type, r.id, `%${d}%`));
-
-  const seen = new Map();
-  for (const x of [...byGenre, ...byPerson]) if (!seen.has(x.id)) seen.set(x.id, x);
-  const scored = [...seen.values()].map((x) => {
-    const shared = x.shared || JSON.parse(x.genres || '[]').filter((g) => genres.includes(g)).length;
-    // Popularity matters more than it seems: obscure titles share genres with everything.
-    let s = shared * 8 + x.popularity * 0.5;
-    if (dirs.some((d) => (x.director || '').includes(d))) s += 25;
-    if (r.year && x.year) s -= Math.min(10, Math.abs(r.year - x.year) / 3);
-    return [s, x];
-  });
-  return scored.sort((a, b) => b[0] - a[0]).slice(0, 12).map(([, x]) => toMedia(x));
+  const found = new Map([...byKind, ...byPerson].map((x) => [x.id, x]));
+  return [...found.values()].map((x) => [likeness(own, traits(x)), x]).sort((p, q) => q[0] - p[0]).slice(0, 12).map(([, x]) => toMedia(x));
 }
 
 // ---------- routing ----------

@@ -127,9 +127,12 @@ function bio(text) {
 const JOBS = { Screenplay: 'Writer', Music: 'Composer', Cinematography: 'Cinematographer', Editing: 'Editor' };
 const jobOf = (c) => (c.group === 'Acting' ? c.character : c.group === 'Voice' ? (!c.character ? '' : /voice/i.test(c.character) ? c.character : `Voice of ${c.character}`) : JOBS[c.role] || c.role);
 
+// What everyone in a group did, so it doesn't have to stand on each row.
+const USUAL = { Directing: 'Director', Creating: 'Creator', Writing: 'Writer', Production: 'Producer', Music: 'Composer', Camera: 'Cinematographer', Editing: 'Editor' };
+
 function creditRow(c) {
   const m = c.media;
   return h('li', h('a.tr', { href: titleHref(m) }, poster(m, 'xs'),
-    h('span.cell-title', h('span.t', m.title), h('span.muted.small', [c.jobs.length > 1 ? c.jobs.map((j) => j || 'Actor').join(', ') : c.jobs[0], m.type === 'tv' && 'TV'].filter(Boolean).join(' · '))),
+    h('span.cell-title', h('span.t', m.title), h('span.muted.small', [c.jobs.length > 1 ? c.jobs.map((j) => j || 'Actor').join(', ') : c.jobs[0] !== USUAL[c.group] && c.jobs[0], m.type === 'tv' && 'TV'].filter(Boolean).join(' · '))),
     h('span.muted.small.credit-year', getEntry(m.id)?.status === 'completed' && h('span.seen-mark', { role: 'img', 'aria-label': 'Watched' }, icon('check')), m.year || '')));
 }

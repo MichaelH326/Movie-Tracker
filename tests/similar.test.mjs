@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { likeness, traits, WEIGHT } from '../web/js/similar.js';
+
+const film = (title, genres, subgenres, more = {}) => ({ title, genres, subgenres, year: 2000, popularity: 70, ...more });
+
+test('what a film has in common counts, the rarer the more', () => {
+  const superbad = traits(film('Superbad', ['Comedy'], ['Teen', 'Coming-of-Age'], { director: 'Greg Mottola', cast: [{ name: 'Jonah Hill' }] }));
+  const order = [film('The Breakfast Club', ['Comedy', 'Drama'], ['Teen', 'Coming-of-Age']), film('Paul', ['Comedy', 'Science Fiction'], [], { director: 'Greg Mottola' }),
+    film('Shrek', ['Comedy', 'Animation', 'Fantasy'], [], { popularity: 90 })].map((f) => [likeness(superbad, traits(f)), f.title]);
+  assert.deepEqual([...order].sort((a, b) => b[0] - a[0]).map((x) => x[1]), ['The Breakfast Club', 'Paul', 'Shrek']);
+  const row = traits({ genres: '["Comedy"]', subgenres: null, cast_json: '[{"name":"Jonah Hill"}]', director: null, year: 2000, popularity: 70 });
+  assert.equal(likeness(superbad, row), 70 * 0.6 + 6 + 2);
+});
+
+test('the PHP server weighs them the same', () => {
+  const php = readFileSync('web/api/lib.php', 'utf8').match(/const KIND_WEIGHT = \[(.*?)\];/s)[1];
+  assert.deepEqual(Object.fromEntries([...php.matchAll(/'([^']+)' => (\d+)/g)].map((m) => [m[1], Number(m[2])])), WEIGHT);
+});

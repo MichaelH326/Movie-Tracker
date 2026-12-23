@@ -171,24 +171,17 @@ try {
 }
 
 function recommendations(array $r): array {
-  $genres = jdec($r['genres']) ?? [];
-  $dirs = array_values(array_filter(explode(', ', (string)$r['director']), fn($d) => strlen($d) > 2));
-  $byGenre = $genres ? q('SELECT t.*, COUNT(g.genre) AS shared FROM {T}title_genres g JOIN {T}titles t ON t.id = g.title_id
-      WHERE g.genre IN (' . implode(',', array_fill(0, count($genres), '?')) . ') AND t.type = ? AND t.id != ?
-      GROUP BY t.id ORDER BY COUNT(g.genre) * 8 + t.popularity * 0.5 DESC LIMIT 150', array_merge($genres, [$r['type'], $r['id']])) : [];
-  $byPerson = [];
-  foreach ($dirs as $d) $byPerson = array_merge($byPerson, q('SELECT *, 0 AS shared FROM {T}titles WHERE type = ? AND id != ? AND director LIKE ? ORDER BY popularity DESC LIMIT 15',
+  $own = similar_traits($r);
+  $kinds = $own['kinds'];
+  $case = implode(' ', array_map(fn($k) => 'WHEN ? THEN ' . similar_weight($k), $kinds));
+  // The 200 are picked by id first: sorting whole rows takes five times as long.
+  $found = $kinds ? q("SELECT t.* FROM (SELECT p.id FROM (SELECT title_id, SUM(CASE genre $case END) AS shared FROM {T}title_genres
+      WHERE genre IN (" . implode(',', array_fill(0, count($kinds), '?')) . ') GROUP BY title_id) g JOIN {T}titles p ON p.id = g.title_id
+      WHERE p.type = ? AND p.id != ? ORDER BY g.shared + p.popularity * 0.6 DESC LIMIT 200) best JOIN {T}titles t ON t.id = best.id', array_merge($kinds, $kinds, [$r['type'], $r['id']])) : [];
+  foreach ($own['directors'] as $d) $found = array_merge($found, q('SELECT * FROM {T}titles WHERE type = ? AND id != ? AND director LIKE ? ORDER BY popularity DESC LIMIT 15',
     [$r['type'], $r['id'], '%' . addcslashes($d, '%_\\') . '%']));
-  $seen = [];
-  foreach (array_merge($byGenre, $byPerson) as $x) if (!isset($seen[$x['id']])) $seen[$x['id']] = $x;
   $scored = [];
-  foreach ($seen as $x) {
-    $shared = (int)$x['shared'] ?: count(array_intersect(jdec($x['genres']) ?? [], $genres));
-    $s = $shared * 8 + (float)$x['popularity'] * 0.5;
-    foreach ($dirs as $d) if (str_contains((string)$x['director'], $d)) { $s += 25; break; }
-    if ($r['year'] && $x['year']) $s -= min(10, abs((int)$r['year'] - (int)$x['year']) / 3);
-    $scored[] = [$s, $x];
-  }
+  foreach (array_column($found, null, 'id') as $x) $scored[] = [likeness($own, similar_traits($x)), $x];
   usort($scored, fn($a, $b) => $b[0] <=> $a[0]);
   return array_map(fn($p) => to_media($p[1]), array_slice($scored, 0, 12));
 }

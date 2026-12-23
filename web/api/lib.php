@@ -188,6 +188,28 @@ function paged(string $where, array $params, string $order, $page): array {
   return ['items' => array_map('to_media', $rows), 'page' => $p, 'totalPages' => max(1, (int)ceil($total / PAGE_SIZE)), 'total' => $total];
 }
 
+// ---------- more like this ----------
+// The same rules as web/js/similar.js, which explains them: change both.
+const KIND_WEIGHT = ['Drama' => 3, 'Comedy' => 6, 'Thriller' => 6, 'Romance' => 7, 'Action' => 7, 'Crime' => 8, 'History' => 8, 'Adventure' => 8, 'Music' => 9, 'Family' => 9, 'Fantasy' => 10, 'Mystery' => 10, 'Horror' => 12,
+  'War' => 12, 'Science Fiction' => 13, 'Animation' => 14, 'Western' => 14, 'Documentary' => 16];
+function similar_weight(string $kind): int { return KIND_WEIGHT[$kind] ?? 10; }
+function similar_traits(array $r): array {
+  return [
+    'kinds' => array_values(array_unique(array_merge(jdec($r['genres']) ?? [], jdec($r['subgenres']) ?? []))),
+    'directors' => array_values(array_filter(explode(', ', (string)$r['director']), fn($d) => strlen($d) > 2)),
+    'leads' => array_column(array_slice(jdec($r['cast_json']) ?? [], 0, 5), 'name'),
+    'year' => (int)$r['year'], 'popularity' => (float)$r['popularity'], 'rating' => (int)$r['rating'],
+  ];
+}
+function likeness(array $a, array $b): float {
+  $s = $b['popularity'] * 0.6;
+  foreach ($b['kinds'] as $k) $s += in_array($k, $a['kinds'], true) ? similar_weight($k) : -0.4 * similar_weight($k);
+  if (array_intersect($b['directors'], $a['directors'])) $s += 15;
+  $s += 2 * count(array_intersect($b['leads'], $a['leads']));
+  if ($a['rating']) $s -= $b['rating'] ? min(8, abs($a['rating'] - $b['rating']) * 0.2) : 5;
+  return $a['year'] && $b['year'] ? $s - min(10, abs($a['year'] - $b['year']) / 3) : $s;
+}
+
 // ---------- people ----------
 const ROLE_GROUP = [
   'Actor' => 'Acting', 'Voice' => 'Voice', 'Director' => 'Directing', 'Creator' => 'Creating', 'Screenplay' => 'Writing', 'Writer' => 'Writing',

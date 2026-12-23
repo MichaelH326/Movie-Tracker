@@ -5,6 +5,7 @@
 // "auto" picks the Kinora server if one answers (same origin, or the URL in Settings), else TMDB if a key
 // is set, else the demo catalog.
 
+import { likeness, traits } from './similar.js';
 import { getSettings, today } from './store.js';
 import { SEED } from './seed.js';
 import { titleDoc, personDoc, searchDocs, norm as plain } from './match.js';
@@ -438,12 +439,9 @@ const snapshot = {
   async details(id) {
     const t = snap.byId.get(id);
     if (!t) throw new Error('This title isn’t in the bundled catalog. Connect a Kinora server in Settings to see everything.');
-    const dirs = (t.director || '').split(', ').filter(Boolean);
-    const recs = snapList(t.type).filter((x) => x.id !== id).map((x) => {
-      let s = x.genres.filter((g) => t.genres.includes(g)).length * 8 + x.popularity * 0.5;
-      if (dirs.some((d) => (x.director || '').includes(d))) s += 25;
-      return [s, x];
-    }).sort((a, b) => b[0] - a[0]).slice(0, 12).map(([, x]) => snapMedia(x));
+    const own = traits(t);
+    const recs = snapList(t.type).filter((x) => x.id !== id).map((x) => [likeness(own, traits(x)), x])
+      .sort((a, b) => b[0] - a[0]).slice(0, 12).map(([, x]) => snapMedia(x));
     // Rankings within the bundled set (the server computes them over the whole catalog).
     const same = snapList(t.type);
     const rankings = [];
