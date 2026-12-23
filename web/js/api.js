@@ -401,7 +401,7 @@ const snapshot = {
     return pageOf(pick ? pick() : [], page);
   },
   async search(q, types, typos) {
-    snap.docs ||= snap.titles.map((t) => titleDoc(t, [t.director || '', ...(t.cast || []).map((c) => c.name)]));
+    snap.docs ||= snap.titles.map((t) => titleDoc(t, [t.director || '', ...(t.cast || []).map((c) => c.name)], t.also));
     snap.faces ||= [...snapshotPeople().values()].map((p) => personDoc(p, p.score));
     const res = searchDocs(q, snap.docs.filter((d) => types.includes(d.ref.type)), snap.faces, { typos });
     return { ...res, items: res.items.map(snapMedia), people: res.people.map(snapCard) };

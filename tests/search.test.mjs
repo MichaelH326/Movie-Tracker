@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { aliasesOf } from '../scripts/ingest/aliases.mjs';
 import { titleDoc, personDoc, searchDocs, isNameSearch, edits, fit } from '../web/js/match.js';
 
 const snap = JSON.parse(readFileSync(new URL('../web/data/snapshot.json', import.meta.url)));
@@ -51,6 +52,16 @@ test('search: titles named by the words come before people and passing matches',
   assert.equal(first('her'), 'Her');
 });
 
+// Other names a film goes by, which the catalog has and the test needs whatever is in the snapshot.
+const ALSO = { Zootopia: ['Zootropolis', 'Zoomania'], 'Edge of Tomorrow': ['Live Die Repeat'] };
+const also = (t) => ALSO[t.title] || [];
+test('search: a film is found by the other names it goes by', () => {
+  const docs = [...movies, titleDoc({ title: 'Zootopia', year: 2016, popularity: 80 }, [], ['Zootropolis'])];
+  assert.equal(searchDocs('zootropolis', docs).items[0].title, 'Zootopia');
+  assert.equal(searchDocs('zootropolis', docs).close, false);
+  assert.equal(searchDocs('zootropolos', docs).items[0].title, 'Zootopia');
+});
+
 test('search: nonsense and punctuation find nothing', () => {
   for (const q of ['zzzzqq', '!!!', '', '   ']) assert.deepEqual(search(q), { items: [], people: [], close: false }, q);
 });
@@ -64,14 +75,20 @@ test('search: edits counts a swap of neighbours as one', () => {
 const php = spawnSync('php', ['-r', 'exit(extension_loaded("mysqli") && extension_loaded("mbstring") && extension_loaded("intl") ? 0 : 1);']);
 test('search: the PHP API scores every title the same', { skip: php.status !== 0 && 'needs PHP with mysqli, mbstring and intl' }, () => {
   const queries = ['spiderman', 'spider-man', 'godfathr', 'godfather 1972', 'godfather 1973', 'star', 'the star', 'tom hanks', 'leonardo dicapro', 'teh godfather',
-    'shawshenk redemtion', 'wall e', 'et', 'it', 'up', 'amélie', 'fast & furious', 'jwas', 'blade runner 2049', 'miyazki', 'nolan inception', '千と千尋'];
-  const titles = snap.titles.map((t) => ({ id: t.id, title: t.title, original_title: t.originalTitle || null, year: t.year, people: cast(t).join(' ') }));
+    'shawshenk redemtion', 'wall e', 'et', 'it', 'up', 'amélie', 'fast & furious', 'jwas', 'blade runner 2049', 'miyazki', 'nolan inception', '千と千尋', 'zootropolis', 'live die repeat', 'zotropolis'];
+  const titles = snap.titles.map((t) => ({ id: t.id, title: t.title, original_title: t.originalTitle || null, year: t.year, people: cast(t).join(' '), also: also(t) }));
   const run = spawnSync('php', [new URL('./php-fit.php', import.meta.url).pathname], { input: JSON.stringify({ queries, titles }), maxBuffer: 1 << 28, encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr || run.stdout);
   const theirs = JSON.parse(run.stdout);
-  const docs = snap.titles.map((t) => titleDoc(t, cast(t)));
+  const docs = snap.titles.map((t) => titleDoc(t, cast(t), also(t)));
   queries.forEach((q, i) => docs.forEach((d, j) => {
     const f = fit(q, d);
     assert.deepEqual(theirs[i][j], [f.strict, f.close], `“${q}” against ${titles[j].title}`);
   }));
+});
+
+test('aliases: other names, not the same one again', () => {
+  assert.deepEqual(aliasesOf('Zootopia', null, [{ kind: 'de', name: 'Zoomania' }, { kind: 'a', name: 'Zootropolis' }, { kind: 'fr', name: 'Zootopie' }, { kind: 'es', name: 'Zootopia' }]), ['Zootropolis', 'Zoomania', 'Zootopie']);
+  assert.deepEqual(aliasesOf('Spirited Away', '千と千尋の神隠し', [{ kind: 'r', name: 'Sen to Chihiro no Kamikakushi' }, { kind: 'o', name: '千と千尋の神隠し' }]), ['Sen to Chihiro no Kamikakushi']);
+  assert.deepEqual(aliasesOf('Heat', null, [{ kind: 'de', name: 'Heat (Film)' }]), []);
 });

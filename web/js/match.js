@@ -13,6 +13,7 @@ export const lead = (s) => s.replace(/^(the|a|an) (?=.)/, ''); // "godfather" is
 const YEAR = /^(18[89]\d|19\d\d|20[0-4]\d)$/;
 const POP = 0.35;       // popularity (0–100) moves a title at most 35 points
 const EXACT = 88;       // the whole name, as typed
+const OTHER = 10;       // another name it goes by counts a little less than its own
 const STRONG = 60;      // a best score under this is weak enough to look for typos too
 
 /** The words typed, and, if one is a year, a second reading: the other words plus that release year. */
@@ -23,10 +24,11 @@ export function parseQuery(q) {
 }
 const reading = (words) => { const text = lead(words.join(' ')); return { words, text, run: squash(text) }; };
 
-/** One title, ready to match. people: director and cast names. */
-export function titleDoc(t, people = []) {
+/** One title, ready to match. people: director and cast names. also: other names it goes by ("Zootropolis"). */
+export function titleDoc(t, people = [], also = []) {
   const names = [...new Set([norm(t.title), norm(t.originalTitle)].filter(Boolean))];
-  return { ref: t, names, text: ` ${names.join(' ')} ${norm(people.join(' '))} `, year: t.year || 0, popularity: t.popularity || 0 };
+  const others = also.map(norm).filter(Boolean);
+  return { ref: t, names, others, text: ` ${names.join(' ')} ${norm(people.join(' '))} ${others.map((n) => `| ${n} `).join('')}`, year: t.year || 0, popularity: t.popularity || 0 };
 }
 /** One person. score: how popular their work is, used to order equal matches. */
 export const personDoc = (p, score = 0) => ({ ref: p, names: [norm(p.name)], score });
@@ -53,7 +55,7 @@ function nameTier(r, name) {
   return best || (r.words.every((w) => ` ${name}`.includes(` ${w}`)) ? 55 : 0);
 }
 function strictTier(r, doc) {
-  const t = Math.max(0, ...doc.names.map((n) => nameTier(r, n)));
+  const t = Math.max(0, ...doc.names.map((n) => nameTier(r, n)), ...(doc.others || []).map((n) => nameTier(r, n) - OTHER));
   if (t || !doc.text) return t;
   // Director or cast: whole words, though the last may still be half typed.
   if (!r.words.slice(0, -1).every((w) => doc.text.includes(` ${w} `))) return 0;
@@ -126,16 +128,16 @@ function wordsEdits(seen, words, text) {
 }
 function closeTier(seen, r, doc) {
   let t = 0;
-  for (const name of doc.names) {
+  for (const [name, less] of [...doc.names.map((n) => [n, 0]), ...(doc.others || []).map((n) => [n, OTHER])]) {
     const run = squash(lead(name)), k = slack(r.run.length);
     // People aren't matched on half a name here: "se7en" is not Selena.
     if (k && (doc.text || Math.abs(run.length - r.run.length) <= k) && run.length >= r.run.length - k) {
       const whole = Math.abs(run.length - r.run.length) <= k ? edits(r.run, run) : 99;
       const e = Math.min(whole, edits(r.run, run, true));
-      if (e <= k) t = Math.max(t, (whole === e ? 64 : 60) - 6 * e);
+      if (e <= k) t = Math.max(t, (whole === e ? 64 : 60) - 6 * e - less);
     }
     const e = wordsEdits(seen, r.words, name);
-    if (e !== null) t = Math.max(t, 50 - 6 * e);
+    if (e !== null) t = Math.max(t, 50 - 6 * e - less);
   }
   if (t || !doc.text) return Math.max(t, 0);
   const e = wordsEdits(seen, r.words, doc.text);

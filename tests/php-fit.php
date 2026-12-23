@@ -7,7 +7,7 @@ require __DIR__ . '/../web/api/search.php';
 $in = json_decode(stream_get_contents(STDIN), true);
 $docs = array_map(function ($t) {
   $all = norm_text($t['title']) . ' ' . norm_text($t['original_title'] ?? '') . ' ' . norm_text($t['people']);
-  return title_doc($t + ['popularity' => 0, 'search_text' => " $all "]);
+  return title_doc($t + ['popularity' => 0, 'search_text' => " $all " . implode('', array_map(fn($n) => '| ' . norm_text($n) . ' ', $t['also']))]);
 }, $in['titles']);
 echo json_encode(array_map(function ($q) use ($docs) {
   $query = parse_query($q);

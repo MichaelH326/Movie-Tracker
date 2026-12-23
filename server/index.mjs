@@ -176,8 +176,8 @@ let index = null;
 function searchIndex() {
   const version = db.prepare('PRAGMA data_version').get().data_version;
   if (index?.version === version) return index;
-  const titles = db.prepare('SELECT id, type, title, original_title AS originalTitle, year, popularity, director, cast_json FROM titles').all()
-    .map(({ director, cast_json, ...t }) => titleDoc(t, [director || '', ...JSON.parse(cast_json || '[]').slice(0, 6).map((c) => c.name)]));
+  const titles = db.prepare('SELECT id, type, title, original_title AS originalTitle, year, popularity, director, cast_json, json_extract(extra, '$.altTitles') AS also FROM titles').all()
+    .map(({ director, cast_json, also, ...t }) => titleDoc(t, [director || '', ...JSON.parse(cast_json || '[]').slice(0, 6).map((c) => c.name)], JSON.parse(also || '[]')));
   const people = db.prepare('SELECT id, name, score FROM people').all().map((p) => personDoc(p, p.score));
   return (index = { version, titles, people });
 }

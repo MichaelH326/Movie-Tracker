@@ -23,6 +23,7 @@ import { extendedMovies } from './ingest/extended.mjs';
 import { mediaExtras } from './ingest/extras.mjs';
 import { diedLately } from './ingest/people.mjs';
 import { ingestShows, wholeShow } from './ingest/tvmaze.mjs';
+import { addAliases } from './ingest/aliases.mjs';
 import { getJSON, log } from './ingest/http.mjs';
 import { BETWEEN, COLUMNS, esc, rowsOf, inserts, trim } from './mysql-rows.mjs';
 
@@ -104,6 +105,7 @@ async function run(dir) {
   await fillFromInfoboxes(db);
   // Scores, writers, studios, trailers and where to watch. A film is worth having without them.
   await extendedMovies(db).then(() => mediaExtras(db, { showLimit: 0 })).catch((err) => log(`extras: left out (${err.message})`));
+  await addAliases(db).catch((err) => log(`aliases: left out (${err.message})`));
   // TVmaze being down is no reason to go without the films.
   await showsWithNews(db).catch((err) => log(`shows: left as they are (${err.message})`));
   refineGenres(db);

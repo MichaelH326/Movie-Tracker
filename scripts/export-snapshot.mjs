@@ -61,7 +61,7 @@ const titles = [...movies, ...upcoming, ...recent, ...shows, ...extraTitles].map
       website: x.website || undefined, nominations: x.nominations || undefined, who: x.who,
     }).filter(([, v]) => v !== undefined));
     return {
-      trailer: x.trailer || undefined, watch: x.watch?.length ? x.watch : undefined, freeVideo: x.freeVideo || undefined,
+      also: list(x.altTitles, 5), trailer: x.trailer || undefined, watch: x.watch?.length ? x.watch : undefined, freeVideo: x.freeVideo || undefined,
       ext: Object.keys(ext).length ? ext : undefined,
       ratingSource: r.type === 'movie' && r.rating ? (x.reviews?.metacritic != null ? 'Metacritic' : 'Critics') : undefined,
     };

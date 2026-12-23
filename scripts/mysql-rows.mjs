@@ -60,7 +60,7 @@ const compact = (extra) => {
 };
 
 function titleRow(r) {
-  const cast = JSON.parse(r.cast_json || '[]'), { who } = JSON.parse(r.extra || '{}');
+  const cast = JSON.parse(r.cast_json || '[]'), { who, altTitles = [] } = JSON.parse(r.extra || '{}');
   return {
     // Person ids are computed here (Unicode normalisation in PHP varies by host) so cast and crew link reliably.
     ...r, overview: trim(r.overview, 2000), poster: img(r.poster), extra: compact(r.extra),
@@ -68,7 +68,7 @@ function titleRow(r) {
     crew_json: JSON.stringify((r.director || '').split(', ').filter(Boolean)
       .map((name) => ({ name, role: r.type === 'tv' ? 'Creator' : 'Director', personId: personId(name, who) }))),
     search_title: norm(`${r.title} ${r.original_title || ''}`),
-    search_text: norm(`${r.title} ${r.original_title || ''} ${r.director || ''} ${cast.slice(0, 6).map((c) => c.name).join(' ')}`),
+    search_text: norm(`${r.title} ${r.original_title || ''} ${r.director || ''} ${cast.slice(0, 6).map((c) => c.name).join(' ')}`) + altTitles.map((n) => `|${norm(n)}`).join(''), // the names it also goes by, for search.php
   };
 }
 

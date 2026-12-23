@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 const SEARCH_POP = 0.35;
 const SEARCH_EXACT = 88;
+const SEARCH_OTHER = 10;
 const SEARCH_STRONG = 60;
 
 function squash(string $s): string { return str_replace(' ', '', $s); }
@@ -51,6 +52,7 @@ function name_tier(array $r, string $name): int {
 function strict_tier(array $r, array $doc): int {
   $t = 0;
   foreach ($doc['names'] as $n) $t = max($t, name_tier($r, $n));
+  foreach ($doc['others'] ?? [] as $n) $t = max($t, name_tier($r, $n) - SEARCH_OTHER);
   if ($t) return $t;
   $words = $r['words']; $last = array_pop($words);
   foreach ($words as $w) if (!str_contains($doc['text'], " $w ")) return 0;
@@ -120,7 +122,8 @@ function words_edits(array $words, string $text): ?int {
 }
 function close_tier(array $r, array $doc): int {
   $t = 0; $len = mb_strlen($r['run']); $k = slack($len); $bytes = strlen($r['run']);
-  foreach ($doc['names'] as $name) {
+  foreach (array_merge($doc['names'], $doc['others'] ?? []) as $i => $name) {
+    $less = $i < count($doc['names']) ? 0 : SEARCH_OTHER;
     $run = squash(lead($name)); $size = mb_strlen($run);
     if ($k && (isset($doc['text']) || abs($size - $len) <= $k) && $size >= $len - $k) {
       // As above: a cheap check first. Cutting the name at the typed length costs at most $k more edits.
@@ -128,11 +131,11 @@ function close_tier(array $r, array $doc): int {
       if (!$ascii || levenshtein($r['run'], substr($run, 0, $len)) <= 3 * $k) {
         $whole = abs($size - $len) <= $k ? edits($r['run'], $run) : 99;
         $e = min($whole, edits($r['run'], $run, true));
-        if ($e <= $k) $t = max($t, ($whole === $e ? 64 : 60) - 6 * $e);
+        if ($e <= $k) $t = max($t, ($whole === $e ? 64 : 60) - 6 * $e - $less);
       }
     }
     $e = words_edits($r['words'], $name);
-    if ($e !== null) $t = max($t, 50 - 6 * $e);
+    if ($e !== null) $t = max($t, 50 - 6 * $e - $less);
   }
   if ($t || !isset($doc['text'])) return $t;
   $e = words_edits($r['words'], $doc['text']);
@@ -143,7 +146,7 @@ function close_tier(array $r, array $doc): int {
 
 function title_doc(array $r): array {
   $names = array_values(array_unique(array_filter([norm_text($r['title']), norm_text($r['original_title'] ?? '')], fn($n) => $n !== '')));
-  return ['id' => $r['id'], 'names' => $names, 'text' => $r['search_text'], 'year' => (int)$r['year'], 'bonus' => (float)$r['popularity'] * SEARCH_POP];
+  return ['id' => $r['id'], 'names' => $names, 'others' => array_map('trim', array_slice(explode('| ', $r['search_text']), 1)), 'text' => $r['search_text'], 'year' => (int)$r['year'], 'bonus' => (float)$r['popularity'] * SEARCH_POP];
 }
 function person_doc(array $r): array {
   return ['id' => $r['id'], 'names' => [trim($r['search_name'])], 'bonus' => min(19, log(1 + max(0, (float)$r['score']), 2) * 2)];
