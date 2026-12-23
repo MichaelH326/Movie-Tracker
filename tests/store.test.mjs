@@ -27,6 +27,12 @@ test('completing a movie sets finish and start dates', () => {
   assert.equal(e.startedAt, e.finishedAt);
 });
 
+test('a film seen on an unknown day keeps it unknown', () => {
+  store.saveEntry(movie, { status: 'completed' }, { quiet: true, undated: true });
+  assert.equal(store.saveEntry(movie, { score: 80 }).finishedAt, '');
+  assert.equal(store.saveEntry(movie, { finishedAt: '2020-01-02' }).startedAt, '2020-01-02');
+});
+
 test('reaching the last episode completes a show', () => {
   store.updateSettings({ showsEnabled: true });
   store.saveEntry(show, { status: 'watching' });

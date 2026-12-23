@@ -18,20 +18,36 @@ export function listLink(name, ids) {
   const qs = `n=${encodeURIComponent(name)}&f=${ids.map(short).filter(Boolean).slice(0, MOST).join('.')}`;
   return link(`list?${qs}`, `shared?${qs}`);
 }
+export const puzzleLink = () => link('puzzle', 'puzzle');
+
+// Ratings to compare: each is a digit for the score (1 to 9, and a for ten) and the film's number in base 36.
+const MOST_RATINGS = 250;
+/** ratings: a Map of film id → score out of 100. When there are too many, the strongest opinions go along. */
+export function matchLink(name, ratings) {
+  const list = [...ratings].filter(([id, s]) => /^movie:Q\d+$/.test(id) && s > 0).sort((a, b) => Math.abs(b[1] - 60) - Math.abs(a[1] - 60)).slice(0, MOST_RATINGS)
+    .map(([id, s]) => Math.max(1, Math.round(s / 10)).toString(36) + Number(id.slice(7)).toString(36));
+  const qs = `n=${encodeURIComponent(name)}&r=${list.join('.')}`;
+  return link(`match?${qs}`, `match?${qs}`);
+}
+export const readMatch = ({ n = '', r = '' }) => ({
+  name: n.trim().slice(0, 30),
+  ratings: new Map(/^[1-9a][0-9a-z]{1,8}(\.[1-9a][0-9a-z]{1,8})*$/.test(r) ? r.split('.').slice(0, MOST_RATINGS).map((x) => [`movie:Q${parseInt(x.slice(1), 36)}`, parseInt(x[0], 36) * 10]) : []),
+});
+
 /** What a shared list's address holds. */
 export const readList = ({ n = '', f = '' }) => ({
   name: n.trim().slice(0, 60),
   ids: [...new Set(/^t?\d{1,12}(\.t?\d{1,12})*$/.test(f) ? f.split('.').slice(0, MOST).map(long) : [])],
 });
 
-/** Opens the phone's share sheet. On a computer the link is copied, ready to paste. */
-export async function shareLink(title, url) {
+/** Opens the phone's share sheet. `text` goes in the message with the link. On a computer the link is copied, ready to paste. */
+export async function shareLink(title, url, text = '') {
   if (navigator.share && matchMedia('(hover: none)').matches) {
-    try { await navigator.share({ title, url }); return; } catch (err) { if (err.name === 'AbortError') return; }
+    try { await navigator.share(text ? { text: `${text}\n${url}` } : { title, url }); return; } catch (err) { if (err.name === 'AbortError') return; }
   }
   try {
-    await navigator.clipboard.writeText(url);
-    toast('Link copied');
+    await navigator.clipboard.writeText(text ? `${text}\n${url}` : url);
+    toast(text ? 'Copied, ready to paste' : 'Link copied');
   } catch { showLink(title, url); } // not allowed here: it can still be copied by hand
 }
 function showLink(title, url) {

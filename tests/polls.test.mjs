@@ -2,6 +2,9 @@
 // tests/sync.test.mjs describes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { openPolls } from '../server/polls.mjs';
 import { openPage } from '../server/open.mjs';
 
@@ -28,7 +31,7 @@ for (const [name, ask] of servers) {
     await ask({ action: 'vote', code, voter: ana, picks: films.slice(0, 2) });
     await ask({ action: 'vote', code, voter: ben, picks: [films[2], 'movie:Q1'] }); // one that isn't in the poll
     const [, p] = await ask({ action: 'vote', code, voter: ana, picks: [films[1]] });
-    assert.deepEqual(p, { code, name: 'Movie night 🎬', open: true, films, counts: [0, 1, 1], voters: 2, mine: [films[1]] }, 'totals, and nobody else’s vote');
+    assert.deepEqual(p, { code, name: 'Movie night 🎬', starts: '', open: true, films, counts: [0, 1, 1], voters: 2, mine: [films[1]] }, 'totals, and nobody else’s vote');
     assert.equal((await ask({ action: 'get', code, voter: 'someoneelse12345' }))[1].mine, null);
     assert.ok(!JSON.stringify(p).includes(ben) && !JSON.stringify(p).includes(key), 'secrets stay on the server');
 
@@ -57,6 +60,34 @@ for (const [name, ask] of servers) {
     assert.deepEqual(await ask({ action: 'vote', code, voter: ben, picks: [] }), [409, { error: 'full' }]);
   });
 }
+
+test('Node and PHP: a party with a time comes as a calendar file', async () => {
+  const name = 'Zoë’s party; films, snacks and a name to be folded';
+  const seen = [];
+  for (const [server, ask] of servers) {
+    for (const starts of ['tomorrow', '2026-02-30T10:00Z', '2026-12-31 19:30', 5]) assert.equal((await ask({ action: 'create', name, starts, films }))[0], 400, String(starts));
+    const [, p] = await ask({ action: 'create', name, starts: '2026-12-31T19:30Z', films });
+    assert.equal(p.starts, '2026-12-31T19:30Z');
+    const file = server === 'Node' ? node.calendar(p.code, 'kinora.example') : await (await fetch(process.env.KINORA_POLL_URL.replace(/poll$/, `calendar/${p.code}`))).text();
+    assert.ok(file.split('\r\n').every((l) => Buffer.byteLength(l) <= 75));
+    const lines = file.replaceAll('\r\n ', '').split('\r\n');
+    assert.ok(lines.includes('DTSTART:20261231T193000Z') && lines.includes('DTEND:20261231T223000Z'));
+    assert.ok(lines.includes('SUMMARY:Zoë’s party\\; films\\, snacks and a name to be folded'), file);
+    seen.push(lines.map((l) => l.replace(/^(UID|DTSTAMP|URL):.*/, '$1')).join());
+    const [, none] = await ask({ action: 'create', name, films });
+    if (server === 'Node') assert.equal(node.calendar(none.code, 'x'), null);
+  }
+  assert.ok(seen.every((x) => x === seen[0]));
+});
+
+test('polls made before they had a time still open', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const path = join(mkdtempSync(join(tmpdir(), 'kinora-polls-')), 'polls.db');
+  const old = new DatabaseSync(path);
+  old.exec("CREATE TABLE polls (code TEXT PRIMARY KEY, secret TEXT NOT NULL, name TEXT NOT NULL, is_open INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL); INSERT INTO polls VALUES ('ABCD2345', 'x', 'Old', 1, 1)");
+  old.close();
+  assert.equal(openPolls(path).read('ABCD2345').starts, '');
+});
 
 test('a shared link shows its film in a preview, and nothing in it can run', () => {
   const titles = (ids) => ids.map((id) => ({ title: id === 'movie:Q1' ? 'A "<b>" film' : 'Heat', year: 1995, overview: 'x'.repeat(400), poster: 'https://upload.wikimedia.org/a.png' }));

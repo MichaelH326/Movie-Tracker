@@ -12,6 +12,7 @@
 //   /api/find/imdb/:tt
 //   /api/sync                                   POST: synced libraries (server/sync.mjs)
 //   /api/poll                                   POST: party polls (server/polls.mjs)
+//   /api/calendar/:code                         a poll's party as a calendar file
 // and /film/:id, /list and /poll/:code, the pages behind shared links (server/open.mjs)
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -316,6 +317,12 @@ createServer(async (req, res) => {
   if (shared) {
     const titles = (ids) => ids.map((id) => db.prepare('SELECT title, year, overview, description, poster FROM titles WHERE id = ?').get(id)).filter(Boolean);
     return send(res, 200, openPage(shared[1], url.searchParams, { titles, poll: polls.read }), { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+  }
+
+  const party = url.pathname.match(/^\/api\/calendar\/([0-9A-HJKMNP-TV-Z]{8})$/);
+  if (party) {
+    const file = polls.calendar(party[1], /^[\w.:-]+$/.test(req.headers.host || '') ? req.headers.host : 'kinora');
+    return file ? send(res, 200, file, { 'content-type': 'text/calendar; charset=utf-8', 'content-disposition': 'inline; filename="movie-night.ics"', 'cache-control': 'no-cache' }) : send(res, 404, '{"error":"unknown"}', { 'content-type': 'application/json' });
   }
 
   if (url.pathname.startsWith('/api/')) {

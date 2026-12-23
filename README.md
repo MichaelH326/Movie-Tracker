@@ -19,7 +19,12 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Score formats**: 10 point, 10 point decimal, 100 point or 5 stars. Scores are stored precisely, so switching formats loses nothing.
 - **Home**: your next films in a carousel, then rows: From people you follow, For you, Trending, New releases, Coming soon, Top rated and Award winners.
 - **Pick for me**: one film for tonight from your list, by length and mood (`#/tonight`).
-- **Party polls**: choose some films, send the link, and everyone taps what they'd be happy to watch. Votes are anonymous: only totals are shown, and guests need no name or account. Polls are deleted after 60 days.
+- **Fast start**: tap the well-known films you've seen, and they're in your library, without a date (`#/start`).
+- **Checklists**: every Best Picture, Best Animated Feature and Best International Feature winner to tick off, and the Top 100 (`#/checklists`).
+- **Daily puzzle**: guess the film from a blurred poster in six tries. Everyone gets the same film, and the score can be shared (`#/puzzle`).
+- **Taste match**: send your film ratings as a link. Your friend sees how well you match, what you both love and where you disagree. The ratings are only in the link, never on the server (`#/match`).
+- **On this day**: Home shows a film you watched on this date in an earlier year.
+- **Party polls**: choose some films, set a day and time if you like (guests can add it to their calendar), send the link, and everyone taps what they'd be happy to watch. Votes are anonymous: only totals are shown, and guests need no name or account. Polls are deleted after 60 days.
 - **Follow people**: follow a director or actor, and their new and upcoming films show on Home as the catalog gets them.
 - **Series**: film series in order, with how far you are, and one button to plan the rest (`#/series`).
 - **Sharing**: a film from its "…" menu, or a list from the library's filter button. The links open without an account, and show a poster in messaging apps that the host lets through.
@@ -132,6 +137,7 @@ npm run ingest -- --wikipedia                         # fill in missing summarie
 npm run ingest -- --posters                           # free posters linked from Wikidata
 npm run snapshot                                      # refresh web/data/snapshot.json
 node scripts/series.mjs                               # refresh web/data/series.json, the film series
+node scripts/lists.mjs                                # refresh the Oscar checklists (also after each ceremony) and add daily puzzles
 ```
 
 Set `KINORA_CONTACT` to a URL or email address of your own so the APIs' operators can reach you, as Wikimedia's user-agent policy asks. Behind an HTTPS proxy, run with `NODE_USE_ENV_PROXY=1`.
@@ -149,7 +155,8 @@ The server (`server/index.mjs`, no dependencies, Node ≥ 22.13 for built-in SQL
 | `GET /api/title/:id` | Full record, recommendations, external links, attribution |
 | `GET /api/find/imdb/:tt` | IMDb ID → title (used by the extension's IMDb button) |
 | `POST /api/poll` | Party polls: `create`, `get`, `vote`, `add`, `open` and `delete`, described in `web/api/poll.php` (`server/polls.mjs` for Node) |
-| `GET /film/:id`, `/poll/:code`, `/list?n=&f=` | Shared links: a page with a name and poster for link previews, which then opens the app (`web/api/open.php`, `server/open.mjs`) |
+| `GET /api/calendar/:code` | A poll's party as a calendar file |
+| `GET /film/:id`, `/poll/:code`, `/list?n=&f=`, `/match?n=&r=`, `/puzzle` | Shared links: a page with a name and poster for link previews, which then opens the app (`web/api/open.php`, `server/open.mjs`) |
 | `POST /api/sync` | Synced libraries: `create`, `pull`, `push` and `delete`, described in `web/api/sync.php` |
 
 ### How the app picks a catalog

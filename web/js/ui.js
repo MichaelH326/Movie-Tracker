@@ -338,7 +338,7 @@ export function errorBox(err) {
 
 /** Library and Stats before anything is saved: what the page will hold, and the ways to fill it. */
 export const emptyLibrary = (text) => emptyState(text,
-  h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:search')) }, 'Add a movie'),
+  h('a.btn', { href: '#/start' }, 'Add films you’ve seen'),
   h('a.btn-ghost', { href: '#/settings?at=import' }, 'Import from Letterboxd or IMDb'));
 
 // ---------- toast ----------
@@ -433,7 +433,7 @@ export function entryEditor(media, { onDone } = {}) {
   function setStatus(status) {
     draft.status = statusSel.value = status;
     const done = status === 'completed', date = finished.querySelector('input');
-    if (done && !draft.finishedAt) date.value = draft.finishedAt = today();
+    if (done && !draft.finishedAt && existing?.status !== 'completed') date.value = draft.finishedAt = today();
     else if (!done && !existing?.finishedAt) date.value = draft.finishedAt = '';
     started.hidden = !(status === 'watching' || status === 'paused' || (isTv && status !== 'planning') || (draft.startedAt && draft.startedAt !== draft.finishedAt));
     finished.hidden = !(done || draft.finishedAt);

@@ -4,57 +4,11 @@
 // Writes web/data/series.json: [[id, name, [film, …]], …], best known first, with "movie:Q" left off the films.
 // Run it after a new catalog is exported, and commit the result.
 //   node scripts/series.mjs
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+import { writeFileSync } from 'node:fs';
+import { ask, q, films } from './film-data.mjs';
 
 const OUT = 'web/data/series.json';
 const FILM_SERIES = '?s wdt:P31/wdt:P279* wd:Q24856 .';
-async function ask(query, tries = 4) {
-  const res = await fetch(`https://query.wikidata.org/sparql?query=${encodeURIComponent(query)}`,
-    { headers: { accept: 'application/sparql-results+json', 'user-agent': 'KinoraCatalog/0.2 (https://github.com/MichaelH326/Movie-Tracker)' } });
-  if (res.status === 429 && tries > 1) { // asked too often: it says how long to wait
-    await new Promise((done) => { setTimeout(done, 1000 * Math.min(90, Number(res.headers.get('retry-after')) || 15)); });
-    return ask(query, tries - 1);
-  }
-  if (!res.ok) throw new Error(`Wikidata answered ${res.status}`);
-  return (await res.json()).results.bindings;
-}
-const q = (v) => v.value.split('/').pop();
-
-// ---------- the catalog's films: id → { date, popularity } ----------
-/** The values of one "(…)" row of an INSERT, from where it opens. Quotes are escaped with a backslash (export-mysql.mjs). */
-function rowAt(sql, i) {
-  const out = [];
-  while (sql[i] !== ')') {
-    i++;
-    if (sql[i] === "'") {
-      let j = i + 1;
-      while (sql[j] !== "'") j += sql[j] === '\\' ? 2 : 1;
-      out.push(sql.slice(i + 1, j));
-      i = j + 1;
-    } else {
-      let j = i;
-      while (sql[j] !== ',' && sql[j] !== ')') j++;
-      out.push(sql.slice(i, j));
-      i = j;
-    }
-  }
-  return out;
-}
-const films = new Map();
-for (const f of readdirSync('catalog/mysql').filter((x) => x.endsWith('.gz')).sort()) {
-  const sql = gunzipSync(readFileSync(`catalog/mysql/${f}`)).toString();
-  for (const part of sql.split('\n--;;\n')) {
-    const head = part.match(/^INSERT IGNORE INTO \{P\}titles \(([^)]*)\) VALUES\n/);
-    if (!head) continue;
-    const at = Object.fromEntries(head[1].split(', ').map((name, i) => [name, i]));
-    for (const m of part.matchAll(/(?<=^|\n)\('movie:/g)) {
-      const r = rowAt(part, m.index);
-      films.set(r[at.id].slice(6), { date: r[at.date] === 'NULL' ? '9999' : r[at.date], popularity: Number(r[at.popularity]) });
-    }
-  }
-}
-
 // ---------- Wikidata ----------
 const members = await ask(`SELECT ?s ?f WHERE { ${FILM_SERIES} ?f wdt:P179 ?s }`);
 const parts = await ask(`SELECT ?s ?f WHERE { ${FILM_SERIES} ?s wdt:P527 ?f }`);

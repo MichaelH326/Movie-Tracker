@@ -1,8 +1,8 @@
 // The page behind a shared link, for the Node server: the same as web/api/open.php, where it's described.
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-export const SHARED_LINK = /^\/(film\/[A-Za-z0-9]+|poll\/[A-Z0-9]+|list)\/?$/;
+export const SHARED_LINK = /^\/(film\/[A-Za-z0-9]+|poll\/[A-Z0-9]+|list|match|puzzle)\/?$/;
 
-/** path: "film/Q1", "list" or "poll/CODE". titles(ids) gives rows in that order; poll(code) a poll or null. */
+/** path: "film/Q1", "list", "poll/CODE", "match" or "puzzle". titles(ids) gives rows in that order; poll(code) a poll or null. */
 export function openPage(path, query, { titles, poll }) {
   let title = 'Kinora', about = 'Keep track of the movies you watch.', image = '', to = '/';
   const first = (ids) => {
@@ -31,6 +31,15 @@ export function openPage(path, query, { titles, poll }) {
       title = `${p.name}: vote on what to watch`;
       about = names;
     }
+  } else if (path === 'puzzle') {
+    to = '/#/puzzle';
+    title = 'Guess today’s film';
+    about = 'One blurred poster, six guesses. A new film every day.';
+  } else if (path === 'match') {
+    const name = (query.get('n') || '').trim().slice(0, 30), r = /^[1-9a][0-9a-z]{1,8}(\.[1-9a][0-9a-z]{1,8}){0,249}$/.test(query.get('r') || '') ? query.get('r') : '';
+    to = `/#/match?n=${encodeURIComponent(name)}&r=${r}`;
+    title = name ? `Do you and ${name} like the same films?` : 'Do we like the same films?';
+    about = 'Compare your film ratings on Kinora. No account needed.';
   }
   if (about.length > 200) about = `${about.slice(0, 199)}…`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title><meta name="robots" content="noindex"><meta name="description" content="${esc(about)}">`

@@ -78,7 +78,7 @@ async function start() {
   const type = getSettings().showsEnabled ? [['#/browse?type=tv', 'Shows']] : [];
   const root = h('div.page.explore', h('h1.sr-only', 'Search'),
     h('nav.pills', { 'aria-label': 'Look around' }, [
-      ['#/genres', 'Genres'], ['#/top', 'Top 100'], ['#/series', 'Series'], ['#/people', 'People'], ...type,
+      ['#/genres', 'Genres'], ['#/top', 'Top 100'], ['#/checklists', 'Checklists'], ['#/series', 'Series'], ['#/people', 'People'], ['#/puzzle', 'Daily puzzle'], ...type,
       ...sectionsFor('movie').filter((s) => s.key !== 'popular').map((s) => [`#/browse?section=${s.key}`, s.title]),
       ['#/browse', 'All movies'],
     ].map(([href, label]) => h('a.pill', { href }, label))));

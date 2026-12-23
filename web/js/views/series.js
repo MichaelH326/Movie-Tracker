@@ -28,7 +28,7 @@ export async function seriesView({ params: [id] }) {
     coming.length > 0 && h('section.shelf', h('header.shelf-head', h('h2', 'Coming')), h('div.grid.captioned', coming.map((m) => captioned(m, m.year)))));
 }
 /** The year under a poster that keeps its tick. */
-const captioned = (m, text) => { const c = card(m); c.append(h('span.card-caption', text || '')); return c; };
+export const captioned = (m, text) => { const c = card(m); c.append(h('span.card-caption', text || '')); return c; };
 
 function plan(films) {
   const undo = batch(() => films.map((m) => undoable(m.id, () => saveEntry(m, { status: 'planning' }, { quiet: true }))));

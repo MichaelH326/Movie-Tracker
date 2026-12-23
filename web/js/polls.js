@@ -51,8 +51,8 @@ async function ask(body) {
   return out;
 }
 
-export async function createPoll({ name, films }) {
-  const poll = await ask({ action: 'create', name, films });
+export async function createPoll({ name, starts, films }) {
+  const poll = await ask({ action: 'create', name, starts, films });
   keep(poll, poll.key);
   return poll;
 }
@@ -72,3 +72,10 @@ export async function deletePoll(code) {
 /** Most votes first; the order they were put in settles a tie. */
 export const tally = (poll) => poll.films.map((id, i) => ({ id, i, n: poll.counts[i] }))
   .sort((a, b) => b.n - a.n || a.i - b.i);
+
+/** The party in someone's calendar: Google's own page, filled in, or a file that any other calendar opens. */
+export function calendars(poll, url) {
+  const at = (ms) => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, ''), start = Date.parse(poll.starts);
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: poll.name, dates: `${at(start)}/${at(start + 3 * 36e5)}`, details: url });
+  return { google: `https://calendar.google.com/calendar/render?${q}`, file: `${serverBase()}/api/calendar/${poll.code}` };
+}
