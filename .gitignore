@@ -5,6 +5,7 @@ extension/app/
 data/*.db
 data/*.db-*
 data/films-list.json
+data/summaries.json
 dist/
 web/api/config.php
 web/api/data/*

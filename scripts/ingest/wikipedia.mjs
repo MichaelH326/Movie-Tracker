@@ -23,6 +23,38 @@ function commonsFile(url) {
   return decodeURIComponent(i >= 0 ? parts[i + 3] : parts[parts.length - 1]);
 }
 
+/** The first lines that make up whole sentences: some articles break a line in the middle of one. */
+function firstParagraph(text) {
+  let out = '';
+  for (const line of text.split('\n').map((x) => x.trim()).filter(Boolean)) {
+    if (/^See also\b/.test(line)) continue;
+    out = `${out} ${line}`.trim();
+    if (out.length > 60 && /[.!?]["”’)]*$/.test(out)) break;
+  }
+  return out;
+}
+
+/**
+ * The first paragraphs of up to 20 articles in one request: article → { overview, url }, or null for one without a usable
+ * text. For many titles at once; the pages summaryOf() asks for come one by one.
+ */
+export async function summariesOf(articles) {
+  const params = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', redirects: '1', prop: 'extracts|description|info|pageprops',
+    inprop: 'url', ppprop: 'disambiguation', exintro: '1', explaintext: '1', exlimit: '20', titles: articles.join('|') });
+  const { query } = await getJSON(`${API}?${params}`, { retries: 6 });
+  const led = new Map([...(query.normalized || []), ...(query.redirects || [])].map((x) => [x.from, x.to]));
+  const pages = new Map(query.pages.map((p) => [p.title, p]));
+  return new Map(articles.map((article) => {
+    let name = article;
+    for (let i = 0; led.has(name) && i < 3; i++) name = led.get(name);
+    const p = pages.get(name);
+    // Without the brackets after the name, which hold its pronunciation or its original language, and what plain text leaves empty.
+    const overview = clean(firstParagraph(p?.extract || '')).replace(/ ?\([\s,;]*\)/g, '')
+      .replace(/^([^.()]{1,120}?) \((?:[^()]|\([^()]*\))*\)(?=,? (?:is|was|are|also|or|and)\b)/, '$1');
+    return [article, overview && !p.pageprops && !aboutMore(p) ? { overview, url: p.fullurl } : null];
+  }));
+}
+
 // Most popular first, so an interrupted or limited run still covers what people browse. Resumable: only
 // titles without an overview are fetched.
 // Summaries written before a release ("is an upcoming film", "will be released") go stale once it's out.
@@ -30,6 +62,14 @@ const STALE = "(overview LIKE '%upcoming%' OR overview LIKE '%scheduled to be re
 
 /** A film that's only announced may lead to the article about its whole series, which says little about the film. */
 const aboutMore = (s) => /\b(franchise|film series|trilogy)\b/i.test(s.description || '');
+
+/** An article's first paragraph and its image if that's on Commons: { overview, url, file, image }. Null without a usable one. */
+export async function summaryOf(article) {
+  const s = await getJSON(REST + encodeURIComponent(article.replace(/ /g, '_')), { paceKey: 'en.wikipedia.org/rest', retries: 6 });
+  if (!s || s.type === 'disambiguation' || !s.extract || aboutMore(s)) return null;
+  const file = commonsFile(s.originalimage?.source || s.thumbnail?.source);
+  return { overview: clean(s.extract), url: s.content_urls?.desktop?.page, file, image: file ? s.thumbnail?.source : null };
+}
 
 export async function enrichFromWikipedia(db, { concurrency = 4, limit = Infinity, stale = false } = {}) {
   const rows = (stale
@@ -43,11 +83,8 @@ export async function enrichFromWikipedia(db, { concurrency = 4, limit = Infinit
     while (next < rows.length) {
       const r = rows[next++];
       try {
-        const s = await getJSON(REST + encodeURIComponent(r.enwiki.replace(/ /g, '_')), { paceKey: 'en.wikipedia.org/rest', retries: 6 });
-        if (s && s.type !== 'disambiguation' && s.extract && !aboutMore(s)) {
-          const file = commonsFile(s.originalimage?.source || s.thumbnail?.source);
-          found.push({ id: r.id, overview: clean(s.extract), url: s.content_urls?.desktop?.page, file, image: file ? s.thumbnail?.source : null });
-        }
+        const s = await summaryOf(r.enwiki);
+        if (s) found.push({ id: r.id, ...s });
       } catch (err) {
         log(`  wikipedia: skipped ${r.enwiki} (${err.message.slice(0, 60)})`);
       }
