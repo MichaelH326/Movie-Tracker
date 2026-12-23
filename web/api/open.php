@@ -160,6 +160,7 @@ function open_html(string $path, string $route, array $p): string {
   $t = preg_replace_callback('#<!--about-->.*<!--/about-->#s', fn() => $head, $t);
   // The files are named from the top of the site, and this page is a level down.
   $t = preg_replace_callback('#(<(?:link|script)\b[^>]*? (?:href|src)=")(?!/|https?:)#', fn($m) => $m[1] . '/', $t);
+  $t = preg_replace('#(url\(["\']?)fonts/#', '$1/fonts/', $t); // the styles are in the page (scripts/build-site.mjs)
   return str_replace('<div id="app"></div>', $body, $t);
 }
 
