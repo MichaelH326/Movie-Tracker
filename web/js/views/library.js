@@ -69,8 +69,9 @@ export default async function library({ query }) {
   const filterInput = h('input', { type: 'search', placeholder: 'Find in library', 'aria-label': 'Find in library by title, director or note', value: query.q || '', dataset: { focusKey: 'find' } });
   const listHost = h('div.lib-list');
 
-  /** By month for what you've watched, otherwise as one list. */
+  /** By month for what you've watched. Shows with nothing new to see come after those you're in the middle of. */
   function groupsOf(items) {
+    if (status === 'watching') return [{ items: items.filter((e) => !caughtUp(e)) }, { title: 'Caught up', items: items.filter(caughtUp) }].filter((g) => g.items.length);
     if (sort !== 'watched') return [{ items }];
     const months = new Map();
     for (const e of items) {
@@ -188,7 +189,7 @@ function openFilters({ share, all, status, sort, view, genre, query, settings, l
 }
 
 /** "3 of 62", under a show you're partway through. */
-const seenSoFar = (e) => (e.media.type === 'tv' && e.status === 'watching' && e.media.episodes ? caughtUp(e) ? 'Caught up' : `${e.progress} of ${e.media.episodes}` : '');
+const seenSoFar = (e) => (e.media.type === 'tv' && e.status === 'watching' && e.media.episodes ? `${e.progress} of ${e.media.episodes}` : '');
 /** Your rating as it stands under a poster or at the end of a row. */
 function yourScore(e) {
   if (!e.score) return '';
