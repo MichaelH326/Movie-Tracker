@@ -31,8 +31,8 @@ const sorters = {
   year: (a, b) => (b.media.year || 0) - (a.media.year || 0) || byName(a, b),
   oldest: (a, b) => (a.media.year || Infinity) - (b.media.year || Infinity) || byName(a, b),
 };
-// Your highest rated first in Watched, elsewhere the latest you saw or added, until you choose for a list.
-const defaultSort = (status) => getDevice().sorts?.[status] || (status === 'completed' ? 'score' : 'watched');
+// Your highest rated first, and what you plan by the latest added, until you choose for a list.
+const defaultSort = (status) => getDevice().sorts?.[status] || (status === 'planning' ? 'watched' : 'score');
 
 let finding = false; // the find field stays away until asked for
 

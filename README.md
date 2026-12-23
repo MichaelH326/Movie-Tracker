@@ -14,7 +14,7 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 
 ## Features
 
-- **Library**: posters under Plan to watch and Watched, with your rating below each. Watched starts with your highest rated. A menu beside the tabs sorts each list by date, rating, length, release year or title. Watching, On hold, Dropped, favorites, genres and a list view are behind the filter button.
+- **Library**: posters under Plan to watch and Watched, with your rating below each. Your highest rated come first. A menu beside the tabs sorts each list by date, rating, length, release year or title. Watching, On hold, Dropped, favorites, genres and a list view are behind the filter button.
 - **Entries**: status, score, episode progress, start and finish dates (filled in automatically), rewatch count, private notes and favourite.
 - **Score formats**: 10 point, 10 point decimal, 100 point or 5 stars. Scores are stored precisely, so switching formats loses nothing.
 - **Home**: your next films in a carousel, then rows: From people you follow, For you, Trending, New releases, Coming soon, Top rated and Award winners.
