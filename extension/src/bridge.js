@@ -46,9 +46,10 @@ const does = {
       if (turnedOn) store.updateSettings({ showsEnabled: true }); // or what they just added would be nowhere to be seen
       return applyWatch(store, { ...where, media: full, s, e, n: episodeNumber(full, s, e) });
     }));
-    return { before, entry, turnedOn };
+    return { before, entry, turnedOn, scores: store.getSettings().scoreFormat };
   },
   undo({ id, before }) { change(() => putBack(store, id, before)); },
+  rate({ id, score }) { change(() => { const e = store.getEntry(id); if (e) store.saveEntry(e.media, { score }); }); },
   set({ media, status }) { return change(() => store.saveEntry(media, { status })); },
   bump({ id }) { change(() => store.bumpProgress(id, 1)); return store.getEntry(id); },
   library() {

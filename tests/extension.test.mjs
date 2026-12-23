@@ -43,6 +43,20 @@ test('clues: structured data, player labels, page titles', () => {
   assert.equal(readClues(page({ path: '/film/the-third-man-1949' })).names[0].text, 'the third man 1949');
 });
 
+test('clues: how real players and sites dress up a name', () => {
+  const first = (more) => { const c = readClues(page(more)); return [c.names[0]?.text, c.s, c.e]; };
+  assert.deepEqual(first({ host: 'www.netflix.com', title: 'Netflix', player: ['Stranger Things', 'Stranger Things E3 Chapter Three'] }), ['Stranger Things', 1, 3]);
+  assert.deepEqual(first({ host: 'www.netflix.com', title: 'Netflix', labels: ['The Crown', 'S3:E2 Margaretology'] }), ['The Crown', 3, 2]);
+  assert.deepEqual(first({ host: 'www.primevideo.com', title: 'Prime Video: Fargo' }), ['Fargo', 0, 0]);
+  assert.deepEqual(first({ host: 'app.plex.tv', title: '▶ Breaking Bad - S1 · E2' }), ['Breaking Bad', 1, 2]);
+  assert.deepEqual(first({ host: 'www.youtube.com', title: '(3) NIGHT OF THE LIVING DEAD | Full Movie | Horror - YouTube' }).slice(1), [0, 0]);
+  const has = (more, text) => assert.ok(readClues(page(more)).names.some((n) => n.text === text), text);
+  has({ host: 'www.youtube.com', title: '(3) NIGHT OF THE LIVING DEAD | Full Movie | Horror - YouTube' }, 'NIGHT OF THE LIVING DEAD');
+  has({ player: ['Marvel Studios’ Avengers: Endgame'] }, 'Avengers: Endgame');
+  has({ player: ['Alien (Director’s Cut)'] }, 'Alien');
+  has({ player: ['Spider-Man™: Into the Spider-Verse'] }, 'Spider-Man: Into the Spider-Verse');
+});
+
 test('a page that lists many films, or only names itself, gives no clue', () => {
   const list = JSON.stringify([{ '@type': 'Movie', name: 'Dune' }, { '@type': 'Movie', name: 'Heat' }]);
   assert.deepEqual(readClues(page({ title: 'Example', ld: [list, 'not json {'] })).names, []);
@@ -121,7 +135,7 @@ test('episodes count across seasons, and the last one completes the show', () =>
   assert.equal(episodeNumber({}, 3, 1), 0);
   assert.deepEqual(nextEpisode(show, 3), { s: 2, e: 1 });
   applyWatch(store, { media: show, n: 4, s: 2, e: 1, at: 600, of: 1800 });
-  assert.deepEqual([store.getEntry(show.id).progress, store.getEntry(show.id).resume.e], [0, 1]);
+  assert.deepEqual([store.getEntry(show.id).progress, store.getEntry(show.id).resume.e], [3, 1]); // the three before it
   applyWatch(store, { media: show, n: 4, s: 2, e: 1, finished: true });
   assert.deepEqual([store.getEntry(show.id).progress, store.getEntry(show.id).resume], [4, undefined]);
   applyWatch(store, { media: show, n: 2, s: 1, e: 2, finished: true }); // an old episode again

@@ -17,7 +17,7 @@ export function lengthFit(media, minutes) {
  */
 export async function pick(clues, search, minutes) {
   const options = new Map();
-  for (const name of clues.names.slice(0, 5)) {
+  for (const name of clues.names.slice(0, 6)) {
     const items = await search(name.text);
     const same = items.filter((m) => plain(m.title) === plain(name.text) || (m.originalTitle && plain(m.originalTitle) === plain(name.text)));
     // "Dune 2021": the year is part of the words, and search has read it as one.

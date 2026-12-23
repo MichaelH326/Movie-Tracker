@@ -1,5 +1,6 @@
 // The questions and answers about the video in a tab, as shown on the card over the page and at the top of the popup.
-import { h, icon, poster, metaLine } from '../../web/js/ui.js';
+import { h, icon, poster, metaLine, ratingScale } from '../../web/js/ui.js';
+import { getSettings, updateSettings, formatScore } from '../../web/js/store.js';
 
 async function send(message) {
   const res = await chrome.runtime.sendMessage(message);
@@ -80,7 +81,9 @@ export function askView(host, { tabId, inPopup = false, onChange = () => {} }) {
       if (!inPopup && w.card === 'finish') body = h('div', head('Did you finish it?'), film(w.media, episodeName(w) || metaLine(w.media)), h('div.a-actions', button('btn', 'Mark as watched', () => answer('finished')), button('btn-ghost', 'Not yet', () => answer('shut'))));
       else if (!inPopup) {
         const done = w.card === 'done';
-        body = h('div.a-said', film(w.media, w.waits && !done ? 'Kinora can’t be reached. This is saved once it can.' : done ? (episodeName(w) ? `${episodeName(w)} watched` : 'Marked as watched') : w.turnedOn ? 'Tracking. Shows are now on in Kinora.' : ['Tracking', episodeName(w)].filter(Boolean).join(' ')), undo);
+        if (w.rate && w.rate !== getSettings().scoreFormat) updateSettings({ scoreFormat: w.rate }); // the scale they use in Kinora
+        body = h('div', h('div.a-said', film(w.media, w.waits && !done ? 'Kinora can’t be reached. This is saved once it can.' : done ? [episodeName(w) ? `${episodeName(w)} watched` : 'Marked as watched', w.rated && formatScore(w.rated)].filter(Boolean).join(' · ') : w.turnedOn ? 'Tracking. Shows are now on in Kinora.' : ['Tracking', episodeName(w)].filter(Boolean).join(' ')), undo),
+          done && w.rate && h('div.a-rate', ratingScale(0, (score) => score && answer('rate', { score }))));
       } else {
         body = h('div', film(w.media, [episodeName(w), w.done ? 'Watched' : `${clock(w.at)} of ${clock(w.of)}`].filter(Boolean).join(' · ')),
           h('div.a-bar', h('span', { style: { width: `${Math.min(100, (w.at / w.of) * 100)}%` } })),
@@ -88,7 +91,8 @@ export function askView(host, { tabId, inPopup = false, onChange = () => {} }) {
       }
     }
     host.replaceChildren(...[body].filter(Boolean));
-    if (searching || (w?.phase === 'asking' && !w.guess && !picked)) host.querySelector('input')?.focus({ preventScroll: true });
+    // Not on its own over a page: the space bar still has to pause the film.
+    if (searching || (inPopup && w?.phase === 'asking' && !w.guess && !picked)) host.querySelector('input')?.focus({ preventScroll: true });
   }
 
   const load = async () => { w = await stateOf(tabId).catch(() => null); draw(); onChange(w); return w; };

@@ -51,7 +51,7 @@ async function readAround(tabId, frameId, page) {
   const outer = await chrome.tabs.sendMessage(tabId, { type: 'read-page' }, { frameId: 0 }).catch(() => null);
   if (!outer) return page;
   // The player is in a frame: the page around it usually has the name, the player itself the episode.
-  return { ...outer, player: [...page.player, ...outer.player], media: page.media.title ? page.media : outer.media, ld: [...outer.ld, ...page.ld], h1: outer.h1 || page.h1, title: outer.title || page.title };
+  return { ...outer, player: [...page.player, ...outer.player], labels: [...page.labels, ...outer.labels], media: page.media.title ? page.media : outer.media, ld: [...outer.ld, ...page.ld], h1: outer.h1 || page.h1, title: outer.title || page.title };
 }
 
 async function onWatch(tabId, frameId, m) {
@@ -64,7 +64,7 @@ async function onWatch(tabId, frameId, m) {
     if (w) await progress(tabId, { ...w, state: 'left' });
     if (m.state !== 'playing') return;
     const before = w?.phase === 'tracking' ? { media: w.media, s: w.s, e: w.e } : w?.before;
-    w = { key: page.key, host: page.host, frameId, of: m.of, played: 0, phase: 'new', clues, before };
+    w = { key: page.key, href: page.href, host: page.host, frameId, of: m.of, played: 0, phase: 'new', clues, before };
     await chrome.tabs.sendMessage(tabId, { type: 'close-card' }).catch(() => {});
     await recognize(w);
   }
@@ -125,6 +125,7 @@ async function progress(tabId, w) {
       const res = await save(where(w, true));
       w.done = true;
       w.undo = { id: w.media.id, before: res?.before ?? null };
+      askRating(w, res);
       if (w.state !== 'left') await card(tabId, w, 'done');
     } else if (ending && !w.finishAsked && w.state !== 'left') {
       w.finishAsked = true;
@@ -136,12 +137,15 @@ async function progress(tabId, w) {
     }
     if (w.savedAt === undefined || w.done || settled || Date.now() - (w.keptAt || 0) > 60000) {
       w.keptAt = Date.now();
-      await remember('videos', w.key, { of: w.of, media: w.media, s: w.s, e: w.e, played: w.done ? 0 : w.played });
+      await remember('videos', w.key, { of: w.of, media: w.media, s: w.s, e: w.e, played: w.done ? 0 : w.played, href: w.done ? '' : w.href });
     }
   }
   if (w.state === 'left') await session.del(tabKey(tabId)); else await session.set(tabKey(tabId), w);
   await badge(tabId, w.state === 'left' ? null : w);
 }
+
+/** A film just finished, or a show's last episode, can be rated right on the card, unless it has a rating already. */
+function askRating(w, res) { w.rate = res?.entry?.status === 'completed' && !res.entry.score ? res.scores : ''; }
 
 /** Into the library. What can't be saved now (no connection, say) waits for the next time something can. */
 async function save(watched) {
@@ -198,7 +202,7 @@ const answers = {
     w.undo = { id: media.id, before: res?.before ?? null, start: true };
     w.waits = !res;
     w.turnedOn = res?.turnedOn;
-    await remember('videos', w.key, { of: w.of, media, s, e, played: w.played });
+    await remember('videos', w.key, { of: w.of, media, s, e, played: w.played, href: w.href });
     await card(tabId, w, 'tracking');
   },
   async no(tabId, w) { w.phase = 'off'; w.card = ''; await remember('videos', w.key, { of: w.of, off: true }); },
@@ -221,15 +225,18 @@ const answers = {
     const res = await save(where(w, true));
     w.done = true;
     w.undo = { id: w.media.id, before: res?.before ?? null };
+    askRating(w, res);
     await card(tabId, w, 'done');
   },
   async undo(tabId, w) {
     if (!w.undo) return;
     await kinora('undo', w.undo);
+    w.rate = '';
     if (w.undo.start) await answers.no(tabId, w); // "Tracking" was a mistake. After "Watched", it stays as it was before.
     w.undo = null;
     w.card = '';
   },
+  async rate(tabId, w, { score }) { await kinora('rate', { id: w.media.id, score }); w.rate = ''; w.rated = score; },
   async shut(tabId, w) { w.card = ''; },
 };
 

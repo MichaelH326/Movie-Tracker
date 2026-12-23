@@ -52,7 +52,8 @@ export function applyWatch(store, { media, n = 0, s = 0, e = 0, at = 0, of = 0, 
     if (n && n <= done) return prev; // an episode they've already seen
     if (seen && total && done >= total && !(n > total)) return prev;
     const patch = { status: 'watching', ...(seen ? { finishedAt: '' } : {}) };
-    store.saveEntry(media, finished ? { ...patch, progress: n || done + 1, resume: undefined } : { ...patch, resume });
+    // Episodes are watched in order, as on a show's own page: being in the ninth means eight are behind them.
+    store.saveEntry(media, finished ? { ...patch, progress: n || done + 1, resume: undefined } : { ...patch, progress: Math.max(done, n - 1), resume });
   }
   return store.getEntry(media.id);
 }

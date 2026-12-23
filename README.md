@@ -212,12 +212,14 @@ Then open `chrome://extensions`, turn on Developer mode, click **Load unpacked**
 
 - Playing makes a title Watching, and the time is saved every three minutes, on pause and on leaving.
 - The end (96% while playing, 90% when they leave) makes a film Watched, or counts the episode. Only if a fifth of it really played; after a jump to the end it asks instead.
-- A film already watched stays Watched and counts as seen again. Every change offers Undo.
+- A film already watched stays Watched and counts as seen again. Every change offers Undo, and a film that just ended can be rated on the card.
+- Starting in the middle of a show counts the episodes before it, as ticking one on its page does.
+- In the popup, Continue opens the page where you stopped. That address is only kept in the extension.
 - The next time, the same video isn't asked about, nor the next episode of a show on the same site. "Not a movie or show" and "Never ask on this site" are remembered too. On video-sharing sites, a video without a match is only asked about from 40 minutes.
 
 **Whose library.** The one on kinora.xo.je in the same browser. `src/bridge.js` runs on the site inside a hidden frame (an offscreen document) and saves there with the site's own `store.js`; the site then syncs as usual, so the extension never handles a sign-in. When the host's visitor check has run out, a Kinora tab opens in the background for a few seconds. What can't be saved waits in the extension.
 
-**What leaves the browser.** For a long video that's playing, the names on its page that might be its title (up to five), to Kinora's own search. Nothing about other pages, and nothing on sites set to never ask.
+**What leaves the browser.** For a long video that's playing, the names on its page that might be its title (up to six), to Kinora's own search. Nothing about other pages, and nothing on sites set to never ask.
 
 | File in `extension/src/` | |
 |---|---|

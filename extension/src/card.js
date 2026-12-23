@@ -11,7 +11,7 @@ let leave = null;
 /** It goes away by itself; a question stays on the toolbar button. Not while someone is using it. */
 function countDown(w) {
   clearTimeout(leave);
-  if (w?.card) leave = setTimeout(() => { if (document.hasFocus() || host.matches(':hover') || view.busy()) countDown(w); else view.answer('shut'); }, STAY[w.card]);
+  if (w?.card) leave = setTimeout(() => { if (document.hasFocus() || host.matches(':hover') || view.busy()) countDown(w); else view.answer('shut'); }, w.rate ? 20000 : STAY[w.card]);
 }
 const view = askView(host, { onChange(w) {
   document.documentElement.dataset.theme = w?.theme === 'light' ? 'light' : 'dark';

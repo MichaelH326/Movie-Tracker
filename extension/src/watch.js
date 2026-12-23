@@ -5,6 +5,7 @@ import { LONG } from './rules.js';
 import { videoKey } from './clues.js';
 
 const LOOK = 2000;     // how often to look for a playing video and follow it
+const DIG = 10000;     // how often, at most, to look inside closed-off parts of a page without a video
 const REPORT = 10000;  // how often to say how far in it is
 const top = window === window.top;
 
@@ -25,27 +26,53 @@ const PLAYER = {
   'plex.tv': ['[data-testid="metadataTitleLink"]', '[data-testid="metadataYearLink"]'],
 };
 
-const text = (el) => (el?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+/** An element's words, with a space between its parts: "Dark" and "S1:E2" side by side aren't "DarkS1:E2". */
+function text(el) {
+  if (!el) return '';
+  const words = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode() && words.length < 20) if (walk.currentNode.data.trim()) words.push(walk.currentNode.data.trim());
+  return words.join(' ').replace(/\s+/g, ' ').slice(0, 200);
+}
+/** For any other player, and for those above once they've changed: short words near the video in something called a title. */
+function labelsNear(v) {
+  let box = v;
+  for (let i = 0; i < 8 && box.parentElement && box.parentElement !== document.body; i++) box = box.parentElement;
+  if (box === v) return [];
+  const names = ['class', 'id', 'data-testid', 'data-uia', 'data-automation-id'].map((a) => `[${a}*="title" i]`).join();
+  return [...new Set([...box.querySelectorAll(names)].slice(0, 40).filter((el) => !el.closest('button, a[href*="/title/"], [role="menu"], [role="dialog"], li')).map(text).filter((t) => t.length > 1 && t.length < 90))].slice(0, 4);
+}
 const meta = (name) => document.querySelector(`meta[property="${name}"], meta[name="${name}"]`)?.content?.slice(0, 200) || '';
+function playerNames() {
+  const site = Object.keys(PLAYER).find((k) => location.hostname.includes(k));
+  // Jellyfin and Emby run at any address.
+  return (PLAYER[site] || ['.osdTitle', '.videoOsdTitle', '.vjs-title-bar-title', '.jw-title-primary']).map((q) => text(document.querySelector(q))).filter(Boolean);
+}
+// Most players show the name for a moment, at the start or when the mouse moves, so what they showed is kept with the video.
+let shown = { player: [], labels: [] };
+function keepNames() {
+  const player = playerNames(), labels = labelsNear(video);
+  if (player.length) shown.player = [...new Set(player)];
+  if (labels.length) shown.labels = labels;
+}
 function readPage() {
   const host = location.hostname;
-  const site = Object.keys(PLAYER).find((k) => host.includes(k));
-  // Jellyfin and Emby run at any address.
-  const player = (PLAYER[site] || ['.osdTitle', '.videoOsdTitle', '.vjs-title-bar-title', '.jw-title-primary']).map((q) => text(document.querySelector(q))).filter(Boolean);
+  const player = playerNames();
   const m = navigator.mediaSession?.metadata;
   return {
-    host, path: location.pathname, key: videoKey(location.href), title: document.title.slice(0, 200), siteName: meta('og:site_name'), ogTitle: meta('og:title'), ogType: meta('og:type'),
-    h1: text(document.querySelector('h1')), player: [...new Set(player)], media: m ? { title: m.title, artist: m.artist, album: m.album } : {},
+    host, path: location.pathname, href: location.href.slice(0, 2000), key: videoKey(location.href), title: document.title.slice(0, 200), siteName: meta('og:site_name'), ogTitle: meta('og:title'), ogType: meta('og:type'),
+    h1: text(document.querySelector('h1')), player: player.length ? [...new Set(player)] : shown.player, labels: shown.labels, media: m ? { title: m.title, artist: m.artist, album: m.album } : {},
     ld: [...document.querySelectorAll('script[type="application/ld+json"]')].slice(0, 10).map((x) => x.textContent).filter((x) => x.length < 200000),
   };
 }
 
 // ---------- finding the video ----------
 
+let dug = 0;
 /** Videos on the page, and inside the closed-off parts that some players are built in. */
 function videos() {
   const found = [...document.querySelectorAll('video')];
-  if (found.length) return found;
+  // Going through a whole page takes a while on a big one, so only now and then, and not in a tab nobody sees.
+  if (found.length || document.hidden || Date.now() < dug) return found;
   const inside = (root, deep) => {
     for (const el of root.querySelectorAll('*')) {
       if (!el.localName.includes('-')) continue;
@@ -55,7 +82,9 @@ function videos() {
       if (deep < 4) inside(shadow, deep + 1);
     }
   };
+  const began = performance.now();
   inside(document, 0);
+  dug = Date.now() + Math.max(DIG, (performance.now() - began) * 1000); // never more than a thousandth of the time
   return found;
 }
 const area = (v) => { const r = v.getBoundingClientRect(); return r.width * r.height; };
@@ -77,7 +106,8 @@ function look() {
   if (!video || !long(video)) return;
   length = video.duration;
   const page = videoKey(location.href) + video.currentSrc;
-  if (page !== about) { about = page; played = 0; last = video.currentTime; was = ''; }
+  if (page !== about) { about = page; played = 0; last = video.currentTime; was = ''; shown = { player: [], labels: [] }; }
+  keepNames();
   const step = video.currentTime - last;
   if (step > 0 && step < (LOOK / 1000) * 2.5 * Math.max(1, video.playbackRate)) played += step; // more than that is a jump
   last = video.currentTime;
