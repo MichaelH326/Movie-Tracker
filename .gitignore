@@ -14,3 +14,6 @@ web/api/cache/*
 web/data/trending.json
 web/vendor/
 *-debug.log
+
+# Written by the daily run (scripts/fresh.mjs)
+catalog/fresh-enwiki.json

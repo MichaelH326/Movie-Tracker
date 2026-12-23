@@ -67,12 +67,28 @@ export async function listFilms({ from, to, minSitelinks, futureMinSitelinks }) 
   return films;
 }
 
+/** A list that starts at a certain year only has dates from then on, so a film that's back in cinemas looks new. This gives each film all its dates. */
+export async function allDates(films) {
+  for (const part of chunk([...films.keys()], 300)) {
+    for (const b of await sparql(`SELECT ?film ?date WHERE { ${values(part)} ?film wdt:P577 ?date }`)) {
+      const date = val(b, 'date')?.slice(0, 10);
+      if (/^\d{4}-/.test(date)) films.get(qid(val(b, 'film'))).dates.add(date);
+    }
+  }
+}
+
 // English label, falling back to the language-neutral "mul" label Wikidata now uses for many names.
 export const label = (item, v) => `OPTIONAL { ${item} rdfs:label ?${v}En FILTER(LANG(?${v}En) = "en") }
     OPTIONAL { ${item} rdfs:label ?${v}Mul FILTER(LANG(?${v}Mul) = "mul") }
     BIND(COALESCE(?${v}En, ?${v}Mul) AS ?${v})`;
 
 export const values = (ids, v = 'film') => `VALUES ?${v} { ${ids.map((id) => 'wd:' + id).join(' ')} }`;
+
+const castFacts = `?p wikibase:sitelinks ?sl.
+    ${label('?p', 'pl')} FILTER(BOUND(?pl))
+    OPTIONAL { ?st pq:P453 ?r. ?r rdfs:label ?played FILTER(LANG(?played) = "en") }
+    OPTIONAL { ?st pq:P4633 ?named }
+    BIND(COALESCE(?played, ?named) AS ?role)`;
 
 const detailQueries = {
   // Genre ids only; their labels come from a shared cache (a few hundred genres cover everything).
@@ -88,16 +104,18 @@ const detailQueries = {
     ?film wdt:P57 ?p. ${label('?p', 'pl')} FILTER(BOUND(?pl))
   }`,
   // SPARQL can't see statement order, so order cast by the actor's own notability (a fair stand-in for billing).
-  // Voice roles (P725) count as cast, flagged as voice; dubs into other languages are left out.
-  cast: (ids) => `SELECT ?film ?pl ?sl ?role ?voice WHERE {
+  cast: (ids) => `SELECT ?film ?pl ?sl ?role WHERE {
     ${values(ids)}
-    { ?film p:P161 ?st. ?st ps:P161 ?p. BIND(false AS ?voice) }
-    UNION { ?film p:P725 ?st. ?st ps:P725 ?p. BIND(true AS ?voice)
-      OPTIONAL { ?st pq:P407 ?lang } OPTIONAL { ?film wdt:P364 ?orig } FILTER(!BOUND(?lang) || ?lang = ?orig) }
-    ${label('?p', 'pl')} FILTER(BOUND(?pl))
-    ?p wikibase:sitelinks ?sl.
-    OPTIONAL { ?st pq:P453 ?r. ?r rdfs:label ?role FILTER(LANG(?role) = "en") }
-    OPTIONAL { ?st pq:P4633 ?role }
+    ?film p:P161 ?st. ?st ps:P161 ?p.
+    ${castFacts}
+  }`,
+  // Voice roles (P725) count as cast too; dubs into other languages are left out. Asked for on their own: together with
+  // the actors, the query service runs out of time.
+  voices: (ids) => `SELECT ?film ?pl ?sl ?role WHERE {
+    ${values(ids)}
+    ?film p:P725 ?st. ?st ps:P725 ?p.
+    OPTIONAL { ?st pq:P407 ?lang } OPTIONAL { ?film wdt:P364 ?orig } FILTER(!BOUND(?lang) || ?lang = ?orig)
+    ${castFacts}
   }`,
   awards: (ids) => `SELECT ?film (COUNT(DISTINCT ?a) AS ?n) WHERE { ${values(ids)} ?film wdt:P166 ?a } GROUP BY ?film`,
 };
@@ -140,11 +158,12 @@ export async function ingestFilmDetails(db, films, { batch = 100, refresh = fals
     const basics = await robust(detailQueries.basics, part, 'basics');
     const directors = await robust(detailQueries.directors, part, 'directors');
     const cast = await robust(detailQueries.cast, part, 'cast');
+    const voices = await robust(detailQueries.voices, part, 'voices');
     const awards = await robust(detailQueries.awards, part, 'awards');
     await resolveGenres(basics.map((b) => val(b, 'g')).filter(Boolean).map(qid));
 
     const by = (rows) => rows.reduce((m, b) => { const id = qid(val(b, 'film')); (m[id] ||= []).push(b); return m; }, {});
-    const B = by(basics), D = by(directors), C = by(cast), A = by(awards);
+    const B = by(basics), D = by(directors), C = by(cast), V = by(voices), A = by(awards);
 
     transaction(db, () => {
       for (const id of part) {
@@ -156,10 +175,9 @@ export async function ingestFilmDetails(db, films, { batch = 100, refresh = fals
         const rawGenres = [...new Set(rows.map((b) => val(b, 'g')).filter(Boolean).map((g) => genreLabels.get(qid(g))).filter(Boolean))];
         const awardCount = Number(val(A[id]?.[0] || {}, 'n')) || 0;
         const castMap = new Map();
-        for (const c of C[id] || []) {
+        for (const [c, voice] of [...(C[id] || []).map((c) => [c, false]), ...(V[id] || []).map((c) => [c, true])]) {
           const name = val(c, 'pl');
           const prev = castMap.get(name);
-          const voice = val(c, 'voice') === 'true';
           if (!prev) castMap.set(name, { name, character: val(c, 'role') || '', sl: Number(val(c, 'sl')) || 0, voice });
           else {
             if (!prev.character && val(c, 'role')) prev.character = val(c, 'role');

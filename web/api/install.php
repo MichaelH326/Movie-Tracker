@@ -4,6 +4,7 @@
 //   ?token=…&step=status       live and uploaded data versions
 //   ?token=…&step=0            create empty staging tables (kn_*)
 //   ?token=…&step=N            load chunk N into staging
+//   ?token=…&step=fresh        add the day's new films (scripts/fresh.mjs) to the live tables
 //   ?token=…&step=finish       record the version, swap staging in for the live tables (k_*), drop the old ones
 // The deploy workflow drives these in order. The token is derived from the database password, so only someone who
 // holds it (the workflow, through its secret) can run an install.
@@ -34,6 +35,24 @@ try {
   if ($step === 'status') {
     $live = $exists(LIVE . 'meta') ? (q1("SELECT v FROM {T}meta WHERE k = 'data_version'")['v'] ?? null) : null;
     send(200, ['live' => $live, 'uploaded' => $manifest['version'], 'chunks' => count($manifest['chunks'])]);
+  }
+
+  if ($step === 'fresh') {
+    $file = glob(__DIR__ . '/data/fresh/fresh-*.sql.gz')[0] ?? null;
+    if (!$file) send(404, ['error' => 'No fresh films uploaded']);
+    $sql = (string)@gzdecode((string)file_get_contents($file));
+    // The host sometimes stores an upload empty or cut short: the name says what should be inside.
+    if (!str_contains($file, substr(sha1($sql), 0, 12))) send(500, ['error' => 'The file with fresh films arrived damaged']);
+    $have = q1("SELECT v FROM {T}meta WHERE k = 'fresh'")['v'] ?? '';
+    if ($have === basename($file)) send(200, ['ok' => true, 'added' => 0, 'same' => true]);
+    $films = fn(): int => (int)q1('SELECT COUNT(*) AS n FROM {T}titles')['n'];
+    $before = $films();
+    db()->begin_transaction(); // all of it or nothing: people are using these tables
+    foreach (explode("\n--;;\n", $sql) as $stmt) $run($stmt, LIVE);
+    db()->query("REPLACE INTO `" . LIVE . "meta` (k, v) VALUES ('fresh', '" . db()->real_escape_string(basename($file)) . "')");
+    db()->commit();
+    Cache::clear();
+    send(200, ['ok' => true, 'added' => $films() - $before]);
   }
 
   if ($step === '0') {

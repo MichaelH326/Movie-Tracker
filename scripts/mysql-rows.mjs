@@ -1,0 +1,69 @@
+// How catalog rows become MySQL statements, shared by the full export (export-mysql.mjs) and the daily one
+// (fresh.mjs). {P} stands for the table prefix, which web/api/install.php fills in.
+import { personId } from '../server/people.mjs';
+
+// Search text: lower case, accents stripped, punctuation to spaces, padded so "% word" matches a word start.
+export const norm = (s) => ' ' + (s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ';
+// Wikimedia serves the same thumbnails from upload.wikimedia.org; one host everywhere (as the snapshot does).
+export const img = (u) => (u ? u.replace('//thumb.wikimedia.org/', '//upload.wikimedia.org/') : u ?? null);
+export const trim = (s, n) => (s && s.length > n ? s.slice(0, s.lastIndexOf(' ', n)) + '…' : s ?? null);
+
+export const esc = (v) => {
+  if (v === null || v === undefined) return 'NULL';
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : 'NULL';
+  return "'" + String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\0/g, '\\0')
+    .replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\x1a/g, '\\Z') + "'";
+};
+
+export const COLUMNS = {
+  titles: ['id', 'type', 'title', 'original_title', 'year', 'date', 'runtime', 'overview', 'description', 'genres', 'subgenres',
+    'director', 'cast_json', 'crew_json', 'poster', 'poster_credit', 'backdrop', 'seasons', 'episodes', 'season_json', 'episode_json', 'status',
+    'subtype', 'language', 'network', 'rating', 'awards', 'popularity', 'imdb_id', 'tmdb_id', 'wikidata_id', 'tvmaze_id', 'enwiki',
+    'extra', 'search_title', 'search_text'],
+  title_genres: ['title_id', 'genre'],
+  people: ['id', 'name', 'department', 'score', 'credits', 'photo', 'photo_credit', 'qid', 'description', 'bio', 'born', 'died',
+    'birthplace', 'occupations', 'enwiki', 'search_name'],
+  credits: ['person_id', 'title_id', 'role', 'chr', 'ord'],
+  sources: ['title_id', 'source', 'url'],
+};
+
+function titleRow(r) {
+  const cast = JSON.parse(r.cast_json || '[]');
+  return {
+    // Person ids are computed here (Unicode normalisation in PHP varies by host) so cast and crew link reliably.
+    ...r, overview: trim(r.overview, 2000), poster: img(r.poster),
+    cast_json: JSON.stringify(cast.slice(0, 24).map((c) => ({ ...c, personId: personId(c.name) }))),
+    crew_json: JSON.stringify((r.director || '').split(', ').filter(Boolean)
+      .map((name) => ({ name, role: r.type === 'tv' ? 'Creator' : 'Director', personId: personId(name) }))),
+    search_title: norm(`${r.title} ${r.original_title || ''}`),
+    search_text: norm(`${r.title} ${r.original_title || ''} ${r.director || ''} ${cast.slice(0, 6).map((c) => c.name).join(' ')}`),
+  };
+}
+
+/** Every row of one of the catalog's tables, in the shape the MySQL table has. */
+export function* rowsOf(db, table) {
+  const order = { titles: ' ORDER BY popularity DESC', people: ' ORDER BY score DESC' }[table] || '';
+  for (const r of db.prepare(`SELECT * FROM ${table}${order}`).iterate()) {
+    if (table === 'titles') yield titleRow(r);
+    else if (table === 'people') yield { ...r, photo: img(r.photo), bio: trim(r.bio, 1500), search_name: norm(r.name) };
+    else if (table === 'credits') yield { ...r, chr: r.character };
+    else yield r;
+  }
+}
+
+const STATEMENT_BYTES = 256 * 1024; // well under MySQL's smallest common max_allowed_packet (1 MB)
+/** INSERT statements of a few hundred KB each. onDuplicate: what to do with a row that's there already (nothing, without it). */
+export function* inserts(table, cols, rows, onDuplicate = '') {
+  // IGNORE: a chunk retried after a dropped request can't fail on rows it already wrote.
+  const head = `INSERT ${onDuplicate ? '' : 'IGNORE '}INTO {P}${table} (${cols.join(', ')}) VALUES\n`;
+  const statement = (values) => head + values.join(',\n') + (onDuplicate && `\nON DUPLICATE KEY UPDATE ${onDuplicate}`);
+  let values = [], size = 0;
+  for (const r of rows) {
+    const tuple = '(' + cols.map((c) => esc(r[c])).join(',') + ')';
+    if (values.length && size + tuple.length > STATEMENT_BYTES) { yield statement(values); values = []; size = 0; }
+    values.push(tuple);
+    size += tuple.length + 2;
+  }
+  if (values.length) yield statement(values);
+}

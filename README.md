@@ -150,6 +150,11 @@ node scripts/series.mjs                               # refresh web/data/series.
 node scripts/lists.mjs                                # refresh the Oscar checklists (also after each ceremony) and add daily puzzles
 ```
 
+Between full builds the live site keeps up by itself: once a day the deploy workflow runs `scripts/fresh.mjs`, which asks
+Wikidata and Wikipedia for films released in the last four months or still to come, and adds what's new to the live
+database (`install.php`, step `fresh`). Films already there get their new date, summary and poster; everything else about
+them stays. If a source doesn't answer, the site goes on with the films it has.
+
 Set `KINORA_CONTACT` to a URL or email address of your own so the APIs' operators can reach you, as Wikimedia's user-agent policy asks. Behind an HTTPS proxy, run with `NODE_USE_ENV_PROXY=1`.
 
 ### API

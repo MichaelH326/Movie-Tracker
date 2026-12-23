@@ -1,0 +1,68 @@
+// New and coming films, between full builds of the catalog. The daily run of the deploy workflow calls this: it asks
+// Wikidata for films of the last four months onward, and Wikipedia for their summaries and posters, and writes
+//   DIR/fresh-<hash>.sql.gz      statements that add the new ones and bring the known ones up to date
+//   catalog/fresh-enwiki.json    their Wikipedia articles, for scripts/trending.mjs
+// web/api/install.php (step "fresh") runs the statements on the live tables, in one transaction. What only the full
+// build knows about a film (trailer, where to watch, staff) stays as it is. Nothing here needs the catalog's SQLite file.
+//   node scripts/fresh.mjs DIR
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import { openDb } from '../server/db.mjs';
+import { buildPeople } from '../server/people.mjs';
+import { listFilms, allDates, ingestFilmDetails } from './ingest/wikidata.mjs';
+import { enrichFromWikipedia } from './ingest/wikipedia.mjs';
+import { wikipediaPosters } from './ingest/wikiposters.mjs';
+import { refineGenres, deriveSubgenres } from './ingest/genres.mjs';
+import { log } from './ingest/http.mjs';
+import { COLUMNS, rowsOf, inserts } from './mysql-rows.mjs';
+
+const DAYS = 120;      // released this long ago, or later
+const SITELINKS = 4;   // as many Wikipedia languages as the full build asks of new films
+const FEWEST = 20;     // fewer films than this means something went wrong at the source
+
+// What a film that's in the catalog already gets. A column missing here keeps its value.
+const keep = (c) => `${c} = IFNULL(${c}, VALUES(${c}))`;       // only if there was nothing
+const renew = (c) => `${c} = IFNULL(VALUES(${c}), ${c})`;      // unless there's nothing new
+const longer = (c) => `${c} = IF(CHAR_LENGTH(VALUES(${c})) > CHAR_LENGTH(IFNULL(${c}, '')), VALUES(${c}), ${c})`;
+export const UPDATES = {
+  titles: [...['title', 'year', 'date', 'runtime', 'overview', 'description', 'popularity'].map(renew),
+    ...['poster_credit', 'poster', 'imdb_id', 'tmdb_id', 'enwiki', 'director'].map(keep),
+    ...['cast_json', 'crew_json', 'search_title', 'search_text'].map(longer)].join(', '),
+  people: '', title_genres: '', credits: '', sources: '',
+};
+
+/** Everything in db as statements, in the order they have to run. */
+export function* statements(db) {
+  for (const [table, cols] of Object.entries(COLUMNS)) yield* inserts(table, cols, rowsOf(db, table), UPDATES[table]);
+}
+
+async function run(dir) {
+  const db = openDb(':memory:');
+  const from = new Date(Date.now() - DAYS * 864e5).toISOString().slice(0, 10);
+  const films = await listFilms({ from: Number(from.slice(0, 4)), to: new Date().getFullYear() + 2, minSitelinks: SITELINKS, futureMinSitelinks: SITELINKS });
+  await allDates(films);
+  for (const [id, f] of films) if (([...f.dates].sort()[0] || '') < from) films.delete(id);
+  if (films.size < FEWEST) throw new Error(`only ${films.size} films found; leaving the catalog as it is`);
+  await ingestFilmDetails(db, films);
+  await enrichFromWikipedia(db);
+  await wikipediaPosters(db);
+  refineGenres(db);
+  deriveSubgenres(db);
+  buildPeople(db);
+
+  const sql = [...statements(db)].join('\n--;;\n') + '\n';
+  const name = `fresh-${createHash('sha1').update(sql).digest('hex').slice(0, 12)}.sql.gz`;
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(`${dir}/${name}`, gzipSync(sql, { level: 9 }));
+  const wiki = db.prepare("SELECT id, enwiki FROM titles WHERE enwiki IS NOT NULL AND enwiki != ''").all();
+  writeFileSync('catalog/fresh-enwiki.json', JSON.stringify(Object.fromEntries(wiki.map((r) => [r.enwiki.replace(/_/g, ' '), r.id]))));
+  log(`${name}: ${db.prepare('SELECT COUNT(*) AS n FROM titles').get().n} films, ${Math.round(sql.length / 1024)} KB`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (!process.argv[2]) throw new Error('Say where to write: node scripts/fresh.mjs DIR');
+  await run(process.argv[2]);
+}
