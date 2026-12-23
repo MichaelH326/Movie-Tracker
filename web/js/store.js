@@ -179,20 +179,23 @@ export function getActivity(limit = 30) {
     .slice(0, limit);
 }
 
+/** More of a show may be coming. The catalog has its status; a saved copy only keeps the answer. */
+export const goesOn = (media) => (media.status ? media.status !== 'Ended' : Boolean(media.airing));
+
 // Only the fields needed to render lists offline.
 function snapshot(media) {
   const { id, tmdbId, type, title, year, poster, backdrop, genres, runtime, episodes, seasons, director } = media;
-  const perSeason = media.seasonList?.length ? inOrder(media.seasonList) : media.perSeason;
+  const seasonsOf = perSeason(media);
   return { id, tmdbId, type, title, year, poster, backdrop, genres: genres || [], runtime: runtime || 0, episodes: episodes || 0, seasons: seasons || 0, director: director || '',
-    ...(perSeason?.length ? { perSeason } : {}),
+    ...(seasonsOf.length ? { perSeason: seasonsOf } : {}), ...(type === 'tv' && goesOn(media) ? { airing: true } : {}),
     ...(media.date > today() ? { date: media.date } : {}) }; // the day it comes out, while that's ahead
 }
 
 /** How many episodes each season has, when seasons count 1, 2, 3. A few shows number them by year: no list, then. */
-const inOrder = (seasons) => (seasons.every((x, i) => x.n === i + 1 && x.episodes > 0) ? seasons.map((x) => x.episodes) : []);
+const perSeason = ({ seasonList: list, perSeason: counted }) => (!list?.length ? counted || [] : list.every((x, i) => x.n === i + 1 && x.episodes > 0) ? list.map((x) => x.episodes) : []);
 /** Progress is one number for the whole show. This says which episode that is: 11 of Breaking Bad is { s: 2, e: 4 }. */
 export function episodeAt(media, n) {
-  const list = media.seasonList?.length ? inOrder(media.seasonList) : media.perSeason || [];
+  const list = perSeason(media);
   for (let s = 0; s < list.length; s++) {
     if (n <= list[s]) return { s: s + 1, e: n };
     n -= list[s];
@@ -211,7 +214,7 @@ export function refreshMedia(list) {
     if (!entry) continue;
     const known = Object.fromEntries(Object.entries(media).filter(([, v]) => v && !(Array.isArray(v) && !v.length)));
     // A show finished before its new season stays finished.
-    if (entry.status === 'completed') { delete known.episodes; delete known.seasons; delete known.seasonList; }
+    if (entry.status === 'completed') { delete known.episodes; delete known.seasons; delete known.seasonList; delete known.perSeason; }
     const next = snapshot({ ...entry.media, ...known });
     if (JSON.stringify(next) === JSON.stringify(snapshot(entry.media))) continue;
     state.entries[media.id] = { ...entry, media: next };
@@ -261,7 +264,7 @@ export function saveEntry(media, patch, { quiet = false, undated = false } = {})
   const total = entry.media.type === 'tv' ? entry.media.episodes : 1;
   if (entry.media.type === 'tv' && total && entry.progress >= total && entry.status === 'watching') {
     entry.progress = total;
-    entry.status = 'completed';
+    if (!entry.media.airing) entry.status = 'completed'; // with more to come it stays on Watching, caught up
   }
   if (entry.status === 'completed') {
     if (entry.media.type === 'tv' && total) entry.progress = total;
@@ -315,6 +318,9 @@ export function undoable(id, change) {
     persist();
   };
 }
+
+/** Every episode there is has been seen, and the show goes on. It comes back to Home with its next one. */
+export const caughtUp = (e) => Boolean(e.media.type === 'tv' && e.status === 'watching' && e.media.episodes && e.progress >= e.media.episodes);
 
 export function bumpProgress(id, delta = 1) {
   const e = state.entries[id];

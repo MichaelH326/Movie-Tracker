@@ -47,6 +47,9 @@ const hasPeople = () => Boolean(db.prepare('SELECT 1 FROM people LIMIT 1').get()
 const photoStmt = db.prepare('SELECT photo FROM people WHERE id = ?');
 const photoOf = (id) => photoStmt.get(id)?.photo || '';
 
+/** Episodes in each season, when they count 1, 2, 3. The same as perSeason() in web/js/store.js. */
+const perSeason = (seasons) => (seasons.every((x, i) => x.n === i + 1 && x.episodes > 0) ? seasons.map((x) => x.episodes) : []);
+
 // ---------- row → API shape (matches the app's normalized media objects) ----------
 
 function toMedia(r, { full = false } = {}) {
@@ -59,6 +62,7 @@ function toMedia(r, { full = false } = {}) {
     tmdbId: r.tmdb_id || '', imdbId: r.imdb_id || '', popularity: r.popularity,
     ratingSource: ratingSourceOf(r),
   };
+  if (r.type === 'tv') Object.assign(m, { status: r.status || '', perSeason: perSeason(JSON.parse(r.season_json || '[]')) }); // for a library: whether more is coming, and which episode is S2 E4
   if (!full) return m;
   return {
     ...m,

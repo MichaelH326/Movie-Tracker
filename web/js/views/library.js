@@ -1,6 +1,6 @@
 // Library: your films as posters, in two lists, what to watch and what you've watched. Finding, filtering, sorting,
 // the other lists and the row view are behind the two buttons at the top.
-import { getEntries, getSettings, updateSettings, getDevice, updateDevice, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore } from '../store.js';
+import { getEntries, getSettings, updateSettings, getDevice, updateDevice, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore, caughtUp } from '../store.js';
 import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, card, scoreBucket, longList, rowsTall, gridTall, emptyState, emptyLibrary, openDialog } from '../ui.js';
 import { shareList } from '../share.js';
 import { norm } from '../match.js';
@@ -188,7 +188,7 @@ function openFilters({ share, all, status, sort, view, genre, query, settings, l
 }
 
 /** "3 of 62", under a show you're partway through. */
-const seenSoFar = (e) => (e.media.type === 'tv' && e.status === 'watching' && e.media.episodes ? `${e.progress} of ${e.media.episodes}` : '');
+const seenSoFar = (e) => (e.media.type === 'tv' && e.status === 'watching' && e.media.episodes ? caughtUp(e) ? 'Caught up' : `${e.progress} of ${e.media.episodes}` : '');
 /** Your rating as it stands under a poster or at the end of a row. */
 function yourScore(e) {
   if (!e.score) return '';

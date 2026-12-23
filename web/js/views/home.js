@@ -1,6 +1,6 @@
 // Home answers one question, "what do I watch next?": your next films to swipe through, then rows of ideas: some picked
 // from what you liked, then what everyone is watching, what's new, what's coming and the best there is.
-import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows, today, isOut } from '../store.js';
+import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows, today, isOut, caughtUp } from '../store.js';
 import { h, icon, poster, titleHref, shelf, outline, metaLine, episodesSeen, episodeName } from '../ui.js';
 import { section, sectionsFor, provider, top, trending, details, person } from '../api.js';
 import { yearToLookBack } from './year.js';
@@ -15,7 +15,7 @@ export default async function home() {
   const byUpdated = (a, b) => b.updatedAt - a.updatedAt;
   // What you've started comes before what you've planned. What isn't out yet can't be next.
   const next = [
-    ...entries.filter((e) => e.status === 'watching').sort(byUpdated),
+    ...entries.filter((e) => e.status === 'watching' && !caughtUp(e)).sort(byUpdated),
     ...entries.filter((e) => e.status === 'planning' && isOut(e.media)).sort((a, b) => b.createdAt - a.createdAt),
   ].slice(0, 20); // the whole list is in Library
 

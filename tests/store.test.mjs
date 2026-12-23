@@ -233,6 +233,21 @@ test('the catalog’s news reaches the library without counting as a change of y
   assert.equal(store.getEntry(show.id).media.episodes, 10, 'finished stays finished');
 });
 
+test('the last episode there is finishes a show that ended, and leaves one that goes on caught up', () => {
+  store.updateSettings({ showsEnabled: true });
+  assert.equal(store.saveEntry({ ...show, status: 'Ended' }, { status: 'watching', progress: 3 }).status, 'completed');
+  const e = store.saveEntry({ ...show, id: 'tv:3', status: 'Running' }, { status: 'watching', progress: 3 });
+  assert.equal(e.status, 'watching');
+  assert.ok(store.caughtUp(e));
+  // The next season is there one day, from the list the app asks for once a day.
+  store.refreshMedia([{ ...show, id: 'tv:3', status: 'Running', episodes: 6, perSeason: [3, 3] }]);
+  assert.ok(!store.caughtUp(store.getEntry('tv:3')));
+  assert.deepEqual(store.episodeAt(store.getEntry('tv:3').media, 4), { s: 2, e: 1 });
+  // It ends: no more to wait for.
+  store.refreshMedia([{ ...show, id: 'tv:3', status: 'Ended', episodes: 6 }]);
+  assert.ok(!store.getEntry('tv:3').media.airing);
+});
+
 test('progress in a show is told as season and episode', () => {
   store.updateSettings({ showsEnabled: true });
   const seasonList = [{ n: 1, episodes: 7 }, { n: 2, episodes: 13 }];

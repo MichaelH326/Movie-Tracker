@@ -133,6 +133,12 @@ function rankings(array $r): array {
   return array_slice($out, 0, 4);
 }
 
+/** Episodes in each season, when they count 1, 2, 3. The same as perSeason() in web/js/store.js. */
+function per_season(array $seasons): array {
+  foreach ($seasons as $i => $s) if ($s['n'] !== $i + 1 || $s['episodes'] < 1) return [];
+  return array_column($seasons, 'episodes');
+}
+
 /** A titles row in the app's media shape; $full adds everything a title page needs. */
 function to_media(array $r, bool $full = false): array {
   $m = [
@@ -145,6 +151,10 @@ function to_media(array $r, bool $full = false): array {
     'tmdbId' => $r['tmdb_id'] ?? '', 'imdbId' => $r['imdb_id'] ?? '', 'popularity' => (float)$r['popularity'],
     'ratingSource' => $r['rating'] ? ($r['type'] === 'tv' ? 'TVmaze' : rating_source($r)) : '',
   ];
+  if ($r['type'] === 'tv') { // for a library: whether more is coming, and which episode is S2 E4
+    $m['status'] = $r['status'] ?? '';
+    $m['perSeason'] = per_season(jdec($r['season_json'] ?? null) ?? []);
+  }
   if (!$full) return $m;
   $cast = jdec($r['cast_json']) ?? [];
   $crew = jdec($r['crew_json'] ?? null) ?? [];

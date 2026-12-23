@@ -2,7 +2,7 @@
 
 import {
   STATUS_ORDER, statusLabel, getEntry, saveEntry, removeEntry, getSettings,
-  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today, episodeAt,
+  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today, episodeAt, caughtUp, goesOn,
 } from './store.js';
 import { attachCover } from './covers.js';
 import { pullToClose } from './pull.js';
@@ -539,13 +539,15 @@ export function openEditor(media, draft) {
 }
 
 /** How far into a show: "12 of 73 episodes". */
-export const episodesSeen = (e) => (e.media.episodes ? `${e.progress} of ${e.media.episodes} episodes` : `${e.progress} episodes watched`);
+export const episodesSeen = (e) => (caughtUp(e) ? `Caught up, ${e.media.episodes} episodes` : e.media.episodes ? `${e.progress} of ${e.media.episodes} episodes` : `${e.progress} episodes watched`);
 
 /** "S2 E4" for the 11th episode, as streaming services put it. Without the seasons' lengths, or with one season, "episode 11". */
 export const episodeName = (media, n) => {
   const at = episodeAt(media, n);
   return at && media.seasons !== 1 ? `S${at.s} E${at.e}` : `episode ${n}`;
 };
+/** What the last episode there is makes of a show: finished, or caught up while more is coming. */
+export const allSeen = (media) => (goesOn(media) ? 'caught up' : statusLabel('completed', 'tv'));
 /** The same for a screen reader, which would spell the letters. */
 const episodeSaid = (media, n) => episodeName(media, n).replace(/^S(\d+) E(\d+)$/, 'season $1 episode $2');
 
@@ -557,7 +559,7 @@ export function plusOne(entry) {
     onclick: (e) => { e.preventDefault(); e.stopPropagation();
       const { episodes } = entry.media, n = entry.progress + 1;
       if (episodes && n > episodes) return;
-      change(entry.media, () => bumpProgress(entry.id, 1), n === episodes ? `${entry.media.title}: ${statusLabel('completed', 'tv')}` : `${entry.media.title}: ${episodeName(entry.media, n)}`);
+      change(entry.media, () => bumpProgress(entry.id, 1), `${entry.media.title}: ${n === episodes ? allSeen(entry.media) : episodeName(entry.media, n)}`);
     },
   }, icon('check'), `Watched ${episodeName(entry.media, next)}`);
 }
