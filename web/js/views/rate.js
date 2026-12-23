@@ -1,6 +1,6 @@
 // "How was it?": the films you've watched and not rated, one at a time, a tap each. Fast start leads here, and so does
 // "Watched, not rated" in the library.
-import { getEntries } from '../store.js';
+import { getEntries, librarySize } from '../store.js';
 import { h, poster, titleHref, metaLine, ratingScale, rate, emptyState } from '../ui.js';
 
 const skipped = new Set(); // for this visit
@@ -13,6 +13,7 @@ export const unratedTitles = () => getEntries().filter((e) => e.status === 'comp
 export default async function rateView() {
   const all = unratedTitles(), left = all.filter((e) => !skipped.has(e.id));
   const head = h('header.page-head', h('h1', 'Rate your films'));
+  if (!librarySize()) return h('div.page', head, emptyState('Add films you’ve seen first. Then you can rate them here, one after another.', h('a.btn', { href: '#/start' }, 'Add films you’ve seen')));
   if (!left.length) {
     return h('div.page', head, emptyState(all.length ? 'That’s all of them, apart from the ones you skipped.' : 'Everything you’ve watched has a rating.',
       h('a.btn', { href: '#/list?status=completed' }, 'See your library'),

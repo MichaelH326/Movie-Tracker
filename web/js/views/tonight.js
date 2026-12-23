@@ -1,6 +1,6 @@
 // "Pick for me": one film to watch now, from your own list, by how long you have and what you're in the mood for.
 // When nothing on the list fits, a well-rated one from the catalog that you haven't seen.
-import { getEntries, getEntry } from '../store.js';
+import { getEntries, getEntry, today } from '../store.js';
 import { h, icon, poster, titleHref, runtime, loading } from '../ui.js';
 import { discover, hasServer } from '../api.js';
 import { myPolls } from '../polls.js';
@@ -25,7 +25,6 @@ const now = { time: 0, mood: '', at: 0, seed: Math.random() };
 const place = (id) => { let x = Math.floor(now.seed * 2 ** 32); for (const c of id) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0; return Math.imul(x ^ (x >>> 15), 2246822507) >>> 0; };
 const shuffled = (list) => [...list].sort((a, b) => place(a.id) - place(b.id));
 
-const today = () => new Date().toISOString().slice(0, 10);
 function fits(m) {
   const [, , any, not = []] = MOODS.find(([k]) => k === now.mood);
   const g = m.genres || [];

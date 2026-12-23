@@ -5,7 +5,7 @@
 // "auto" picks the Kinora server if one answers (same origin, or the URL in Settings), else TMDB if a key
 // is set, else the demo catalog.
 
-import { getSettings } from './store.js';
+import { getSettings, today } from './store.js';
 import { SEED } from './seed.js';
 import { titleDoc, personDoc, searchDocs } from './match.js';
 import { hostFetch } from './host.js';
@@ -364,7 +364,6 @@ const pageOf = (items, page = 1) => {
   return { items: items.slice((p - 1) * size, p * size).map(snapMedia), totalPages: Math.max(1, Math.ceil(items.length / size)), total: items.length };
 };
 const byPop = (a, b) => b.popularity - a.popularity;
-const today = () => new Date().toISOString().slice(0, 10);
 
 const snapshot = {
   sections: {

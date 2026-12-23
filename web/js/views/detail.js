@@ -1,6 +1,6 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
-import { getEntry, getSettings, updateSettings, saveEntry, statusLabel } from '../store.js';
+import { getEntry, getSettings, updateSettings, saveEntry, statusLabel, today } from '../store.js';
 import { h, icon, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, formatScore, drawnBefore, loading } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
 import { seriesOf } from '../series.js';
@@ -94,7 +94,7 @@ function description(text) {
   return h('div', p, more);
 }
 
-const unreleased = (m) => Boolean(m.date && m.date > new Date().toISOString().slice(0, 10));
+const unreleased = (m) => Boolean(m.date && m.date > today());
 
 /**
  * The one next step for this title, and a menu with everything else: its status, favorite, dates and notes.
@@ -149,7 +149,7 @@ function logLine(media, entry) {
 function specRows(media, staff) {
   const x = media.extra || {};
   const isTv = media.type === 'tv';
-  const status = isTv ? media.status : media.date && media.date > new Date().toISOString().slice(0, 10) ? 'Upcoming' : 'Released';
+  const status = isTv ? media.status : media.date && media.date > today() ? 'Upcoming' : 'Released';
   const season = isTv && media.date ? `${SEASONS[Number(media.date.slice(5, 7)) - 1]} ${media.date.slice(0, 4)}` : '';
   return [
     media.format && !['Movie', 'TV'].includes(media.format) && ['Format', media.format],

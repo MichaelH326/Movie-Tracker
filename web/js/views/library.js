@@ -15,14 +15,16 @@ const SORTS = [
   ['length', 'Shortest first'],
 ];
 
-const byName = new Intl.Collator();
+const collator = new Intl.Collator(undefined, { numeric: true });
+const sortName = (e) => e.media.title.replace(/^(the|a|an) (?=.)/i, ''); // "The Matrix" goes under M
+const byName = (a, b) => collator.compare(sortName(a), sortName(b));
 const sorters = {
   watched: (a, b) => (b.finishedAt || '').localeCompare(a.finishedAt || '') || b.updatedAt - a.updatedAt,
   updated: (a, b) => b.updatedAt - a.updatedAt,
   added: (a, b) => b.createdAt - a.createdAt,
-  title: (a, b) => byName.compare(a.media.title, b.media.title),
-  score: (a, b) => b.score - a.score || byName.compare(a.media.title, b.media.title),
-  length: (a, b) => (a.media.runtime || Infinity) - (b.media.runtime || Infinity) || byName.compare(a.media.title, b.media.title),
+  title: byName,
+  score: (a, b) => b.score - a.score || byName(a, b),
+  length: (a, b) => (a.media.runtime || Infinity) - (b.media.runtime || Infinity) || byName(a, b),
   year: (a, b) => (b.media.year || 0) - (a.media.year || 0),
 };
 // Watched titles go by the day you saw them; everything else starts with what changed last.

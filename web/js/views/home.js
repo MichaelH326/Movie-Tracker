@@ -82,13 +82,12 @@ async function rows(entries, demo, showsEnabled) {
 
 /** What the people you follow have coming, soonest first, and then what came out in the last year. */
 async function followedFilms(showsEnabled) {
-  const now = new Date(), day = (d) => d.toISOString().slice(0, 10);
-  const today = day(now), since = day(new Date(now - 365 * 864e5));
+  const now = today(), since = today(new Date(Date.now() - 365 * 864e5));
   const people = await Promise.all(getFollows().slice(0, 30).map((p) => person(p.id).catch(() => null)));
   const films = new Map(people.filter(Boolean).flatMap((p) => p.credits).map((c) => c.media)
     .filter((m) => m.date >= since && (showsEnabled || m.type === 'movie') && getEntry(m.id)?.status !== 'completed').map((m) => [m.id, m]));
   const all = [...films.values()];
-  return [...all.filter((m) => m.date > today).sort((a, b) => a.date.localeCompare(b.date)), ...all.filter((m) => m.date <= today).sort((a, b) => b.date.localeCompare(a.date))];
+  return [...all.filter((m) => m.date > now).sort((a, b) => a.date.localeCompare(b.date)), ...all.filter((m) => m.date <= now).sort((a, b) => b.date.localeCompare(a.date))];
 }
 
 /** Your next films side by side. The one in the middle is large, with its name under it; its own page has the rest. */

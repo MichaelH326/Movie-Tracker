@@ -1,12 +1,11 @@
 // Film series: one of them in order, with how far you are, and the page that lists them all.
-import { getEntry, getEntries, saveEntry, batch, undoable } from '../store.js';
+import { getEntry, getEntries, saveEntry, batch, undoable, today } from '../store.js';
 import { h, icon, card, emptyState, longList, toast } from '../ui.js';
 import { titles } from '../api.js';
 import { allSeries, seriesById } from '../series.js';
 
 const seen = (id) => getEntry(id)?.status === 'completed';
 const progress = (films) => { const n = films.filter(seen).length; return n ? `You’ve seen ${n} of ${films.length}` : `${films.length} films`; };
-const today = () => new Date().toISOString().slice(0, 10);
 
 const unreachable = (text) => Object.assign(new Error(navigator.onLine === false ? `You’re offline. ${text}` : text), { unreachable: true });
 
