@@ -2,7 +2,7 @@
 export const SITE = __SITE__; // set by scripts/build-extension.mjs
 
 const IDLE = 30 * 1000;       // long enough for the site's own sync to send what was just saved
-const VISIT_AGAIN = 5 * 60 * 1000;
+const VISIT_AGAIN = 30 * 60 * 1000; // a tab that opens by itself is odd enough once, if the site turns out to be down
 
 let port = null, hello = null, opening = null, count = 0, idle = null, visited = 0;
 const waiting = new Map();
@@ -44,7 +44,7 @@ async function frame() {
  * open it as a tab in the background, the way a person would, and close it once Kinora is there.
  */
 async function visit() {
-  if (Date.now() - visited < VISIT_AGAIN) return;
+  if (!navigator.onLine || Date.now() - visited < VISIT_AGAIN) return false;
   visited = Date.now();
   let tab = null;
   await within(20000, (done) => {
@@ -56,8 +56,7 @@ async function visit() {
 }
 async function open() {
   if (await frame() && !hello.stale) return;
-  await visit();
-  if (!await frame()) throw new Error('Kinora didn’t open');
+  if (await visit() === false || !await frame()) throw new Error('Kinora didn’t open');
 }
 
 export async function kinora(does, args) {

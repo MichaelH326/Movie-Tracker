@@ -28,13 +28,18 @@ export async function pick(clues, search, minutes) {
       const fit = lengthFit(m, minutes);
       const yearFit = !year || !m.year ? 0 : Math.abs(m.year - year) <= 1 ? 1 : -1;
       const typeFit = !clues.type ? 0 : clues.type === m.type ? 1 : -1;
-      return { m, fit, yearFit, typeFit, score: fit * 4 + yearFit * 5 + typeFit * 4 + (m.popularity || 0) / 30 };
+      // Small hints, for titles that share a name: "Company" isn't "The Company", a show has the season that's playing,
+      // and something this long without an episode number is more often a film.
+      const hint = (norm(m.title) === norm(name.text) ? 1.5 : 0) - (clues.s > 1 && m.seasons && m.seasons < clues.s ? 4 : 0) + (!clues.e && minutes >= 75 && m.type === 'movie' ? 2 : 0);
+      return { m, fit, yearFit, typeFit, score: fit * 4 + yearFit * 5 + typeFit * 4 + hint + (m.popularity || 0) / 30 };
     }).sort((a, b) => b.score - a.score);
     for (const { m } of scored) options.set(m.id, m);
     // A film called "Home" isn't playing just because a page has that heading: weak clues need the length or year to agree.
-    const oneWord = !name.text.trim().includes(' ');
+    const oneWord = !norm(name.text).replace(/^(the|a|an) (?=.)/, '').includes(' ');
     const need = name.sure === 2 ? 0 : name.sure === 1 && !oneWord ? 0 : 1;
-    const top = scored.find((x) => x.yearFit >= 0 && x.typeFit >= 0 && x.fit >= 0 && x.fit + x.yearFit + (clues.e && x.m.type === 'tv' ? 1 : 0) >= need);
+    const agrees = (x) => x.fit + x.yearFit + (clues.e && x.m.type === 'tv' ? 1 : 0);
+    const top = scored.find((x) => x.yearFit >= 0 && x.typeFit >= 0 && x.fit >= 0
+      && agrees(x) >= need + (need && (x.m.popularity || 0) < 40 ? 1 : 0)); // and a film few have heard of needs both
     if (top) return { media: top.m, options: [...options.values()].filter((m) => m !== top.m).slice(0, 6) };
     if (name.sure && options.size < 6) for (const m of items.slice(0, 4)) options.set(m.id, m);
   }

@@ -1,8 +1,9 @@
 // What a page says about the video on it, turned into names to look up. Pure functions: watch.js reads the page, this
 // file makes sense of it, and pick.js finds the title in the catalog.
 import { norm } from '../../web/js/match.js';
+import { CLIP_SITES } from './rules.js';
 
-const NOISE = /\b(watch(ing)? (online|free|now|full)|full (movie|film|episode)s?|(free )?online( free)?|(stream(ing)?|free) (online|now)|official (movie|film|video|site)|(1080|720|480|2160)p|4k|u?hd|bluray|blu-ray|web-?(rip|dl)|x26[45]|hevc|(eng(lish)?|multi) sub(title)?s?|subtitles|subbed|dubbed)\b/gi;
+const NOISE = /\b(watch(ing)? (online|now)|full (movie|film|episode)s?|(free )?online( free)?|(stream(ing)?|free) (online|now)|official (movie|film|video|site)|(1080|720|480|2160)p|4k|u?hd|bluray|blu-ray|web-?(rip|dl)|x26[45]|hevc|(eng(lish)?|multi) sub(title)?s?|subtitles|subbed|dubbed)\b/gi;
 const EPISODE = [
   /\bS(?:eason)?\s*(\d{1,2})\s*[:.,\-–·|]?\s*E(?:p(?:isode)?)?\.?\s*(\d{1,3})\b/i, // S1E2, S1:E2, Season 1 Episode 2
   /\bSeason\s+(\d{1,2})\W{1,4}(?:Episode|Ep\.?)\s*(\d{1,3})\b/i,
@@ -102,9 +103,9 @@ export function readClues(raw) {
     const p = parseTitle(m.title);
     // Many players give the episode as the title and the show as the artist or album.
     if (type === 'tv' || p.e) for (const x of [m.artist, m.album]) if (x) add(parseTitle(x), 1);
-    const parts = segments(m.title).filter((x) => !isSite(x));
+    const parts = m.title.split('|').map((x) => x.trim()).filter((x) => x && !isSite(x));
     if (parts.length > 1) add(parseTitle(parts[0]), 1); // "Dune | Full Movie | Free"
-    add(p, 2);
+    add(p, CLIP_SITES.test(raw.host) ? 1 : 2);
     for (const x of [m.artist, m.album]) if (x) add(parseTitle(x), 0);
   }
   for (const t of [raw.ogTitle, raw.title, raw.h1]) {

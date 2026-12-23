@@ -3,7 +3,8 @@
 
 export const LONG = 18 * 60;      // seconds: shorter videos are clips, trailers and ads
 const OWN_CLIPS = 40 * 60;        // on sites full of people's own videos, one without a clue has to be longer to ask about
-const CLIP_SITES = /(^|\.)(youtube|vimeo|dailymotion|twitch|facebook|instagram|tiktok|x|twitter|reddit)\.com$/;
+/** Where most videos are people's own, and a video called "Paris" is hardly ever the film. */
+export const CLIP_SITES = /(^|\.)(youtube|vimeo|dailymotion|twitch|facebook|instagram|tiktok|x|twitter|reddit)\.com$/;
 const SEEN_ENOUGH = 0.2;          // how much has to have really played before the end counts as finishing
 
 export const worthAsking = (host, length) => length >= (CLIP_SITES.test(host) ? OWN_CLIPS : LONG);

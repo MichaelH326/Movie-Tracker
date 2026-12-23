@@ -22,13 +22,15 @@ listen();
 const session = { get: async (k) => (await chrome.storage.session.get(k))[k], set: (k, v) => chrome.storage.session.set({ [k]: v }), del: (k) => chrome.storage.session.remove(k) };
 const local = { get: async (k, or) => (await chrome.storage.local.get(k))[k] ?? or, set: (k, v) => chrome.storage.local.set({ [k]: v }) };
 const tabKey = (id) => `tab:${id}`;
-/** Adds to a list kept by name, dropping the oldest. */
-async function remember(list, key, value) {
-  const all = await local.get(list, {});
-  delete all[key];
-  const entries = [...Object.entries(all), [key, value]].slice(-REMEMBER);
-  await local.set(list, Object.fromEntries(entries));
+/** Changes something kept, one change at a time: two tabs doing so at once would undo each other's. */
+let changing = Promise.resolve();
+function update(k, or, fn) {
+  const done = changing.then(async () => local.set(k, fn(await local.get(k, or))));
+  changing = done.catch(() => {});
+  return done;
 }
+/** Adds to a list kept by name, dropping the oldest. */
+const remember = (list, key, value) => update(list, {}, ({ [key]: _old, ...rest }) => Object.fromEntries([...Object.entries(rest), [key, value]].slice(-REMEMBER)));
 const showKey = (w) => `${w.host}|${norm(w.clues.names[0]?.text)}`;
 
 /** One thing at a time per tab, in order: a slow answer mustn't overwrite a newer one. */
@@ -151,22 +153,23 @@ function askRating(w, res) { w.rate = res?.entry?.status === 'completed' && !res
 async function save(watched) {
   const now = { ...watched, now: Date.now() };
   try {
-    const res = await kinora('track', now);
-    await flush();
-    return res;
+    await flush(); // what's older goes first
+    return await kinora('track', now);
   } catch (err) {
     console.warn('Kinora:', err);
-    const waiting = (await local.get('waiting', [])).filter((x) => x.finished || x.media.id !== now.media.id);
-    await local.set('waiting', [...waiting, now].slice(-50));
+    await update('waiting', [], (list) => [...list.filter((x) => x.finished || x.media.id !== now.media.id), now].slice(-50));
     return null;
   }
 }
-async function flush() {
-  const waiting = await local.get('waiting', []);
-  if (!waiting.length) return;
-  await local.set('waiting', []);
-  for (const [i, x] of waiting.entries()) {
-    try { await kinora('track', x); } catch { await local.set('waiting', waiting.slice(i)); return; }
+let flushing = null;
+const flush = () => (flushing ||= sendWaiting().finally(() => { flushing = null; }));
+async function sendWaiting() {
+  for (;;) {
+    const [next] = await local.get('waiting', []);
+    if (!next) return;
+    try { await kinora('track', next); } catch { return; }
+    // Taken off by its time, since another tab may have added to the list meanwhile.
+    await update('waiting', [], (list) => list.filter((x) => x.now !== next.now || x.media.id !== next.media.id));
   }
 }
 
@@ -208,13 +211,11 @@ const answers = {
   async no(tabId, w) { w.phase = 'off'; w.card = ''; await remember('videos', w.key, { of: w.of, off: true }); },
   async never(tabId, w) {
     w.phase = 'off'; w.siteOff = true; w.card = '';
-    await local.set('sitesOff', [...new Set([...await local.get('sitesOff', []), w.host])]);
+    await update('sitesOff', [], (list) => [...new Set([...list, w.host])]);
   },
   async again(tabId, w) {
-    await local.set('sitesOff', (await local.get('sitesOff', [])).filter((x) => x !== w.host));
-    const videos = await local.get('videos', {});
-    delete videos[w.key];
-    await local.set('videos', videos);
+    await update('sitesOff', [], (list) => list.filter((x) => x !== w.host));
+    await update('videos', {}, ({ [w.key]: _off, ...rest }) => rest);
     Object.assign(w, { phase: 'asking', siteOff: false });
     await guess(w).catch(() => {});
     w.card = 'ask';
@@ -251,7 +252,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (!fromUs(sender)) return false;
   const tabId = m.tabId ?? sender.tab?.id;
   if (m.type === 'state') return answer(session.get(tabKey(tabId)).then(view));
-  if (m.type === 'kinora') return answer(kinora(m.does, m.args));
+  if (m.type === 'kinora') return answer(m.does === 'library' ? flush().then(() => kinora(m.does, m.args)) : kinora(m.does, m.args));
   if (m.type === 'answer' && Object.hasOwn(answers, m.answer)) {
     let failed = null;
     return answer(inLine(tabId, async () => {
