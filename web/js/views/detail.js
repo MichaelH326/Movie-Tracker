@@ -1,7 +1,7 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
 import { getEntry, getSettings, saveEntry, statusLabel } from '../store.js';
-import { h, icon, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, change, statusPicker, markWatched, ratePrompt, openEditor, formatScore } from '../ui.js';
+import { h, icon, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, formatScore } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
 import { seriesOf } from '../series.js';
 import { details, titles, coverSource, personSlug, peopleAvailable } from '../api.js';
@@ -303,13 +303,6 @@ const ytEmbed = (id) => `https://www.youtube-nocookie.com/embed/${encodeURICompo
 
 function openTrailer(media) {
   const id = media.extra.trailer;
-  const dlg = h('dialog.modal.trailer-modal', { 'aria-label': `${media.title} trailer` });
-  const close = () => { dlg.close(); dlg.remove(); };
-  dlg.append(h('header.modal-head', h('div', h('h2', `${media.title}`), h('div.muted.small', 'Trailer')),
-    h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: close }, icon('x'))),
+  openDialog({ label: `${media.title} trailer`, cls: '.trailer-modal', head: h('div', h('h2', media.title), h('div.muted.small', 'Trailer')) },
     h('div.trailer', h('iframe', { src: ytEmbed(id), title: `${media.title} trailer`, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowFullscreen: true, referrerPolicy: 'strict-origin-when-cross-origin' })));
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
-  dlg.addEventListener('cancel', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
 }

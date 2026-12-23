@@ -7,6 +7,8 @@
 import { batch, getEntry, saveEntry, getSettings } from './store.js';
 import { matchTitle } from './api.js';
 
+const MISSED = Symbol('no answer');
+
 /** RFC 4180 CSV: quoted fields, doubled quotes, newlines inside quotes. */
 export function parseCSV(text) {
   const rows = []; let row = [], field = '', q = false;
@@ -86,7 +88,8 @@ function rowsFrom(name, text) {
 
 /**
  * Read the chosen files and add what matches. onProgress(done, total) is called while matching.
- * Returns { added, updated, skipped, unmatched: [{ title, year }], files }.
+ * Returns { added, updated, skippedShows, unmatched: [{ title, year }], missed, total }. `missed` titles couldn't be looked
+ * up, because the catalog didn't answer; importing the same files again fills them in and changes nothing else.
  */
 export async function importHistory(files, onProgress = () => {}) {
   const docs = [];
@@ -122,16 +125,17 @@ export async function importHistory(files, onProgress = () => {}) {
   await Promise.all(Array.from({ length: 4 }, async () => {
     while (next < items.length) {
       const i = next++;
-      found[i] = await matchTitle(items[i]).catch(() => null);
+      found[i] = await matchTitle(items[i]).catch(() => MISSED);
       onProgress(++done, items.length);
     }
   }));
 
-  let added = 0, updated = 0;
+  let added = 0, updated = 0, missed = 0;
   const unmatched = [];
   batch(() => {
     items.forEach((r, i) => {
       const media = found[i];
+      if (media === MISSED) { missed++; return; }
       if (!media) { unmatched.push({ title: r.title, year: r.year }); return; }
       const prev = getEntry(media.id);
       // Never move something you've watched back to "plan to watch"; keep ratings you've given here.
@@ -144,5 +148,5 @@ export async function importHistory(files, onProgress = () => {}) {
       prev ? updated++ : added++;
     });
   });
-  return { added, updated, unmatched, skippedShows, total: items.length };
+  return { added, updated, unmatched, missed, skippedShows, total: items.length };
 }

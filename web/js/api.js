@@ -154,7 +154,8 @@ const rt = (path, params = {}) => {
 /** When the server is down (not just slow, or the phone offline), the bundled catalog answers instead if it can. */
 const orBundled = (ask, bundled) => (...args) => ask(...args).catch(async (err) => {
   if (!err.unreachable || err.slow || !(await loadSnapshot())) throw err;
-  return bundled(...args).catch(() => { throw err; });
+  const answer = await bundled(...args).catch(() => { throw err; });
+  return Array.isArray(answer) ? answer : { ...answer, bundled: true };
 });
 
 const kinora = {
@@ -543,12 +544,15 @@ export async function matchTitle({ imdb, title, year, type }) {
     return t ? snapMedia(t) : null;
   }
   if (imdb && active !== 'demo') {
-    const m = await current().findByImdb(imdb).catch(() => null);
+    const m = await current().findByImdb(imdb).catch((err) => { if (err.unreachable) throw err; return null; });
     if (m) return m;
   }
   if (!title) return null;
-  const results = await current().search(title.trim().toLowerCase(), type ? [type] : ['movie', 'tv'], false).then((r) => r.items).catch(() => []);
-  return pickByYear(results.filter((m) => norm(m.title) === norm(title) || norm(m.originalTitle) === norm(title)), year, type);
+  const res = await current().search(title.trim().toLowerCase(), type ? [type] : ['movie', 'tv'], false);
+  const match = pickByYear(res.items.filter((m) => norm(m.title) === norm(title) || norm(m.originalTitle) === norm(title)), year, type);
+  // Not among the bundled titles says nothing about the full catalog, which didn't answer.
+  if (!match && res.bundled) throw Object.assign(new Error('The catalog didn’t answer.'), { unreachable: true });
+  return match;
 }
 
 export async function details(id) {

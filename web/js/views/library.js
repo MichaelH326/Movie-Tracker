@@ -1,7 +1,7 @@
 // Library: your films as posters, in two lists, what to watch and what you've watched. Finding, filtering, sorting,
 // the other lists and the row view are behind the two buttons at the top.
 import { getEntries, getSettings, updateSettings, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, card, scoreBucket, longList, rowsTall, gridTall, emptyState, emptyLibrary } from '../ui.js';
+import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, card, scoreBucket, longList, rowsTall, gridTall, emptyState, emptyLibrary, openDialog } from '../ui.js';
 import { shareList } from '../share.js';
 import { norm } from '../match.js';
 
@@ -163,9 +163,7 @@ function openFilters({ share, all, status, sort, view, genre, query, settings, l
   const [viewField, viewSel] = select('Show as', view, [['grid', 'Posters'], ['rows', 'List']]);
   const [typeField, typeSel] = select('Type', query.type || '', [['', 'Movies and shows'], ['movie', 'Movies'], ['tv', 'Shows']]);
   const chosen = sort;
-  const dlg = h('dialog.modal', { 'aria-label': 'Filter and sort' });
-  const close = () => { dlg.close(); dlg.remove(); };
-  dlg.append(h('header.modal-head', h('h2', 'Filter and sort'), h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: close }, icon('x'))),
+  const close = openDialog({ label: 'Filter and sort' },
     h('form.sheet-form', { onsubmit: (e) => {
       e.preventDefault();
       close();
@@ -175,11 +173,7 @@ function openFilters({ share, all, status, sort, view, genre, query, settings, l
       if (viewSel.value !== view) updateSettings({ libraryView: viewSel.value });
       location.hash = to;
     } }, listField, onlyField, settings.showsEnabled && typeField, genreField, sortField, viewField,
-    h('button.btn', { type: 'submit' }, 'Show'), h('div.row.sheet-links', h('button.btn-text', { type: 'button', onclick: () => { close(); share(); } }, 'Share this list'), h('a.btn-text', { href: '#/stats', onclick: close }, 'See your stats'))));
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
-  dlg.addEventListener('cancel', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
+    h('button.btn', { type: 'submit' }, 'Show'), h('div.row.sheet-links', h('button.btn-text', { type: 'button', onclick: () => { close(); share(); } }, 'Share this list'), h('a.btn-text', { href: '#/stats', onclick: () => close() }, 'See your stats'))));
 }
 
 /** Your rating as it stands under a poster or at the end of a row. */

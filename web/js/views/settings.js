@@ -48,6 +48,8 @@ export default async function settings({ query }) {
         h('p.import-summary', h('strong', `${res.added} added`), res.updated ? `, ${res.updated} updated` : '',
           ` from ${res.total} titles.`, res.unmatched.length ? ` ${res.unmatched.length} ${res.unmatched.length === 1 ? 'isn’t' : 'aren’t'} in this catalog.` : ''),
         res.added + res.updated ? h('p', h('a.inline-link', { href: '#/list' }, 'See your library')) : null,
+        res.missed ? h('div.row', h('span.muted.small', `${res.missed} couldn’t be looked up, because the catalog didn’t answer.`),
+          h('button.btn-ghost.small', { type: 'button', onclick: () => runImport(files) }, 'Try those again')) : null,
         res.skippedShows ? h('div.row', h('span.muted.small', `${res.skippedShows} TV ${res.skippedShows === 1 ? 'show was' : 'shows were'} left out, because shows are turned off.`),
           h('button.btn-ghost.small', { type: 'button', onclick: () => { updateSettings({ showsEnabled: true }); runImport(files); } }, 'Turn on and import')) : null,
         res.unmatched.length ? h('details.import-missing', h('summary', 'Show titles that weren’t found'),
@@ -83,7 +85,7 @@ export default async function settings({ query }) {
           Object.entries(SCORE_FORMATS).map(([k, f]) => h('option', { value: k, selected: k === s.scoreFormat }, f.label)))),
       h('label.setting', h('span.setting-label', 'Theme'),
         h('select.quiet', { onchange: (e) => updateSettings({ theme: e.target.value }) },
-          [['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => h('option', { value: v, selected: v === s.theme }, l))))),
+          [['auto', 'Same as device'], ['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => h('option', { value: v, selected: v === s.theme }, l))))),
 
     h('a.fold-link', { href: '#/stats' }, 'Your stats', icon('chevron')),
     h('a.fold-link', { href: '#/start' }, 'Add films you’ve seen', icon('chevron')),
@@ -114,7 +116,8 @@ export default async function settings({ query }) {
         },
       }, keyInput, h('button.btn-ghost', { type: 'submit' }, 'Save')),
       keyStatus,
-      h('p.attribution.small.muted', 'This product uses the TMDB API but is not endorsed or certified by TMDB.'))));
+      h('p.attribution.small.muted', 'This product uses the TMDB API but is not endorsed or certified by TMDB.'))),
+    h('a.fold-link', { href: '#/privacy' }, 'Privacy', icon('chevron')));
   // A link to one part of the page opens it.
   const asked = root.querySelector(`#${['import', 'backup', 'sync'].includes(query.at) ? query.at : 'none'}`)?.closest('details');
   if (asked) asked.open = true;

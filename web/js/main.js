@@ -1,5 +1,6 @@
-import { subscribe, getSettings, getSync, getDevice, librarySize, updateDevice, backupDue } from './store.js';
-import { h, icon, loading, errorBox, emptyState } from './ui.js';
+import { subscribe, getSettings, getSync, getDevice, librarySize, updateDevice, backupDue, themeNow, libraryDamaged, damagedCopy } from './store.js';
+import { h, icon, loading, errorBox, emptyState, toast } from './ui.js';
+import { downloadBackup, saveFile } from './backup.js';
 import { findByImdb, provider, init as initCatalog } from './api.js';
 import { arriveOnHttps, leaveHttp } from './move.js';
 import { startSync, readCode, setInvitation, syncStatus, onSyncStatus } from './sync.js';
@@ -25,6 +26,7 @@ import startView from './views/start.js';
 import { checklists, checklistView } from './views/checklists.js';
 import puzzle from './views/puzzle.js';
 import match from './views/match.js';
+import privacy from './views/privacy.js';
 import genresView, { genreView } from './views/genres.js';
 
 const routes = [
@@ -52,6 +54,7 @@ const routes = [
   [/^\/list$/, library, 'list'],
   [/^\/stats$/, stats, 'list'],
   [/^\/settings$/, settings, 'settings'],
+  [/^\/privacy$/, privacy, 'settings'],
   [/^\/signin$/, login, ''],
   [/^\/imdb\/(tt\d+)$/, async ({ params: [imdb] }) => {
     const media = await findByImdb(imdb);
@@ -208,8 +211,9 @@ function scrollTopOnActiveTab(e) {
 
 function applySettings() {
   const s = getSettings();
-  document.documentElement.dataset.theme = s.theme;
-  document.querySelector('meta[name="theme-color"]').content = s.theme === 'light' ? '#ffffff' : '#0e0e10'; // the bars around the page
+  const theme = themeNow();
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#ffffff' : '#0e0e10'; // the bars around the page
   try { localStorage.setItem('kinora:theme', s.theme); } catch { /* boot.js then starts dark */ }
   document.documentElement.dataset.shows = s.showsEnabled ? 'on' : 'off';
   searchInput.placeholder = matchMedia('(max-width: 520px)').matches ? 'Search' : s.showsEnabled ? 'Search titles and people' : 'Search movies and people';
@@ -372,6 +376,12 @@ window.addEventListener('online', () => { if (main.querySelector('.error-box')) 
 // iPhones only show the pressed look of buttons and cards on pages that listen for touches.
 document.addEventListener('touchstart', () => {}, { passive: true });
 
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', applySettings); // the device went dark or light
+
+// Nothing is lost without a word: the browser refused to save, or what it had saved can't be read.
+window.addEventListener('kinora:unsaved', () => setTimeout(() => toast('This browser is out of space, so your last change will be gone when you close Kinora.', { action: 'Download backup', onAction: downloadBackup, about: 'unsaved', stay: 20000 }))); // after the change's own message, which clears the others
+if (libraryDamaged() && damagedCopy()) toast('Your saved library couldn’t be read, so Kinora started a new one. The old one is kept.', { action: 'Download it', onAction: () => saveFile('kinora-unreadable.json', damagedCopy()), about: 'damaged', stay: 30000 });
+
 window.addEventListener('kinora:search', openSearch); // “Add a movie” on Home
 
 document.addEventListener('keydown', (e) => {
@@ -382,5 +392,19 @@ document.addEventListener('keydown', (e) => {
 });
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && location.hostname !== 'localhost') {
-  navigator.serviceWorker.register(served ? '/sw.js' : './sw.js').catch(() => {});
+  const { serviceWorker } = navigator;
+  const registered = serviceWorker.register(served ? '/sw.js' : './sw.js').catch(() => null);
+  // On a phone's home screen Kinora can stay open for days, and would go on running the version it was opened with. So it
+  // looks for a new one when someone comes back to it, and moves to it the next time they do. Never while they're in the
+  // middle of something that a reload would lose.
+  let controlled = Boolean(serviceWorker.controller), updated = false, leftAt = 0;
+  serviceWorker.addEventListener('controllerchange', () => { updated ||= controlled; controlled = true; });
+  const busy = () => document.querySelector('dialog[open], .rate-prompt, .picker, .toast-action') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)
+    || /^\/(signin|settings|start|poll|puzzle)/.test(parseHash().path);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { leftAt = Date.now(); return; }
+    const away = Date.now() - leftAt;
+    if (updated && away > 60e3 && navigator.onLine !== false && !busy()) location.reload();
+    else if (away > 30 * 60e3) registered.then((r) => r?.update()).catch(() => {});
+  });
 }

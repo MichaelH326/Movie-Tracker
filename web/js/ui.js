@@ -182,7 +182,13 @@ export function poster(media, size = '') {
     loadNearby(img, media.poster);
     if (img.src && img.complete) img.classList.remove('loading');
     // A dead or blocked image falls back to generated art instead of a broken-image icon.
-    onImageFail(img, () => { img.remove(); posterArt(media, wrap); });
+    onImageFail(img, () => { wrap.replaceChildren(); posterArt(media, wrap); });
+    // Until it arrives, the film's name: on a slow connection a page of posters is otherwise a page of grey boxes.
+    if (img.classList.contains('loading') && media.title) {
+      const name = h('span.poster-name', { 'aria-hidden': 'true' }, media.title);
+      img.addEventListener('load', () => setTimeout(() => name.remove(), 400), { once: true });
+      wrap.append(name);
+    }
     wrap.append(img);
   } else {
     posterArt(media, wrap);
@@ -329,11 +335,13 @@ export function emptyState(text, ...actions) {
   return h('div.empty-state', h('p', text), buttons.length ? h('div.row', buttons) : null);
 }
 
+/** A page that couldn't be shown: what happened, and the way on. Our own errors say it themselves; the browser's wouldn't mean a thing to anyone. */
 export function errorBox(err) {
+  const ours = err?.constructor === Error, text = ours ? err.message : 'Something went wrong on this page. Your library is safe.';
   return h('div.error-box', { role: 'alert' }, h('header.page-head', h('h1', 'Couldn’t load this')),
-    emptyState(err.message || String(err),
-      err.unreachable && h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:retry')) }, 'Try again'),
-      h('a.btn-ghost', { href: '#/settings' }, 'Settings')));
+    emptyState(text,
+      (err?.unreachable || !ours) && h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:retry')) }, 'Try again'),
+      /Settings/.test(text) ? h('a.btn-ghost', { href: '#/settings' }, 'Settings') : !err?.unreachable && h('a.btn-ghost', { href: '#/search' }, 'Search Kinora')));
 }
 
 /** Library and Stats before anything is saved: what the page will hold, and the ways to fill it. */
@@ -343,14 +351,13 @@ export const emptyLibrary = (text) => emptyState(text,
 
 // ---------- toast ----------
 
-export function toast(msg, { action, onAction, about = '' } = {}) {
+export function toast(msg, { action, onAction, about = '', stay = action ? 6000 : 2600 } = {}) { // long enough to reach the button
   let host = document.querySelector('.toasts');
   if (!host) document.body.append((host = h('div.toasts', { role: 'status', 'aria-live': 'polite' })));
   if (about) [...host.children].find((x) => x.dataset.about === about)?.remove(); // one Undo per title: the latest
   const t = h('div.toast', { dataset: { about } }, msg, action && h('button.toast-action', { type: 'button', onclick: () => { t.remove(); onAction(); } }, action));
   host.append(t);
   while (host.children.length > 2) host.firstChild.remove();
-  const stay = action ? 6000 : 2600; // long enough to reach the button
   setTimeout(() => t.classList.add('out'), stay);
   setTimeout(() => t.remove(), stay + 400);
 }
@@ -365,6 +372,28 @@ export function change(media, make, message) {
 export function scoreBucket(score100) {
   const v = toDisplayScore(score100);
   return Math.max(1, Math.ceil(getSettings().scoreFormat === 'point100' ? v / 10 : v));
+}
+
+// ---------- dialogs ----------
+
+/**
+ * Every dialog: a heading (or `head`), a close button, and the same ways out: the button, a tap beside it, Escape, and
+ * Back or a link, which would otherwise leave it lying over the next page. `onDismiss` hears of all of those, but not of
+ * the returned function, which the dialog's own buttons call. Returns what closes it.
+ */
+export function openDialog({ label, head, cls = '', onDismiss }, ...body) {
+  const dlg = h(`dialog.modal${cls}`, { 'aria-label': label });
+  const close = () => { window.removeEventListener('hashchange', dismiss); dlg.close(); dlg.remove(); };
+  const dismiss = () => { close(); onDismiss?.(); };
+  dlg.append(h('header.modal-head', head || h('h2', label), h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: dismiss }, icon('x'))), ...body.flat().filter(Boolean));
+  let pressed = null; // selecting text that ends outside the dialog isn't a tap beside it
+  dlg.addEventListener('pointerdown', (e) => { pressed = e.target; });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg && pressed === dlg) dismiss(); });
+  dlg.addEventListener('cancel', (e) => { if (e.target === dlg) { e.preventDefault(); dismiss(); } }); // a file field inside has a cancel of its own
+  window.addEventListener('hashchange', dismiss);
+  document.body.append(dlg);
+  dlg.showModal();
+  return close;
 }
 
 // ---------- entry editor ----------
@@ -412,11 +441,11 @@ export function ratingScale(value100, onChange, { label = 'Your rating' } = {}) 
 }
 
 /** The full editor (status, score, progress, dates, rewatches, notes). Used inline and in a dialog. */
-export function entryEditor(media, { onDone } = {}) {
+export function entryEditor(media, { onDone, draft: kept } = {}) {
   const existing = getEntry(media.id);
-  const draft = existing
+  const draft = kept || (existing
     ? { ...existing }
-    : { status: media.type === 'tv' ? 'watching' : 'completed', score: 0, progress: 0, rewatches: 0, startedAt: '', finishedAt: '', notes: '', favorite: false };
+    : { status: media.type === 'tv' ? 'watching' : 'completed', score: 0, progress: 0, rewatches: 0, startedAt: '', finishedAt: '', notes: '', favorite: false });
   const total = media.type === 'tv' ? media.episodes : 0;
 
   const isTv = media.type === 'tv';
@@ -450,7 +479,7 @@ export function entryEditor(media, { onDone } = {}) {
       e.preventDefault();
       saveEntry(media, draft);
       toast(existing ? 'Saved' : `Added “${media.title}”`);
-      onDone?.('saved');
+      onDone?.();
     },
   },
     // As on the title page: a rating for a film you'd only planned means you've seen it.
@@ -465,26 +494,24 @@ export function entryEditor(media, { onDone } = {}) {
     h('div.editor-actions',
       fav,
       h('span.spacer'),
-      existing && h('button.btn-ghost.danger', { type: 'button', onclick: () => { onDone?.('removed'); remove(media); } }, 'Remove'),
+      existing && h('button.btn-ghost.danger', { type: 'button', onclick: () => { onDone?.(); remove(media); } }, 'Remove'),
       h('button.btn', { type: 'submit' }, existing ? 'Save' : 'Add to library')));
   setStatus(draft.status);
+  const untouched = JSON.stringify(draft);
+  form.unsaved = () => (kept || JSON.stringify(draft) !== untouched ? draft : null);
   return form;
 }
 
 /** What a sheet about a film opens with, the same on all of them: its poster, name, year and length. The sheet wears its color. */
 const about = (media) => [poster(media, 'xs'), h('div.about', h('h2', media.title), h('div.muted.small', metaLine(media)))];
 
-export function openEditor(media) {
-  const dlg = h('dialog.modal', { 'aria-label': `Edit ${media.title}` });
-  const close = () => { dlg.close(); dlg.remove(); };
-  dlg.append(
-    h('header.modal-head', ...about(media),
-      h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: close }, icon('x'))),
-    entryEditor(media, { onDone: close }));
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
-  dlg.addEventListener('cancel', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
+export function openEditor(media, draft) {
+  const editor = entryEditor(media, { draft, onDone: () => close() });
+  const close = openDialog({ label: `Edit ${media.title}`, head: about(media), onDismiss: () => {
+    // Closed with a note half written: nothing is saved unasked, and nothing is lost to a stray tap either.
+    const unsaved = editor.unsaved();
+    if (unsaved) toast('Your changes weren’t saved', { action: 'Keep editing', onAction: () => openEditor(media, unsaved), about: media.id, stay: 10000 });
+  } }, editor);
 }
 
 export function progressBar(entry) {

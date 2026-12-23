@@ -1,9 +1,9 @@
 // Taste match: your ratings in a link, compared with a friend's on the friend's own device. Nothing is stored on the
 // server. Someone who hasn't rated enough of the same films answers a few quick questions first.
 import { getEntries, getEntry, formatScore } from '../store.js';
-import { h, icon, poster, emptyState } from '../ui.js';
+import { h, icon, poster, emptyState, openDialog } from '../ui.js';
 import { titles } from '../api.js';
-import { shareLink, matchLink, readMatch, openSheet } from '../share.js';
+import { shareLink, matchLink, readMatch } from '../share.js';
 import { captioned } from './series.js';
 
 const ENOUGH = 5; // films both have rated, before a match says anything
@@ -23,7 +23,7 @@ export function compare(a, b) {
 
 function send(ratings) {
   const name = h('input', { type: 'text', maxLength: 30, required: true, autocomplete: 'given-name', placeholder: 'So your friend knows who it’s from' });
-  const close = openSheet('Send my ratings', h('form.sheet-form', { onsubmit: (e) => {
+  const close = openDialog({ label: 'Send my ratings' }, h('form.sheet-form', { onsubmit: (e) => {
     e.preventDefault();
     const who = name.value.trim();
     shareLink(`Do you and ${who} like the same films?`, matchLink(who, ratings)); // before closing: phones only share from inside the tap

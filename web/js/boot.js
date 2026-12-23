@@ -5,7 +5,8 @@
   const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 
   // The chosen theme from the first frame, instead of a dark flash before a light page.
-  const theme = read('kinora:theme');
+  const saved = read('kinora:theme');
+  const theme = saved === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : saved;
   if (theme) root.dataset.theme = theme;
 
   // First visit: ask for what Home needs now, instead of after the app has arrived. api.js picks these up by address.

@@ -1,6 +1,6 @@
 // Extension popup: search + quick add, and +1 episode for what you're watching.
 // Shares the library with the full app (same extension origin → same localStorage).
-import { getEntries, getEntry, saveEntry, getSettings, statusLabel, STATUSES, subscribe } from './app/js/store.js';
+import { getEntries, getEntry, saveEntry, getSettings, statusLabel, STATUSES, subscribe, themeNow } from './app/js/store.js';
 import { search, isLive, init } from './app/js/api.js';
 import { h, poster, metaLine, plusOne } from './app/js/ui.js';
 
@@ -13,7 +13,7 @@ document.getElementById('open-list').addEventListener('click', (e) => { e.preven
 
 await init();
 const settings = getSettings();
-document.documentElement.dataset.theme = settings.theme;
+document.documentElement.dataset.theme = themeNow();
 if (settings.showsEnabled) q.placeholder = 'Search movies & shows…';
 
 function item(media, actions) {

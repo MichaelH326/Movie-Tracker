@@ -77,7 +77,8 @@ function signIn(draw, leave, from) {
         : h('button.btn-text', { type: 'button', onclick: go('email') }, 'Use email instead')),
     h('div.login-skip',
       h('button.btn-text', { type: 'button', onclick: leave }, 'Continue without an account'),
-      h('p.small.muted', here ? `Your ${titles(here)} stay on this device either way.` : 'Your library is then saved only in this browser.')),
+      h('p.small.muted', here ? `Your ${titles(here)} stay on this device either way.` : 'Your library is then saved only in this browser.'),
+      h('a.btn-text.small', { href: '#/privacy' }, 'Privacy')),
   ];
 }
 

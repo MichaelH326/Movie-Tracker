@@ -27,7 +27,7 @@ const DEFAULT_SETTINGS = {
   catalog: 'auto',        // auto | kinora | tmdb | demo
   serverUrl: '',          // Kinora server; empty = same origin (or localhost:8787 inside the extension)
   tmdbKey: '',
-  theme: 'dark',
+  theme: 'dark',          // auto (as the device) | dark | light
   libraryView: 'grid',     // grid | rows
   follows: [],             // people whose new films show on Home: { id, name, photo, at }
 };
@@ -49,17 +49,33 @@ const SYNCED_PREFS = ['showsEnabled', 'scoreFormat', 'follows'];
 const ACCOUNT_PREFS = [...SYNCED_PREFS, 'theme', 'libraryView'];
 const prefsFor = (sync) => (sync?.account ? ACCOUNT_PREFS : SYNCED_PREFS);
 
+const VALID = { scoreFormat: ['point10', 'point10d', 'point100', 'star5'], theme: ['auto', 'dark', 'light'], libraryView: ['grid', 'rows'], catalog: ['auto', 'kinora', 'tmdb', 'demo'] };
+/** Settings from storage, a file or another device. A value this version doesn't know becomes the usual one, instead of breaking the pages that use it. */
+function usableSettings(saved) {
+  const s = { ...DEFAULT_SETTINGS, ...(saved && typeof saved === 'object' ? saved : {}) };
+  if (s.catalog === 'reeltrack') s.catalog = 'kinora';
+  for (const [key, values] of Object.entries(VALID)) if (!values.includes(s[key])) s[key] = DEFAULT_SETTINGS[key];
+  s.follows = mergeFollows([], s.follows);
+  return s;
+}
+
+/** Whether a saved title is whole enough to show. */
+export const usableEntry = ([id, e]) => id !== '__proto__' && e?.id === id && Object.hasOwn(STATUSES, e.status) && typeof e.media?.title === 'string' && e.media.id === id;
+
+let damaged = false;
+/** Whether the saved library couldn't be read when the app opened. The unreadable copy is then still there (damagedCopy). */
+export const libraryDamaged = () => damaged;
+export const damagedCopy = () => { try { return localStorage.getItem(`${KEY}:damaged`); } catch { return null; } };
+
 function load() {
   try {
     const raw = localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY);
     if (raw) {
       const data = JSON.parse(raw);
-      const settings = { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
-      if (settings.catalog === 'reeltrack') settings.catalog = 'kinora';
       return {
-        entries: data.entries || {},
-        activity: data.activity || [],
-        settings,
+        entries: Object.fromEntries(Object.entries(data.entries || {}).filter(usableEntry)),
+        activity: Array.isArray(data.activity) ? data.activity : [],
+        settings: usableSettings(data.settings),
         device: { ...DEFAULT_DEVICE, ...(data.device || {}) },
         // Kept in the same value as the library: what was last synced and the library it describes can't come apart.
         sync: data.sync || null,
@@ -67,6 +83,7 @@ function load() {
     }
   } catch (e) {
     console.warn('Kinora: could not read saved data', e);
+    damaged = true;
     // The next save replaces it, so set the damaged copy aside: most of a library can be recovered from one.
     try { localStorage.setItem(`${KEY}:damaged`, localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY)); } catch { /* no room for a second copy */ }
   }
@@ -77,11 +94,21 @@ let state = load();
 const listeners = new Set();
 
 let batching = 0, dirty = false, unsaved = false;
-function persist({ quiet = false } = {}) {
+/**
+ * Browsers give a site a few megabytes and refuse to save beyond that. The change then stays on screen, and
+ * `kinora:unsaved` has the app say so. `strict` throws instead, for callers that take the whole change back.
+ */
+function persist({ quiet = false, strict = false } = {}) {
   if (batching) { dirty = true; return; }
   unsaved = true;
-  localStorage.setItem(KEY, JSON.stringify(state));
-  unsaved = false;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+    unsaved = false;
+  } catch (err) {
+    if (strict) throw err;
+    console.warn('Kinora: could not save', err);
+    window.dispatchEvent(new Event('kinora:unsaved'));
+  }
   if (!quiet) listeners.forEach((fn) => fn(state));
 }
 /** Run many changes and write the library once at the end (imports of hundreds of titles). */
@@ -108,6 +135,9 @@ export function updateSettings(patch) {
   state.settings = { ...state.settings, ...patch };
   persist();
 }
+
+/** 'dark' or 'light': the theme to show, which can follow the device's own setting. */
+export const themeNow = () => (state.settings.theme !== 'auto' ? state.settings.theme : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
 
 /** The people being followed, the latest first. */
 export const getFollows = () => state.settings.follows;
@@ -275,9 +305,6 @@ export function exportData() {
   return JSON.stringify({ app: 'kinora', version: 1, exportedAt: new Date().toISOString(), entries, activity, settings }, null, 2);
 }
 
-/** Whether a saved title from a file or another device is whole enough to show. */
-export const usableEntry = ([id, e]) => id !== '__proto__' && e?.id === id && Object.hasOwn(STATUSES, e.status) && typeof e.media?.title === 'string' && e.media.id === id;
-
 export function importData(json, { merge = true } = {}) {
   const data = JSON.parse(json);
   if (!data?.entries || typeof data.entries !== 'object') throw new Error('Not a Kinora backup');
@@ -289,15 +316,21 @@ export function importData(json, { merge = true } = {}) {
   for (const [id, e] of incoming) {
     if (!entries[id] || (e.updatedAt || 0) >= (entries[id].updatedAt || 0)) entries[id] = e;
   }
+  const activity = (Array.isArray(data.activity) ? data.activity : []).filter((a) => a && typeof a.id === 'string' && typeof a.ts === 'number');
+  const before = state;
   state = {
     entries,
-    activity: merge ? [...(data.activity || []), ...state.activity].sort((a, b) => b.ts - a.ts).slice(0, 300) : data.activity || [],
-    settings: { ...state.settings, ...(data.settings || {}), tmdbKey: state.settings.tmdbKey || data.settings?.tmdbKey || '',
-      follows: mergeFollows(merge ? state.settings.follows : [], data.settings?.follows) },
+    activity: merge ? [...activity, ...state.activity].sort((a, b) => b.ts - a.ts).slice(0, 300) : activity,
+    settings: usableSettings({ ...state.settings, ...(data.settings || {}), tmdbKey: state.settings.tmdbKey || data.settings?.tmdbKey || '',
+      follows: mergeFollows(merge ? state.settings.follows : [], data.settings?.follows) }),
     device,
     sync: state.sync,
   };
-  persist();
+  try { persist({ strict: true }); } catch {
+    state = before;
+    unsaved = false;
+    throw new Error('there isn’t enough room in this browser');
+  }
   return incoming.length;
 }
 
@@ -331,8 +364,8 @@ export function reload() {
 /** Take over a merged library together with the sync state that describes it. */
 export function applySynced({ entries, activity, prefs }, sync, { changed = true } = {}) {
   const known = Object.fromEntries(prefsFor(sync).filter((k) => prefs[k] !== undefined).map((k) => [k, prefs[k]]));
-  state = { ...state, entries, activity, settings: { ...state.settings, ...known }, sync };
-  persist({ quiet: !changed });
+  state = { ...state, entries, activity, settings: usableSettings({ ...state.settings, ...known }), sync };
+  persist({ quiet: !changed, strict: true }); // sync.js reports a full browser itself
 }
 
 // ---------- first visit and backups ----------

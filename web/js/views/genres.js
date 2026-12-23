@@ -22,7 +22,8 @@ export default async function genresView({ query }) {
 }
 
 export async function genreView({ params: [raw], query }) {
-  const name = decodeURIComponent(raw);
+  let name = raw;
+  try { name = decodeURIComponent(raw); } catch { /* a mangled link: no genre is called that */ }
   const showsOn = getSettings().showsEnabled;
   const type = showsOn && query.type === 'tv' ? 'tv' : 'movie';
   const all = await genres(type);

@@ -33,6 +33,14 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Search**: one search box, then shortcuts to genres, Top 100, people, new releases, coming soon, award winners and classics, all from Kinora's own catalog.
 - **Your data**: everything is stored in your browser, and no account is needed. Each device has its own library unless you sign in or turn on **sync** (see below). Settings has a backup you can download and restore, here or on another device; a dot on Settings says when a backup is due.
 
+## When something goes wrong
+
+- **A full browser:** a change the browser refuses to save stays on screen, and Kinora says so and offers a backup (`kinora:unsaved` in `store.js`). A restore that doesn't fit is taken back whole.
+- **An unreadable library** is set aside, and can be downloaded, before a new one is started. Settings and titles this version doesn't understand are ignored instead of breaking pages.
+- **Dialogs** all go through `openDialog` in `ui.js`, so Back always closes them. Leaving the editor with unsaved changes offers to go back to them.
+- **New versions:** an open app looks for one when someone comes back to it after half an hour, and moves to it the next time, but never while they're in the middle of something (end of `main.js`).
+- **Privacy** (`#/privacy`, `web/js/views/privacy.js`) says what's kept and where. Change it with whatever it describes.
+
 ## Sync between devices
 
 Off until someone turns it on in **Settings → Your library**, by signing in (see [Accounts](#accounts)) or with a sync code. A device uses one or the other, and both merge libraries the same way.
@@ -261,7 +269,7 @@ server/
 scripts/
   ingest/                                   wikidata.mjs, wikipedia.mjs, tvmaze.mjs, genres.mjs, http.mjs
   serve.mjs, build-extension.mjs
-tests/    store.test.mjs, catalog.test.mjs
+tests/    run with npm test, and on every pull request (.github/workflows/tests.yml)
 ```
 
 ## Design

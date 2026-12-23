@@ -172,3 +172,27 @@ test('moving the day a film was watched moves both dates, and a rewatch keeps th
   store.saveEntry(film, { rewatches: 1, finishedAt: '2026-06-01' });
   assert.deepEqual([store.getEntry(film.id).startedAt, store.getEntry(film.id).finishedAt], ['2026-05-01', '2026-06-01']);
 });
+
+test('a full browser is reported, and the change stays in memory', () => {
+  const events = [], { setItem } = globalThis.localStorage;
+  globalThis.window.dispatchEvent = (e) => events.push(e.type);
+  globalThis.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+  try {
+    store.saveEntry(movie, { status: 'planning' });
+    assert.deepEqual(events, ['kinora:unsaved']);
+    assert.equal(store.getEntry(movie.id).status, 'planning');
+    // A restore that doesn't fit is taken back whole.
+    const backup = JSON.stringify({ entries: { [show.id]: { id: show.id, status: 'watching', media: show } } });
+    assert.throws(() => store.importData(backup), /enough room/);
+    assert.equal(store.getEntry(show.id), null);
+  } finally { globalThis.localStorage.setItem = setItem; }
+});
+
+test('a backup with settings this version doesn’t know still opens', () => {
+  store.importData(JSON.stringify({ entries: {}, activity: 'none', settings: { scoreFormat: 'point7', theme: 'sepia', follows: 'nobody' } }));
+  const s = store.getSettings();
+  assert.equal(s.scoreFormat, 'point10');
+  assert.equal(s.theme, 'dark');
+  assert.deepEqual(s.follows, []);
+  assert.equal(store.formatScore(80), '8');
+});

@@ -1,6 +1,6 @@
 // Links to send to someone: a film, a list of films or a party poll. They open without an account. The server answers
 // them with a name and a poster for the message's preview, and then opens the app (web/api/open.php, server/open.mjs).
-import { h, icon, toast } from './ui.js';
+import { h, toast, openDialog } from './ui.js';
 import { provider, serverBase } from './api.js';
 
 export const MOST = 100; // films in one shared list: the whole list is in its link
@@ -52,20 +52,8 @@ export async function shareLink(title, url, text = '') {
 }
 function showLink(title, url) {
   const field = h('input', { type: 'text', value: url, readOnly: true, 'aria-label': 'Link', onfocus: () => field.select() });
-  openSheet(title, h('div.sheet-form', field));
+  openDialog({ label: title }, h('div.sheet-form', field));
   field.focus();
-}
-
-/** A dialog with a heading and a close button. Returns what closes it. */
-export function openSheet(title, ...body) {
-  const dlg = h('dialog.modal', { 'aria-label': title });
-  const close = () => { dlg.close(); dlg.remove(); };
-  dlg.append(h('header.modal-head', h('h2', title), h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: close }, icon('x'))), ...body);
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
-  dlg.addEventListener('cancel', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
-  return close;
 }
 
 /** Asks what to call a list, then shares it. */
@@ -74,7 +62,7 @@ export function shareList(suggestion, items) {
   if (!ids.length) { toast('There’s nothing here to share yet'); return; }
   const name = h('input', { type: 'text', value: suggestion, maxLength: 60, required: true, autocomplete: 'off' });
   const n = Math.min(ids.length, MOST);
-  const close = openSheet('Share this list', h('form.sheet-form', { onsubmit: (e) => {
+  const close = openDialog({ label: 'Share this list' }, h('form.sheet-form', { onsubmit: (e) => {
     e.preventDefault();
     const title = name.value.trim() || suggestion;
     shareLink(title, listLink(title, ids)); // before closing: phones only share from inside the tap
