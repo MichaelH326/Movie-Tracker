@@ -12,7 +12,7 @@ function lead(string $s): string { return preg_replace('/^(the|a|an) (?=.)/u', '
 
 /** ['full' => reading, 'dated' => reading + year, or null] */
 function parse_query(string $q): array {
-  $words = terms($q);
+  $words = terms(mb_substr($q, 0, 200));
   $dated = null;
   if (count($words) > 1) {
     for ($i = count($words) - 1; $i >= 0; $i--) {

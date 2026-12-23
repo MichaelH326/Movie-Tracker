@@ -113,6 +113,7 @@ function entryBar(media) {
   else if (entry.status === 'completed') steps = [entry.score ? h('button.btn-ghost.rated', { type: 'button', 'aria-label': `Your rating: ${formatScore(entry.score)}. Change it`, onclick: () => ratePrompt(media) }, icon('star'), formatScore(entry.score))
     : button('btn', 'star', 'Rate', () => ratePrompt(media))];
   else if (entry.status === 'watching') steps = [isTv ? plusOne(entry, '.btn') : watched('btn')];
+  else if (entry.status === 'paused') steps = [button('btn', 'play', 'Carry on watching', set('watching'))];
   else steps = [planned(media)];
   steps = steps.filter(Boolean);
   steps[0].dataset.focusKey = 'entry-step'; // a change redraws the page, and the keyboard stays where it was
@@ -135,6 +136,7 @@ function calendarLink(m) {
 /** What you've logged beyond the score: when you watched it, how often, and your notes. Opens the editor. */
 function logLine(media, entry) {
   const facts = [
+    entry.status === 'paused' && statusLabel('paused', media.type),
     entry.status === 'completed' && entry.finishedAt ? `${statusLabel('completed', media.type)} ${fmtDate(entry.finishedAt)}`
       : entry.status !== 'planning' && entry.startedAt && `Started ${fmtDate(entry.startedAt)}`,
     entry.rewatches > 0 && `Seen ${entry.rewatches + 1} times`,
@@ -179,7 +181,7 @@ function specRows(media, staff) {
 /** "Watch on Netflix · Prime Video": the service pages, as one quiet line under the summary. */
 function watchLine(media) {
   const x = media.extra || {};
-  const watch = [...(x.watch || [])].sort((a, b) => WATCH_ORDER.indexOf(a.name) - WATCH_ORDER.indexOf(b.name))  .slice(0, 3);
+  const watch = [...(x.watch || [])].sort((a, b) => WATCH_ORDER.indexOf(a.name) - WATCH_ORDER.indexOf(b.name)).slice(0, 3);
   if (!watch.length && !x.freeVideo && !x.trailer) return null;
   return h('div.watch', x.trailer && h('button.link', { type: 'button', onclick: () => openTrailer(media) }, 'Trailer'),
     watch.map((w) => h('a.link', { href: w.url, target: '_blank', rel: 'noopener' }, w.name)),

@@ -101,13 +101,14 @@ export default async function library({ query }) {
       return;
     }
     shown = items.map((e) => e.media);
+    const captioned = items.some((e) => yourScore(e) || seenSoFar(e)); // without any, the space under the posters goes too
     let before = 0;
     listHost.replaceChildren(...groupsOf(items).map((g) => {
       const at = { before, name: g.title };
       before += g.items.length;
       return h('section.list-group', g.title && h('h2.group-title', g.title),
         view === 'rows' ? longList('div.table', g.items, (e) => row(e), rowsTall, at)
-          : longList(`div.grid${status === 'planning' ? '' : '.captioned'}`, g.items, (e) => card(e.media, { caption: status === 'planning' ? null : yourScore(e) }), (n) => gridTall(n, status !== 'planning'), at));
+          : longList(`div.grid${captioned ? '.captioned' : ''}`, g.items, (e) => card(e.media, { caption: captioned ? yourScore(e) || seenSoFar(e) : null }), (n) => gridTall(n, captioned), at));
     }));
   }
 
@@ -185,6 +186,8 @@ function openFilters({ share, all, status, sort, view, genre, query, settings, l
     h('button.btn', { type: 'submit' }, 'Show'), h('div.row.sheet-links', h('button.btn-text', { type: 'button', onclick: () => { close(); share(); } }, 'Share this list'), h('a.btn-text', { href: '#/stats', onclick: () => close() }, 'See your stats'))));
 }
 
+/** "3 of 62", under a show you're partway through. */
+const seenSoFar = (e) => (e.media.type === 'tv' && e.status === 'watching' && e.media.episodes ? `${e.progress} of ${e.media.episodes}` : '');
 /** Your rating as it stands under a poster or at the end of a row. */
 function yourScore(e) {
   if (!e.score) return '';

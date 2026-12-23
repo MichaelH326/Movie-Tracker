@@ -230,7 +230,7 @@ export function card(media, { caption } = {}) {
   return h('a.card', { href: titleHref(media), 'aria-label': [media.title, media.year, seen && 'watched'].filter(Boolean).join(', '), title: media.title },
     h('span.card-art', poster(media), seen && h('span.seen', icon('check')),
       entry && media.type === 'tv' && media.episodes && entry.status === 'watching' ? h('span.card-progress', h('span', { style: { width: `${Math.min(100, (entry.progress / media.episodes) * 100)}%` } })) : null),
-    caption !== undefined && h('span.card-caption', caption));
+    caption != null && h('span.card-caption', caption));
 }
 
 /**

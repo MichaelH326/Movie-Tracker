@@ -17,7 +17,7 @@ const STRONG = 60;      // a best score under this is weak enough to look for ty
 
 /** The words typed, and, if one is a year, a second reading: the other words plus that release year. */
 export function parseQuery(q) {
-  const words = norm(q).split(' ').filter(Boolean).slice(0, 8);
+  const words = norm(q.slice(0, 200)).split(' ').filter(Boolean).slice(0, 8);
   const at = words.length > 1 ? words.findLastIndex((w) => YEAR.test(w)) : -1;
   return { full: reading(words), dated: at < 0 ? null : { ...reading(words.toSpliced(at, 1)), year: Number(words[at]) } };
 }
