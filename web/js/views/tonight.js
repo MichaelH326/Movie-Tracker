@@ -16,8 +16,11 @@ const MOODS = [
   ['romantic', 'Romantic', ['Romance'], ['Horror']],
   ['moving', 'Moving', ['Drama'], ['Horror', 'Action', 'Comedy']],
   ['faraway', 'Out of this world', ['Science Fiction', 'Fantasy'], []],
-  ['family', 'For the family', ['Family', 'Animation'], ['Horror', 'War']],
+  ['family', 'For the family', ['Family', 'Animation'], ['Horror', 'War', 'Thriller', 'Crime']],
 ];
+
+// Animation that isn't for children says so in its first sentence, if anywhere.
+const GROWN_UP = /\b(adult|sexual|erotic|cyberpunk|post-apocalyptic|dystopian|graphic novel|biographical)\b/i;
 
 // Kept while the app is open, so Back from a film finds the same pick.
 const now = { time: 0, mood: '', at: 0, seed: Math.random() };
@@ -28,7 +31,8 @@ const shuffled = (list) => [...list].sort((a, b) => place(a.id) - place(b.id));
 function fits(m) {
   const [, , any, not = []] = MOODS.find(([k]) => k === now.mood);
   const g = m.genres || [];
-  return (!now.time || (m.runtime && m.runtime <= now.time)) && (!any.length || any.some((x) => g.includes(x))) && !not.some((x) => g.includes(x));
+  return (!now.time || (m.runtime && m.runtime <= now.time)) && (!any.length || any.some((x) => g.includes(x))) && !not.some((x) => g.includes(x))
+    && !(now.mood === 'family' && !g.includes('Family') && GROWN_UP.test((m.overview || '').slice(0, 250)));
 }
 
 const mine = () => getEntries({ type: 'movie' }).filter((e) => (e.status === 'planning' || e.status === 'watching' || e.status === 'paused') && isOut(e.media)).map((e) => e.media);
