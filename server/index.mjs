@@ -137,7 +137,7 @@ const SECTIONS = {
     popular: ["type = 'movie' AND date <= ?", () => [today()], 'popularity DESC'],
     recent: ["type = 'movie' AND date <= ? AND date >= ? AND popularity >= 50", () => [today(), shiftYears(-2)], 'date DESC'],
     upcoming: ["type = 'movie' AND date > ?", () => [today()], 'popularity DESC, date ASC'],
-    acclaimed: ["type = 'movie' AND awards > 0 AND popularity >= 40", () => [], 'awards DESC, popularity DESC'],
+    acclaimed: ["type = 'movie' AND awards > 0 AND popularity >= 40", () => [], 'MIN(awards, 20) * popularity DESC'],
     classics: ["type = 'movie' AND year < 1980", () => [], 'popularity DESC'],
   },
   // Curated show lists leave out talk, news, game, sports and award shows (still searchable).

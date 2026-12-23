@@ -391,7 +391,7 @@ const snapshot = {
       popular: () => all.filter((x) => !x.date || x.date <= t).sort(byPop),
       recent: () => all.filter((x) => x.date && x.date <= t && x.year >= new Date().getFullYear() - 3).sort((a, b) => b.date.localeCompare(a.date)),
       upcoming: () => all.filter((x) => x.date > t).sort(byPop),
-      acclaimed: () => all.filter((x) => x.awards).sort((a, b) => b.awards - a.awards || byPop(a, b)),
+      acclaimed: () => all.filter((x) => x.awards).sort((a, b) => Math.min(b.awards, 20) * b.popularity - Math.min(a.awards, 20) * a.popularity),
       classics: () => all.filter((x) => x.year && x.year < (type === 'tv' ? 2000 : 1980)).sort(byPop),
       airing: () => all.filter((x) => x.status === 'Running').sort(byPop),
       top_rated: () => all.filter((x) => x.rating).sort((a, b) => b.rating - a.rating),
