@@ -143,7 +143,7 @@ const SECTIONS = {
   tv: {
     popular: [`type = 'tv' AND ${SERIES}`, () => [], 'popularity DESC, rating IS NULL, rating DESC'],
     airing: [`type = 'tv' AND status = 'Running' AND ${SERIES}`, () => [], 'popularity DESC, rating IS NULL, rating DESC'],
-    top_rated: [`type = 'tv' AND rating IS NOT NULL AND popularity >= 85 AND ${SERIES} AND IFNULL(subtype, '') != 'Reality'`, () => [], 'rating DESC, popularity DESC'],
+    top_rated: [`type = 'tv' AND rating IS NOT NULL AND popularity >= 75 AND ${SERIES} AND IFNULL(subtype, '') != 'Reality'`, () => [], 'rating DESC, popularity DESC'],
     recent: [`type = 'tv' AND date >= ? AND ${SERIES}`, () => [shiftYears(-2)], 'popularity DESC'],
     classics: [`type = 'tv' AND year < 2000 AND ${SERIES}`, () => [], 'popularity DESC'],
   },
@@ -159,7 +159,7 @@ const SORTS = {
   newest: 'date IS NULL, date DESC',
   oldest: 'date IS NULL, date ASC',
   title: 'title COLLATE NOCASE ASC',
-  rating: 'rating IS NULL, rating DESC, popularity DESC',
+  rating: 'rating IS NULL, popularity < 60, rating DESC, popularity DESC',
 };
 
 // Every title and person, ready for match.js. Read again when an ingest (another connection) has changed the catalog.

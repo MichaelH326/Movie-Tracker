@@ -15,9 +15,12 @@ export function numbered(q) {
   return n > 0 && n <= 30 && name ? { name, n } : null;
 }
 
+/** Whether a title has that number in it, after its first word. */
+export const saysNumber = (title, n) => norm(title).split(' ').slice(1).some((w) => valueOf(w) === n);
+
 /** From a series in the order it came out: the best known film with n in its title ("Episode V", "Part Two"), or else the nth. */
 export function pickNumber(films, n) {
-  const named = films.filter((m) => norm(m.title).split(' ').slice(1).some((w) => valueOf(w) === n));
+  const named = films.filter((m) => saysNumber(m.title, n));
   return named.sort((a, b) => (b.popularity || 0) - (a.popularity || 0))[0] || films[n - 1] || null;
 }
 

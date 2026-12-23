@@ -68,7 +68,7 @@ try {
       'tv' => [
         'popular' => ["type = 'tv' AND " . SERIES, [], 'popularity DESC, rating IS NULL, rating DESC'],
         'airing' => ["type = 'tv' AND status = 'Running' AND " . SERIES, [], 'popularity DESC, rating IS NULL, rating DESC'],
-        'top_rated' => ["type = 'tv' AND rating IS NOT NULL AND popularity >= 85 AND " . SERIES . " AND IFNULL(subtype, '') != 'Reality'", [], 'rating DESC, popularity DESC'],
+        'top_rated' => ["type = 'tv' AND rating IS NOT NULL AND popularity >= 75 AND " . SERIES . " AND IFNULL(subtype, '') != 'Reality'", [], 'rating DESC, popularity DESC'],
         'recent' => ["type = 'tv' AND date >= ? AND " . SERIES, [shift_years(-2)], 'popularity DESC'],
         'classics' => ["type = 'tv' AND year < 2000 AND " . SERIES, [], 'popularity DESC'],
       ],
@@ -90,7 +90,7 @@ try {
     if ($g('status') === 'airing') $where[] = "status = 'Running'";
     $sorts = [
       'popularity' => 'popularity DESC', 'newest' => 'date IS NULL, date DESC', 'oldest' => 'date IS NULL, date ASC',
-      'title' => 'title ASC', 'rating' => 'rating IS NULL, rating DESC, popularity DESC',
+      'title' => 'title ASC', 'rating' => 'rating IS NULL, popularity < 60, rating DESC, popularity DESC',
     ];
     send(200, paged(implode(' AND ', $where), $params, $sorts[$g('sort')] ?? $sorts['popularity'], $g('page', '1')));
   }

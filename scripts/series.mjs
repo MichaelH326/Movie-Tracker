@@ -22,8 +22,9 @@ for (const b of [...members, ...parts]) {
 }
 
 // ---------- tidying ----------
-const RENAME = { Q26214973: 'Middle-earth', Q2532722: 'Barbie', Q868683: 'Bourne', Q652599: 'Twilight', Q2111133: 'Batman (all films)', Q18914861: 'Batman (1989–1997)' };
-const NOT_A_SERIES = /^list of (?!Barbie)|^production of|Our Series$|feature films?$|Original Movies$|\bPhase (One|Two|Three|Four|Five|Six)\b|\b(Infinity|Multiverse) Saga\b|comedies$|spin-offs?$|westerns with|^Baltimore Films$|\bproductions?$/i;
+const RENAME = { Q26214973: 'Middle-earth', Q2532722: 'Barbie', Q868683: 'Bourne', Q652599: 'Twilight', Q2111133: 'Batman (all films)', Q18914861: 'Batman (1989–1997)',
+  Q125153227: 'Super Mario', Q136555700: 'DC Universe', Q123436631: 'The Butterfly Effect', Q6807857: 'Meet the Parents' };
+const NOT_A_SERIES = /^list of (?!Barbie)|^production of|\bOur Series\b|feature films?$|Original Movies$|\bPhase (One|Two|Three|Four|Five|Six)\b|\b(Infinity|Multiverse) Saga\b|comedies$|spin-offs?$|westerns with|^Baltimore Films$|\bproductions?$/i;
 const tidy = (name) => (name === 'The Divergent Series' ? 'Divergent' : name).replace(/^(\S.*?) in film$/, '$1').replace(/\s+\(?(film series|film franchise|films|franchise|series)\)?$/i, '').trim();
 
 let list = [...series].map(([id, set]) => ({ id, raw: names.get(id) || '', set }))
@@ -34,6 +35,8 @@ list = list.filter((s, i) => !list.slice(0, i).some((o) => {
   const both = [...s.set].filter((f) => o.set.has(f)).length;
   return both / (s.set.size + o.set.size - both) > 0.7 || (s.set.size === 2 && both === 2); // or two films out of a longer one
 }));
+// Nor a series nothing should suggest (see scripts/ingest/views.mjs).
+list = list.filter((s) => [...s.set].some((f) => films.get(f).popularity > 30) && s.raw !== 'Ilsa');
 const out = list.map((s) => {
   const inOrder = [...s.set].sort((a, b) => films.get(a).date.localeCompare(films.get(b).date) || Number(a.slice(1)) - Number(b.slice(1)));
   const fame = inOrder.map((f) => films.get(f).popularity).sort((a, b) => b - a).slice(0, 3).reduce((a, b) => a + b, 0) / Math.min(3, inOrder.length);

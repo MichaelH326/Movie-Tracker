@@ -8,7 +8,7 @@
 import { getSettings, today } from './store.js';
 import { SEED } from './seed.js';
 import { titleDoc, personDoc, searchDocs, norm as plain } from './match.js';
-import { numbered, bare, pickNumber, otherWording } from './numbers.js';
+import { numbered, bare, pickNumber, saysNumber, otherWording } from './numbers.js';
 import { hostFetch } from './host.js';
 import { readSaved, writeSaved, clearSaved } from './saved.js';
 
@@ -495,8 +495,10 @@ export async function search(query, { types = ['movie'] } = {}) {
   }
   // The film with exactly this name comes first, so "the batman" isn't Batman from 1989.
   const tight = (text) => plain(text).replaceAll(' ', ''); // "oceans" is Ocean's
-  const exact = res.items.filter((m) => [tight(q), other && tight(other)].includes(tight(m.title))).concat(sequel || []);
-  if (other || sequel) exact.sort((a, b) => b.popularity - a.popularity); // Ocean's Eleven before Ocean's 11 from 1960
+  const exact = res.items.filter((m) => [tight(q), other && tight(other)].includes(tight(m.title)));
+  // Ocean's Eleven before Ocean's 11 from 1960, but Spider-Man 2 before the second film of a series without numbers.
+  if (sequel) exact.push(sequel);
+  if (other || (sequel && saysNumber(sequel.title, numbered(q).n))) exact.sort((a, b) => b.popularity - a.popularity);
   return { ...res, close: res.close && !sequel, items: [...new Map([...exact, ...res.items].map((m) => [m.id, m])).values()] };
 }
 

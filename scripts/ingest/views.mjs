@@ -10,7 +10,7 @@ const EVERYONE = 6000; // readers a day that count as 100: what the best known f
 // Nazi propaganda is read about as history, and pornography won enough awards of its own to lead the award winners. Both
 // can be found by name, but nothing should suggest them. A film about either isn't meant: "a comedy film about the porn industry".
 const PROPAGANDA = /^[^.]{0,250}\b(nazi|antisemitic)\b[^.]{0,60}\bpropaganda\b/i;
-const PORN = /\b(?:is|was) an? (?:(?!\b(?:films?|movie|documentary|about|series)\b)[^.]){0,90}\b(?:pornographic|porn|softcore|hardcore)\b(?! industry| star| actor)|\b(?:19|20)\d\d\b[^.]{0,60}\bpornographic (?:\w+ )?(?:film|movie)\b(?! industry| star| actor)/i;
+const PORN = /\b(?:is|was) an? (?:(?!\b(?:films?|movie|documentary|about|series)\b)[^.]){0,90}\b(?:pornographic|porn|softcore)\b(?! industry| star| actor)|\b(?:19|20)\d\d\b[^.]{0,60}\bpornographic (?:\w+ )?(?:film|movie)\b(?! industry| star| actor)/i;
 export const suggestable = (overview) => !PROPAGANDA.test(overview || '') && !PORN.test((overview || '').slice(0, 300));
 const UNSUGGESTED = 30;
 
