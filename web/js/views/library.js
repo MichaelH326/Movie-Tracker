@@ -101,12 +101,13 @@ export default async function library({ query }) {
       return;
     }
     shown = items.map((e) => e.media);
+    listHost.classList.toggle('months', view !== 'rows');
     const captioned = items.some((e) => yourScore(e) || seenSoFar(e)); // without any, the space under the posters goes too
     let before = 0;
     listHost.replaceChildren(...groupsOf(items).map((g) => {
       const at = { before, name: g.title };
       before += g.items.length;
-      return h('section.list-group', g.title && h('h2.group-title', g.title),
+      return h('section.list-group', { dataset: g.items.length < 5 ? { few: g.items.length } : {} }, g.title && h('h2.group-title', g.title),
         view === 'rows' ? longList('div.table', g.items, (e) => row(e), rowsTall, at)
           : longList(`div.grid${captioned ? '.captioned' : ''}`, g.items, (e) => card(e.media, { caption: captioned ? yourScore(e) || seenSoFar(e) : null }), (n) => gridTall(n, captioned), at));
     }));

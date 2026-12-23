@@ -791,6 +791,24 @@ button.pill { border: 0; cursor: pointer; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
 }
 
+/* On a computer, months with a few films share a line instead of leaving most of it empty. */
+@media (min-width: 900px) {
+  @supports (grid-template-columns: subgrid) {
+    .lib-list.months { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); column-gap: var(--s4); }
+    .lib-list.months > * { grid-column: 1 / -1; }
+    .lib-list.months > [data-few='1'] { grid-column: span 1; }
+    .lib-list.months > [data-few='2'] { grid-column: span 2; }
+    .lib-list.months > [data-few='3'] { grid-column: span 3; }
+    .lib-list.months > [data-few='4'] { grid-column: span 4; }
+    .lib-list.months > [data-few] > .grid { grid-template-columns: subgrid; grid-column: 1 / -1; }
+    .lib-list.months > [data-few] { display: grid; grid-template-columns: subgrid; align-content: start; }
+    .lib-list.months > [data-few] > .group-title { grid-column: 1 / -1; }
+  }
+}
+@media (min-width: 1200px) {
+  .lib-list.months { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
+}
+
 
 /* a phone held sideways: short screen, so the tab bar is one line */
 @media (max-height: 480px) and (max-width: 899px) {
