@@ -71,7 +71,8 @@ export function usableEntries(saved) {
     const fixed = { score: count(e.score, 100), progress: count(e.progress), rewatches: count(e.rewatches), startedAt: isDay(e.startedAt) ? e.startedAt : '', finishedAt: isDay(e.finishedAt) ? e.finishedAt : '', notes: typeof e.notes === 'string' ? e.notes : '' };
     // Only what's there and wrong: an entry that's fine stays exactly as it is, so sync sees no change in it.
     for (const k of Object.keys(fixed)) if (e[k] === undefined || e[k] === fixed[k]) delete fixed[k];
-    const media = e.media.genres === undefined || Array.isArray(e.media.genres) ? e.media : { ...e.media, genres: [] };
+    const wrong = ['genres', 'perSeason', 'ahead'].filter((k) => e.media[k] !== undefined && !Array.isArray(e.media[k]));
+    const media = wrong.length ? { ...e.media, ...Object.fromEntries(wrong.map((k) => [k, []])) } : e.media;
     return [id, Object.keys(fixed).length || media !== e.media ? { ...e, ...fixed, media } : e];
   }));
 }
