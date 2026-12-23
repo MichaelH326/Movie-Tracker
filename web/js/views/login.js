@@ -3,7 +3,7 @@
 import { getSync, getDevice, librarySize } from '../store.js';
 import { h, toast } from '../ui.js';
 import { joinAccount, lookUpAccount, syncStatus } from '../sync.js';
-import { loadFirebase, withGoogle, backFromGoogle, withEmail, resetPassword, signOutHere, homeScreenApp } from '../account.js';
+import { loadFirebase, withGoogle, backFromGoogle, leftForGoogle, forgetGoogle, withEmail, resetPassword, signOutHere, homeScreenApp } from '../account.js';
 import { titles } from './sync.js';
 import { action, explain, messageLine } from './account.js';
 
@@ -15,6 +15,7 @@ let sent = false;                          // the link for a new password
 
 export default async function login({ query }) {
   const leave = () => {
+    forgetGoogle();
     step = ''; found = null; sent = false; typed = { email: '', password: '' };
     location.replace(query.from === 'settings' ? '#/settings?at=sync' : '#/');
   };
@@ -59,11 +60,12 @@ function signIn(draw, leave, from) {
   const again = getSync()?.account && getSync().email;
 
   // One way in at a time. Google's page may not find its way back to a home screen app, so there email comes first.
-  const first = homeScreenApp() ? 'email' : '';
-  const byEmail = create || step === 'email' || (homeScreenApp() && step !== 'google');
+  // The same after a trip to Google that brought no answer.
+  const failed = !backFromGoogle('signin') && leftForGoogle();
+  const byEmail = create || step === 'email' || (step !== 'google' && (homeScreenApp() || failed));
   return [
     h('h1.title', create ? 'Create your account' : again ? 'Welcome back' : 'Your movies, on every device'),
-    h('p.muted', again ? `Sign in as ${again} to carry on syncing.` : 'Sign in to keep your library safe and the same everywhere.'),
+    h('p.muted', failed && byEmail ? (create ? 'Google didn’t work? Choose a password here instead.' : 'Google didn’t work? Use your email and a password instead. If you’re new, create an account below.') : again ? `Sign in as ${again} to carry on syncing.` : 'Sign in to keep your library safe and the same everywhere.'),
     byEmail ? form : google,
     homeScreenApp() && !byEmail && h('p.small.muted', 'If Google doesn’t come back to Kinora, use your email. Signed up with Google? Open Kinora in Safari first and add a password in Settings, under Manage account.'),
     message,
@@ -71,7 +73,7 @@ function signIn(draw, leave, from) {
       byEmail ? [
         h('button.btn-text', { type: 'button', onclick: go(create ? 'email' : 'new') }, create ? 'I already have an account' : 'Create an account'),
         !create && h('button.btn-text', { type: 'button', onclick: go('reset') }, 'Forgot password?'),
-        h('button.btn-text', { type: 'button', onclick: go(first ? 'google' : '') }, 'Use Google instead')]
+        h('button.btn-text', { type: 'button', onclick: go('google') }, 'Use Google instead')]
         : h('button.btn-text', { type: 'button', onclick: go('email') }, 'Use email instead')),
     h('div.login-skip',
       h('button.btn-text', { type: 'button', onclick: leave }, 'Continue without an account'),
@@ -85,8 +87,8 @@ function reset(draw) {
   const submit = h('button.btn', { type: 'submit' }, sent ? 'Send it again' : 'Send me a link');
   if (sent) say('If that email has an account, the link is on its way. Look in your spam folder too.');
   return [
-    h('h1', 'Choose a new password'),
-    h('p.login-lead', 'We’ll email you a link. Open it, choose a password, then come back here to sign in.'),
+    h('h1.title', 'Choose a new password'),
+    h('p.muted', 'We’ll email you a link. Open it, choose a password, then come back here to sign in.'),
     h('form.login-form', { onsubmit: async (e) => {
       e.preventDefault();
       submit.disabled = true;
@@ -124,8 +126,8 @@ function confirm(draw, leave) {
   const [message, say] = messageLine();
   const other = lastAccount && lastAccount !== user.uid;
   return [
-    h('h1', there ? 'Combine your libraries?' : 'Save this library?'),
-    h('p.login-lead', `You’re signed in as ${user.email}. `, there ? `Your account has ${titles(there)} and this device has ${here.toLocaleString()}. They’ll be combined. If a title is in both, the one you changed last is kept.`
+    h('h1.title', there ? 'Combine your libraries?' : 'Save this library?'),
+    h('p.muted', `You’re signed in as ${user.email}. `, there ? `Your account has ${titles(there)} and this device has ${here.toLocaleString()}. They’ll be combined. If a title is in both, the one you changed last is kept.`
       : `The ${titles(here)} on this device will be saved to your account.`),
     other && h('p', 'This device’s library was last synced with a different account. If it isn’t yours, cancel and clear it in Settings first.'),
     h('div.login-form',
