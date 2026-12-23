@@ -10,7 +10,7 @@ It ships as three things from one codebase:
 
 ## Movies first, shows when you want them
 
-Shows are **off by default**. Until you turn on **Settings → Track TV shows**, the app is movies-only: browse, search, the library, stats and the extension show only movies. Turn shows on and you get a Movies/Shows switch, episode progress with one-click +1, and automatic completion at the last episode. Turning shows off again hides them but keeps your show entries.
+Shows are **off by default**. Until you turn on **Settings → Track TV shows**, the app is movies-only: browse, search, the library, stats and the extension show only movies. Turn shows on and you get a Movies/Shows switch, the next episode by name ("Watched S2 E4"), and automatic completion at the last episode. A show that's still running isn't completed then but caught up: it waits under Watching and returns to Home when there's a new season. Turning shows off again hides them but keeps your show entries.
 
 ## Features
 
@@ -21,7 +21,7 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Pick for me**: one film for tonight from your list, by length and mood (`#/tonight`).
 - **Fast start**: tap the well-known films you've seen, and they're in your library, without a date (`#/start`).
 - **Rate one by one**: the films you've watched and not rated, one at a time (`#/rate`). Fast start leads there.
-- **Checklists**: every Best Picture, Best Animated Feature and Best International Feature winner to tick off, and the Top 100 (`#/checklists`).
+- **Checklists**: every Best Picture, Best Animated Feature and Best International Feature winner to tick off, the Top 100, and everything by Pixar, Studio Ghibli, Disney's animation studio and four others (`#/checklists`). Typing a studio's name in search finds its list.
 - **Daily puzzle**: guess the film from a blurred poster in six tries. Everyone gets the same film, and the score can be shared (`#/puzzle`).
 - **Taste match**: send your film ratings as a link. Your friend sees how well you match, what you both love and where you disagree. The ratings are only in the link, never on the server (`#/match`).
 - **On this day**: Home shows a film you watched on this date in an earlier year.
@@ -31,7 +31,7 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Sharing**: a film from its "…" menu, or a list from the library's filter button. The links open without an account, and show a poster in messaging apps that the host lets through.
 - **Your year**: your year in film as a few cards and one picture to share. It's under Stats, and on Home in December and January.
 - **Stats**: time watched, mean score, score distribution, top genres with average score, release decades, titles finished per month, highest rated and favourites.
-- **Search**: one search box, then shortcuts to genres, Top 100, people, new releases, coming soon, award winners and classics, all from Kinora's own catalog.
+- **Search**: one search box, then shortcuts to genres, Top 100, people, new releases, coming soon, award winners and classics, all from Kinora's own catalog. It also understands kinds of film: "horror movies", "90s comedies", "best films of 1994" (`web/js/kinds.js`).
 - **Your data**: everything is stored in your browser, and no account is needed. Each device has its own library unless you sign in or turn on **sync** (see below). Settings has a backup you can download and restore, here or on another device; a dot on Settings says when a backup is due.
 
 ## When something goes wrong
@@ -157,7 +157,7 @@ npm run snapshot                                      # refresh web/data/snapsho
 node scripts/series.mjs                               # refresh web/data/series.json, the film series
 node scripts/import-mysql.mjs                         # data/kinora.db from catalog/mysql/, to add to the catalog the repository has
 node scripts/fill-summaries.mjs                       # summaries that are missing, straight into catalog/mysql/ (no database needed)
-node scripts/lists.mjs                                # refresh the Oscar checklists (also after each ceremony) and add daily puzzles
+node scripts/lists.mjs                                # refresh the checklists (also after each Oscars) and add daily puzzles; --show prints them
 ```
 
 Between full builds the live site keeps up by itself: once a day the deploy workflow runs `scripts/fresh.mjs`, which asks
@@ -238,17 +238,18 @@ switches visitors to the new version only once everything else is in place.
 
 Hosts like InfinityFree can't run Node, but they do run PHP with MySQL. `web/api/` is a PHP version of the catalog API
 (same routes and JSON as `server/index.mjs`), and `npm run export:mysql` writes the catalog as compressed SQL chunks to
-`catalog/mysql/` (committed, about 20 MB). With a `MYSQL_PASSWORD` repository secret, the deploy workflow:
+`catalog/mysql/` (committed, about 35 MB). With a `MYSQL_PASSWORD` repository secret, the deploy workflow:
 
 1. writes `api/config.php` from the secret (never committed; `.htaccess` keeps it and the data from being served),
 2. uploads the chunks to `api/data/<version>/` and checks every file's size on the server,
 3. drives `api/install.php` from a headless browser: one chunk per request into staging tables, a row-count check,
-   then a single `RENAME TABLE` that swaps the new catalog in. It only runs when the data version changed,
+   a small table for search (`finder`), then a single `RENAME TABLE` that swaps the new catalog in. It only runs when the data version changed,
 4. asks the live API for its totals and fails the run if they don't match the catalog.
 
 The site then searches and browses all titles and people; the bundled catalog remains the fallback if the API is
 unreachable. Answers are kept on the device: a page seen in the last day opens from the saved copy and is refreshed in
-the background, and older copies are used when there's no connection. The database takes about 200 MB. To test locally: copy `web/api/config.sample.php` to `config.php`, then
+the background, and older copies are used when there's no connection. The database takes about 280 MB, and twice that during an install. Rows are written in the order of
+their keys, without which it would be a third more. To test locally: copy `web/api/config.sample.php` to `config.php`, then
 `php -S 127.0.0.1:8788 -t web tests/php-router.php`.
 
 ## Browser extension
