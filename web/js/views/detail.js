@@ -31,7 +31,7 @@ export default async function detail({ params: [id], query }) {
   // Directors / creators (with person ids and photos from the server's crew list when present), then other staff.
   const staff = [
     ...(media.crew?.length ? media.crew : (media.director || '').split(', ').filter(Boolean).map((name) => ({ name, role: isTv ? 'Creator' : 'Director' }))),
-    ...(x.staff || []),
+    ...(x.staff || []).map((s) => ({ ...s, personId: x.who?.[s.name] })),
   ];
   // The full cast and the episode guide are pages of their own, one tap from here.
   if (query.tab === 'cast' || query.tab === 'episodes') {
@@ -66,7 +66,7 @@ function head(media, directors) {
       h('div.film-copy',
         h('h1.title', media.title),
         h('p.facts', [isTv ? yearSpan(media) : media.year, isTv ? media.seasons && `${media.seasons} season${media.seasons > 1 ? 's' : ''}` : media.runtime && runtime(media.runtime)].filter(Boolean).join(' · '),
-          directors.length ? h('span.by', names(directors.slice(0, 2))) : null),
+          directors.length ? h('span.by', names(directors.slice(0, 2), media.extra?.who)) : null),
         entryBar(media),
         description(media.overview || media.description || ''),
         watchLine(media)));
@@ -79,9 +79,9 @@ const yearSpan = (m) => {
   return m.year ? (m.status === 'Running' ? `${m.year}–present` : end && end !== String(m.year) ? `${m.year}–${end}` : m.year) : '';
 };
 
-function names(list) {
+function names(list, who) {
   return peopleAvailable()
-    ? h('span.genre-links', list.map((n, i) => [i ? ', ' : '', h('a', { href: `#/person/${personSlug(n)}` }, n)]))
+    ? h('span.genre-links', list.map((n, i) => [i ? ', ' : '', h('a', { href: `#/person/${personSlug(n, who)}` }, n)]))
     : list.join(', ');
 }
 

@@ -64,12 +64,13 @@ function toMedia(r, { full = false } = {}) {
   };
   if (r.type === 'tv') Object.assign(m, { status: r.status || '', perSeason: perSeason(JSON.parse(r.season_json || '[]')), ahead: (JSON.parse(r.extra || '{}').ahead || []).filter((d) => d >= today()) }); // for a library: whether more is coming, and which episode is S2 E4
   if (!full) return m;
+  const { who } = JSON.parse(r.extra || '{}');
   return {
     ...m,
     description: r.description || '',
     director: r.director || '',
-    cast: JSON.parse(r.cast_json || '[]').map((c) => ({ ...c, personId: personId(c.name), photo: c.photo || photoOf(personId(c.name)) })),
-    crew: (r.director || '').split(', ').filter(Boolean).map((name) => ({ name, role: r.type === 'tv' ? 'Creator' : 'Director', personId: personId(name), photo: photoOf(personId(name)) })),
+    cast: JSON.parse(r.cast_json || '[]').map((c) => ({ ...c, personId: personId(c.name, who), photo: c.photo || photoOf(personId(c.name, who)) })),
+    crew: (r.director || '').split(', ').filter(Boolean).map((name) => ({ name, role: r.type === 'tv' ? 'Creator' : 'Director', personId: personId(name, who), photo: photoOf(personId(name, who)) })),
     seasonList: r.season_json ? JSON.parse(r.season_json) : [],
     episodeList: r.episode_json ? JSON.parse(r.episode_json) : [],
     extra: r.extra ? JSON.parse(r.extra) : {},

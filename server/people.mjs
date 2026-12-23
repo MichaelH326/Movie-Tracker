@@ -9,7 +9,8 @@ const ROLE_GROUP = {
 };
 export const groupOf = (role) => ROLE_GROUP[role] || 'Crew';
 
-export const personId = (name) => 'person:' + name.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+/** `who`: the title's extra.who, for people who share their name with someone better known (scripts/ingest/namesakes.mjs). */
+export const personId = (name, who) => who?.[name] || 'person:' + name.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
   .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export const PEOPLE_SCHEMA = `
@@ -49,10 +50,10 @@ export function buildPeople(db) {
   db.exec(PEOPLE_SCHEMA);
   const people = new Map(); // id -> { name, score, credits, roles: Map, photo }
   const credits = [];
-  const add = (name, titleId, role, character, ord, popularity, photo) => {
+  const add = (who, name, titleId, role, character, ord, popularity, photo) => {
     name = (name || '').trim();
     if (!name || name.length > 80) return;
-    const id = personId(name);
+    const id = personId(name, who);
     if (id === 'person:') return;
     const p = people.get(id) || { name, score: 0, credits: 0, roles: new Map(), photo: '' };
     // Leads of popular titles count most; a long tail of small parts still adds up.
@@ -67,10 +68,10 @@ export function buildPeople(db) {
 
   for (const t of db.prepare('SELECT id, type, popularity, cast_json, director, extra FROM titles').iterate()) {
     const cast = JSON.parse(t.cast_json || '[]');
-    cast.forEach((c, i) => add(c.name, t.id, c.voice ? 'Voice' : 'Actor', c.character, i, t.popularity, c.photo));
-    for (const name of (t.director || '').split(', ')) add(name, t.id, t.type === 'tv' ? 'Creator' : 'Director', null, 0, t.popularity);
-    const extra = t.extra ? JSON.parse(t.extra) : {};
-    (extra.staff || []).forEach((s, i) => add(s.name, t.id, s.role, null, i, t.popularity * 0.6));
+    const extra = t.extra ? JSON.parse(t.extra) : {}, { who } = extra;
+    cast.forEach((c, i) => add(who, c.name, t.id, c.voice ? 'Voice' : 'Actor', c.character, i, t.popularity, c.photo));
+    for (const name of (t.director || '').split(', ')) add(who, name, t.id, t.type === 'tv' ? 'Creator' : 'Director', null, 0, t.popularity);
+    (extra.staff || []).forEach((s, i) => add(who, s.name, t.id, s.role, null, i, t.popularity * 0.6));
   }
 
   db.exec('BEGIN');

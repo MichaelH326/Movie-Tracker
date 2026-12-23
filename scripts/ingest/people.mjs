@@ -30,7 +30,8 @@ async function robust(make, ids, name) {
 async function matchIds(db, people) {
   const top = db.prepare(`SELECT t.wikidata_id AS film FROM credits c JOIN titles t ON t.id = c.title_id
     WHERE c.person_id = ? AND t.wikidata_id IS NOT NULL ORDER BY t.popularity DESC LIMIT 2`);
-  const found = new Map(); // person id -> qid
+  // Someone with a better known namesake has the number in the id already.
+  const found = new Map(people.filter((p) => /-q\d+$/.test(p.id)).map((p) => [p.id, p.id.slice(p.id.lastIndexOf('-') + 1).toUpperCase()]));
   for (const part of chunk(people, 100)) {
     // By name first, which the query service finds at once, and then only those who worked on the film.
     const rows = await robust((some) => `SELECT DISTINCT ?p ?name WHERE { hint:Query hint:optimizer "None".
@@ -39,7 +40,7 @@ async function matchIds(db, people) {
       ?film ${['P161', 'P57', 'P58', 'P162', 'P86', 'P725', 'P344', 'P1040', 'P1431'].map((x) => 'wdt:' + x).join('|')} ?p.
     }`, part, 'ids');
     const ids = new Map(rows.map((b) => [val(b, 'name'), qidOf(val(b, 'p'))]));
-    for (const p of part) if (ids.has(p.name)) found.set(p.id, ids.get(p.name));
+    for (const p of part) if (ids.has(p.name) && !found.has(p.id)) found.set(p.id, ids.get(p.name));
   }
   return found;
 }

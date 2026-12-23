@@ -451,8 +451,8 @@ const snapshot = {
     if (t.rating) { const rr = same.filter((x) => x.rating > t.rating).length + 1; if (rr <= 100) rankings.push({ kind: 'rated', scope: 'all', rank: rr }); }
     const media = snapMedia(t);
     // Cast and crew photos from the bundled people data.
-    media.cast = (media.cast || []).map((c) => ({ ...c, personId: personSlug(c.name), photo: c.photo || snapExtra(personSlug(c.name)).photo || '' }));
-    media.crew = (t.director || '').split(', ').filter(Boolean).map((name) => ({ name, role: t.type === 'tv' ? 'Creator' : 'Director', personId: personSlug(name), photo: snapExtra(personSlug(name)).photo || '' }));
+    media.cast = (media.cast || []).map((c) => ({ ...c, personId: personSlug(c.name, t.ext?.who), photo: c.photo || snapExtra(personSlug(c.name, t.ext?.who)).photo || '' }));
+    media.crew = (t.director || '').split(', ').filter(Boolean).map((name) => ({ name, role: t.type === 'tv' ? 'Creator' : 'Director', personId: personSlug(name, t.ext?.who), photo: snapExtra(personSlug(name, t.ext?.who)).photo || '' }));
     return { ...media, format: t.type === 'tv' ? (t.format || 'TV') : 'Movie', rankings: rankings.sort((a, b) => a.rank - b.rank), recommendations: recs };
   },
   async findByImdb(imdb) {
@@ -694,7 +694,8 @@ export async function fetchCovers(items) {
 
 // ================================== people ==================================
 
-export const personSlug = (name) => 'person:' + name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+/** `who`: the film's extra.who, which names the lesser known of two people with one name. */
+export const personSlug = (name, who) => who?.[name] || 'person:' + name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 const ROLE_GROUP = { Actor: 'Acting', Voice: 'Voice', Director: 'Directing', Creator: 'Creating' };
@@ -706,7 +707,7 @@ function snapshotPeople() {
   snapPeople = new Map();
   const add = (name, t, role, character, ord) => {
     if (!name) return;
-    const id = personSlug(name);
+    const id = personSlug(name, t.ext?.who);
     const p = snapPeople.get(id) || { id, name, score: 0, credits: [], roles: {} };
     p.score += t.popularity * (role === 'Actor' || role === 'Voice' ? 1 / (1 + ord * 0.35) : 0.9);
     p.credits.push({ role, group: ROLE_GROUP[role] || 'Crew', character: character || '', billing: ord, t });
@@ -745,8 +746,9 @@ async function snapshotPerson(id) {
   const shared = new Map();
   for (const c of p.credits) {
     for (const o of [...(c.t.cast || []).map((x) => x.name), ...(c.t.director || '').split(', ')]) {
-      if (!o || personSlug(o) === id) continue;
-      shared.set(o, (shared.get(o) || 0) + 1);
+      const oid = o && personSlug(o, c.t.ext?.who);
+      if (!o || oid === id) continue;
+      shared.set(oid, { name: o, n: (shared.get(oid)?.n || 0) + 1 });
     }
   }
   const genres = {};
@@ -765,8 +767,8 @@ async function snapshotPerson(id) {
       genres: Object.entries(genres).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, count]) => ({ name, count })),
     },
     knownFor, credits,
-    collaborators: [...shared].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 12)
-      .map(([name, n]) => ({ id: personSlug(name), name, department: '', photo: snapExtra(personSlug(name)).photo || '', shared: n })),
+    collaborators: [...shared].filter(([, { n }]) => n >= 2).sort((a, b) => b[1].n - a[1].n).slice(0, 12)
+      .map(([id, { name, n }]) => ({ id, name, department: '', photo: snapExtra(id).photo || '', shared: n })),
   };
 }
 

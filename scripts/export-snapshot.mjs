@@ -37,7 +37,7 @@ const starTitles = db.prepare(`SELECT t.* FROM credits c JOIN titles t ON t.id =
 const extraTitles = [];
 for (const id of stars) for (const r of starTitles.all(id, today)) if (!picked.has(r.id)) { picked.add(r.id); extraTitles.push(r); }
 // Leads plus any stars; voice casts of animated films are kept whole (up to 14), they're the whole cast.
-const castOf = (r) => JSON.parse(r.cast_json || '[]').filter((c, i) => i < 8 || (c.voice && i < 14) || starSet.has(personId(c.name))).slice(0, 14);
+const castOf = (r) => JSON.parse(r.cast_json || '[]').filter((c, i) => i < 8 || (c.voice && i < 14) || starSet.has(personId(c.name, JSON.parse(r.extra || '{}').who))).slice(0, 14);
 
 const titles = [...movies, ...upcoming, ...recent, ...shows, ...extraTitles].map((r) => ({
   id: r.id, type: r.type, title: r.title, originalTitle: r.original_title || undefined, year: r.year, date: r.date || undefined,
@@ -58,7 +58,7 @@ const titles = [...movies, ...upcoming, ...recent, ...shows, ...extraTitles].map
       studios: list(x.studios, 4), settings: list(x.settings, 4), source: list(x.source, 2), countries: list(x.countries, 3),
       languages: list(x.languages, 3), staff: list(x.staff, 10), series: x.series || undefined, prequel: x.prequel || undefined,
       sequel: x.sequel || undefined, rating: x.rating || undefined, budget: x.budget || undefined, boxOffice: x.boxOffice || undefined,
-      website: x.website || undefined, nominations: x.nominations || undefined,
+      website: x.website || undefined, nominations: x.nominations || undefined, who: x.who,
     }).filter(([, v]) => v !== undefined));
     return {
       trailer: x.trailer || undefined, watch: x.watch?.length ? x.watch : undefined, freeVideo: x.freeVideo || undefined,
@@ -69,7 +69,7 @@ const titles = [...movies, ...upcoming, ...recent, ...shows, ...extraTitles].map
 }));
 
 // Enriched details for everyone credited in these titles (photos, dates, bios), most popular first.
-const ids = [...new Set(titles.flatMap((t) => [...(t.cast || []).map((c) => c.name), ...(t.director || '').split(', ')]).filter(Boolean).map(personId))];
+const ids = [...new Set(titles.flatMap((t) => [...(t.cast || []).map((c) => c.name), ...(t.director || '').split(', ')].filter(Boolean).map((n) => personId(n, t.ext?.who))))];
 const pstmt = db.prepare('SELECT * FROM people WHERE id = ? AND (photo IS NOT NULL OR description IS NOT NULL)');
 const people = ids.map((id) => pstmt.get(id)).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, opt('people', 5000)).map((p) => ({
   id: p.id, photo: img(p.photo), photoCredit: p.photo_credit || undefined, description: p.description || undefined,

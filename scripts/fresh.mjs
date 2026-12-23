@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { openDb } from '../server/db.mjs';
 import { buildPeople, personId } from '../server/people.mjs';
+import { namesakeId, tellApart } from './ingest/namesakes.mjs';
 import { listFilms, allDates, firstDate, ingestFilmDetails } from './ingest/wikidata.mjs';
 import { enrichFromWikipedia } from './ingest/wikipedia.mjs';
 import { fillFromInfoboxes } from './ingest/infobox.mjs';
@@ -70,7 +71,7 @@ export function* unDouble(db) {
 /** Someone who died isn't "is an American actor" the next day. People who aren't in the catalog match nothing. */
 export const farewells = (people) => people.map((p) =>
   `UPDATE {P}people SET died = ${esc(p.died)}, description = IFNULL(${esc(p.description)}, description), bio = ${esc(trim(p.bio, 1500))}
-   WHERE id = ${esc(personId(p.article.replace(/ \(.*\)$/, '')))} AND qid = ${esc(p.qid)}`); // by id, which has an index
+   WHERE id IN (${esc(personId(p.article.replace(/ \(.*\)$/, '')))}, ${esc(namesakeId(p.article.replace(/ \(.*\)$/, ''), p.qid))}) AND qid = ${esc(p.qid)}`); // by id, which has an index
 
 /** Shows still being made that TVmaze changed something about this week, with their seasons as they are now. */
 async function showsWithNews(db) {
@@ -107,6 +108,7 @@ async function run(dir) {
   await showsWithNews(db).catch((err) => log(`shows: left as they are (${err.message})`));
   refineGenres(db);
   deriveSubgenres(db);
+  await tellApart(db).catch((err) => log(`namesakes: not told apart (${err.message})`));
   buildPeople(db);
   await countPeopleReaders(db);
 
