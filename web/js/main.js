@@ -16,6 +16,11 @@ import personView from './views/person.js';
 import peopleView from './views/people.js';
 import login from './views/login.js';
 import { accountsHere, arriveFromGoogle } from './account.js';
+import tonight from './views/tonight.js';
+import { seriesView, seriesList } from './views/series.js';
+import { newPoll, pollView } from './views/poll.js';
+import yearView from './views/year.js';
+import shared from './views/shared.js';
 import genresView, { genreView } from './views/genres.js';
 
 const routes = [
@@ -28,6 +33,13 @@ const routes = [
   [/^\/person\/(person:[a-z0-9-]+)$/, personView, 'search'],
   [/^\/search$/, search, 'search'],
   [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, ''],
+  [/^\/series$/, seriesList, 'search'],
+  [/^\/series\/(Q\d+)$/, seriesView, 'search'],
+  [/^\/tonight$/, tonight, 'home'],
+  [/^\/poll$/, newPoll, 'home'],
+  [/^\/poll\/([0-9A-Z]{8})$/, pollView, 'home'],
+  [/^\/shared$/, shared, ''],
+  [/^\/year\/(\d{4})$/, yearView, 'list'],
   [/^\/list$/, library, 'list'],
   [/^\/stats$/, stats, 'list'],
   [/^\/settings$/, settings, 'settings'],

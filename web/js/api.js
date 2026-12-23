@@ -492,14 +492,25 @@ export async function search(query, { types = ['movie'] } = {}) {
 let trendingList;
 export async function trending(type = 'movie', min = 8) {
   if (trendingList === undefined) {
-    trendingList = await answer(new URL('../data/trending.json' + new URL(import.meta.url).search, import.meta.url).href, 8000).catch(() => null);
+    trendingList = await savedFile('trending.json').catch(() => null);
   }
   const ids = (trendingList?.[type] || []).map((x) => x.id);
   if (ids.length < min) return null;
-  let items = [];
-  if (active === 'kinora') items = (await rt('/titles', { ids: ids.join(',') }).catch(() => ({ items: [] }))).items;
-  else if (active === 'snapshot' || await loadSnapshot()) items = ids.map((id) => snap.byId.get(id)).filter(Boolean).map(snapMedia);
+  const items = await titles(ids).catch(() => []);
   return items.length >= min ? items : null;
+}
+
+/** One of the small files published beside the app, in data/. */
+export const savedFile = (name) => answer(new URL('../data/' + name + new URL(import.meta.url).search, import.meta.url).href, 8000);
+
+/** Several titles by id, in that order. One the catalog doesn't have is left out. */
+export async function titles(ids) {
+  if (active === 'kinora') {
+    const parts = [];
+    for (let i = 0; i < ids.length; i += 60) parts.push(ids.slice(i, i + 60)); // the most the server takes at once
+    return (await Promise.all(parts.map((p) => rt('/titles', { ids: p.join(',') })))).flatMap((r) => r.items);
+  }
+  return await loadSnapshot() ? ids.map((id) => snap.byId.get(id)).filter(Boolean).map(snapMedia) : [];
 }
 
 // ============================ matching imported rows ============================

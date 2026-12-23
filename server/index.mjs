@@ -11,6 +11,8 @@
 //   /api/title/:id                              full record + recommendations + attribution
 //   /api/find/imdb/:tt
 //   /api/sync                                   POST: synced libraries (server/sync.mjs)
+//   /api/poll                                   POST: party polls (server/polls.mjs)
+// and /film/:id, /list and /poll/:code, the pages behind shared links (server/open.mjs)
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -19,6 +21,8 @@ import { openDb, getMeta, LICENSES, DB_PATH } from './db.mjs';
 import { coversEnabled, lookupCovers, storeCovers, pendingCoverRows } from './covers.mjs';
 import { PEOPLE_SCHEMA, personId, popularPeople, personCard, personDetail } from './people.mjs';
 import { openSync, MAX_BODY } from './sync.mjs';
+import { openPolls, MAX_POLL_BODY } from './polls.mjs';
+import { openPage, SHARED_LINK } from './open.mjs';
 import { SUBGENRE_NAMES } from '../scripts/ingest/genres.mjs';
 import { titleDoc, personDoc, searchDocs } from '../web/js/match.js';
 
@@ -33,6 +37,7 @@ if (!existsSync(DB_PATH)) {
 const db = openDb();
 db.exec(PEOPLE_SCHEMA);
 const sync = openSync();
+const polls = openPolls();
 const hasPeople = () => Boolean(db.prepare('SELECT 1 FROM people LIMIT 1').get());
 const photoStmt = db.prepare('SELECT photo FROM people WHERE id = ?');
 const photoOf = (id) => photoStmt.get(id)?.photo || '';
@@ -295,16 +300,23 @@ function send(res, status, body, headers = {}) {
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (req.method === 'OPTIONS') return send(res, 204, '', { 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type' });
-  if (url.pathname === '/api/sync' && req.method === 'POST') {
+  if ((url.pathname === '/api/sync' || url.pathname === '/api/poll') && req.method === 'POST') {
+    const [handle, most] = url.pathname === '/api/poll' ? [polls.handle, MAX_POLL_BODY] : [sync, MAX_BODY];
     const parts = [];
     let size = 0;
-    for await (const part of req) { if ((size += part.length) <= MAX_BODY) parts.push(part); }
+    for await (const part of req) { if ((size += part.length) <= most) parts.push(part); }
     let out;
-    try { out = size > MAX_BODY ? [413, { error: 'big' }] : await sync(Buffer.concat(parts).toString()); }
+    try { out = size > most ? [413, { error: 'big' }] : await handle(Buffer.concat(parts).toString()); }
     catch (err) { console.error(err); out = [500, { error: 'Server error' }]; }
     return send(res, out[0], JSON.stringify(out[1]), { 'content-type': 'application/json', 'cache-control': 'no-store' });
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
+
+  const shared = url.pathname.match(SHARED_LINK);
+  if (shared) {
+    const titles = (ids) => ids.map((id) => db.prepare('SELECT title, year, overview, description, poster FROM titles WHERE id = ?').get(id)).filter(Boolean);
+    return send(res, 200, openPage(shared[1], url.searchParams, { titles, poll: polls.read }), { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+  }
 
   if (url.pathname.startsWith('/api/')) {
     for (const [re, handler] of routes) {

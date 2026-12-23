@@ -1,6 +1,8 @@
 // Local-first state: library entries, settings and activity, persisted to localStorage.
 // Shared by the web app, the PWA and the browser extension (same origin inside the extension).
 
+import { mergeFollows } from './merge.js';
+
 const KEY = 'kinora:v1';
 const LEGACY_KEY = 'reeltrack:v1'; // the app's earlier name; read once, then saved under KEY
 
@@ -27,6 +29,7 @@ const DEFAULT_SETTINGS = {
   tmdbKey: '',
   theme: 'dark',
   libraryView: 'grid',     // grid | rows
+  follows: [],             // people whose new films show on Home: { id, name, photo, at }
 };
 
 // About this browser rather than the library, so it's never exported or restored.
@@ -41,7 +44,7 @@ const DEFAULT_DEVICE = {
   tryAccounts: false, // opened with ?accounts=on, before accounts are open to everyone
 };
 // Preferences that belong to the library and travel with it when syncing. The rest are about this device.
-const SYNCED_PREFS = ['showsEnabled', 'scoreFormat'];
+const SYNCED_PREFS = ['showsEnabled', 'scoreFormat', 'follows'];
 // An account is one person's, so how they like Kinora to look goes along too. Not the TMDB key, which is a secret.
 const ACCOUNT_PREFS = [...SYNCED_PREFS, 'theme', 'libraryView'];
 const prefsFor = (sync) => (sync?.account ? ACCOUNT_PREFS : SYNCED_PREFS);
@@ -105,6 +108,14 @@ export function updateSettings(patch) {
   state.settings = { ...state.settings, ...patch };
   persist();
 }
+
+/** The people being followed, the latest first. */
+export const getFollows = () => state.settings.follows;
+export const isFollowed = (id) => state.settings.follows.some((p) => p.id === id);
+export function follow({ id, name, photo = '' }) {
+  if (!isFollowed(id)) updateSettings({ follows: [{ id, name, photo, at: Date.now() }, ...state.settings.follows] });
+}
+export const unfollow = (id) => updateSettings({ follows: state.settings.follows.filter((p) => p.id !== id) });
 
 export const getEntry = (id) => state.entries[id] || null;
 
@@ -281,7 +292,8 @@ export function importData(json, { merge = true } = {}) {
   state = {
     entries,
     activity: merge ? [...(data.activity || []), ...state.activity].sort((a, b) => b.ts - a.ts).slice(0, 300) : data.activity || [],
-    settings: { ...state.settings, ...(data.settings || {}), tmdbKey: state.settings.tmdbKey || data.settings?.tmdbKey || '' },
+    settings: { ...state.settings, ...(data.settings || {}), tmdbKey: state.settings.tmdbKey || data.settings?.tmdbKey || '',
+      follows: mergeFollows(merge ? state.settings.follows : [], data.settings?.follows) },
     device,
     sync: state.sync,
   };
@@ -291,7 +303,7 @@ export function importData(json, { merge = true } = {}) {
 
 /** Empties this browser. Sync stops here first, so clearing one device never clears the others. */
 export function clearAll() {
-  state = { entries: {}, activity: [], settings: state.settings, device: { ...state.device, backupAt: 0, backupNoteAt: 0, lastAccount: '' }, sync: null };
+  state = { entries: {}, activity: [], settings: { ...state.settings, follows: [] }, device: { ...state.device, backupAt: 0, backupNoteAt: 0, lastAccount: '' }, sync: null };
   persist();
 }
 

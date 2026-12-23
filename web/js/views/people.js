@@ -1,4 +1,5 @@
 // Popular people: actors, directors and creators, ranked by how popular their work is.
+import { getFollows } from '../store.js';
 import { h, personCard, loadPages, showMore, emptyState } from '../ui.js';
 import { popularPeople, peopleAvailable } from '../api.js';
 
@@ -22,10 +23,13 @@ export default async function peopleView({ query }) {
     root.append(emptyState('People pages need the Kinora catalog (or its bundled snapshot).'));
     return root;
   }
+  const followed = department ? [] : getFollows();
+  if (followed.length) root.append(h('section.shelf', h('header.shelf-head', h('h2', 'Following')), h('div.people-grid.row-scroll', followed.map((p) => personCard(p, '')))));
   const load = (page) => popularPeople({ department, page });
   const res = await loadPages(load, query.page);
   const grid = h('div.people-grid', res.items.map(face));
   const more = showMore({ ...res, load, add: (items) => grid.append(...items.map(face)), hrefFor: (page) => href({ page }) });
+  if (followed.length) root.append(h('header.shelf-head', h('h2', 'Popular')));
   root.append(...[grid, more].filter(Boolean));
   return root;
 }

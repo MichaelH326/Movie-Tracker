@@ -1,7 +1,7 @@
 // Person page, laid out as a film's: who they are, what they're known for, everything they've been in, and the rest
 // of what we know folded away.
-import { getSettings, getEntry } from '../store.js';
-import { h, icon, poster, titleHref, personCard, shelf, fold, onImageFail, emptyState } from '../ui.js';
+import { getSettings, getEntry, follow, unfollow, isFollowed } from '../store.js';
+import { h, icon, poster, titleHref, personCard, shelf, fold, onImageFail, emptyState, toast } from '../ui.js';
 import { person } from '../api.js';
 
 const GROUP_ORDER = ['Acting', 'Voice', 'Directing', 'Creating', 'Writing', 'Production', 'Music', 'Camera', 'Editing', 'Crew'];
@@ -58,6 +58,7 @@ export default async function personView({ params: [id], query }) {
       h('div.film-copy',
         h('h1.title', p.name),
         h('p.facts', about, titles > 0 && h('span.by', seen ? `You’ve seen ${seen} of ${titles}` : `${titles} ${titles === 1 ? 'title' : 'titles'}`)),
+        !p.died && h('div.entry-bar', h('div.actions', followButton(p))),
         p.bio && bio(p.bio))));
   if (knownFor.length) page.append(shelf('Known for', knownFor));
 
@@ -84,6 +85,15 @@ export default async function personView({ params: [id], query }) {
       links.length ? h('div.t-links', links.map(([k, u]) => h('a', { href: u, target: '_blank', rel: 'noopener' }, k === 'wikipedia' ? 'Wikipedia' : 'Wikidata', icon('ext')))) : null));
   }
   return page;
+}
+
+/** Following someone puts their new films on Home. */
+function followButton(p) {
+  const on = isFollowed(p.id);
+  return h(on ? 'button.btn-ghost' : 'button.btn', { type: 'button', 'aria-pressed': String(on), dataset: { focusKey: 'follow' }, onclick: () => {
+    if (on) { unfollow(p.id); toast(`Stopped following ${p.name}`, { action: 'Undo', onAction: () => follow(p), about: p.id }); }
+    else { follow(p); toast(`New films with ${p.name} will show on Home`, { action: 'Undo', onAction: () => unfollow(p.id), about: p.id }); }
+  } }, icon(on ? 'check' : 'plus'), on ? 'Following' : 'Follow');
 }
 
 function bio(text) {
