@@ -15,6 +15,7 @@ const SHORT = {
   se7en: 'seven', hsm: 'high school musical', tdk: 'the dark knight', esb: 'the empire strikes back', t2: 'terminator 2', eeaao: 'everything everywhere all at once', got: 'game of thrones', hotd: 'house of the dragon',
   himym: 'how i met your mother', tbbt: 'the big bang theory', twd: 'the walking dead', snl: 'saturday night live', bcs: 'better call saul', b99: 'brooklyn nine nine', ahs: 'american horror story', atla: 'avatar the last airbender', aot: 'attack on titan',
   tng: 'star trek the next generation', ds9: 'star trek deep space nine', satc: 'sex and the city', btvs: 'buffy the vampire slayer', oitnb: 'orange is the new black', pll: 'pretty little liars', tvd: 'the vampire diaries', dbz: 'dragon ball z', iasip: "it's always sunny in philadelphia",
+  rdj: 'robert downey jr', jlo: 'jennifer lopez', scarjo: 'scarlett johansson', srk: 'shah rukh khan', pta: 'paul thomas anderson',
   gbbo: 'the great british bake off', ofmd: 'our flag means death', bsg: 'battlestar galactica',
 };
 /** "himym", "lotr 2": written out, or ''. */

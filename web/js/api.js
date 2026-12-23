@@ -488,7 +488,7 @@ export async function search(query, { types = ['movie'] } = {}) {
   const long = writtenOut(q); // "himym"
   const [found, sequel, meant] = await Promise.all([ask(q), types.includes('movie') ? sequelNamed(long || q).catch(() => null) : null, long ? ask(long).catch(() => null) : null]);
   let res = found;
-  if (meant && !meant.close && meant.items.length) res = { ...found, close: false, items: meant.items.concat(found.close ? [] : found.items), people: [] };
+  if (meant && !meant.close && meant.items.length) res = { ...found, close: false, items: meant.items.concat(found.close ? [] : found.items), people: meant.people };
   // Another way to write it, when that finds little: "oceans 11", "twelve angry men", "nolan movies".
   const other = !sequel && (res.close || res.items.length < 3) && otherWording(q);
   if (other) {
@@ -502,8 +502,9 @@ export async function search(query, { types = ['movie'] } = {}) {
   if (sequel) exact.push(sequel);
   if (other || (sequel && saysNumber(sequel.title, numbered(q).n))) exact.sort((a, b) => b.popularity - a.popularity);
   const items = [...new Map([...exact, ...res.items].map((m) => [m.id, m])).values()];
-  // Unless far more people know the ones that go on after it: "the lord of the rings" is the trilogy, not the cartoon from 1978.
-  const goesOn = (m) => !sequel && `${plain(m.title)} `.startsWith(`${plain(long || q)} `) && m.popularity > items[0].popularity + 12;
+  // Unless far more people know the ones that go on after it: "the lord of the rings" is the trilogy, not the cartoon from 1978, and
+  // "matrix" is The Matrix, not a show from 1993.
+  const goesOn = (m) => !sequel && `${plain(m.title).replace(/^the /, '')} `.startsWith(`${plain(long || q).replace(/^the /, '')} `) && m.popularity > items[0].popularity + 12;
   if (items.some(goesOn)) items.sort((a, b) => goesOn(b) - goesOn(a));
   return { ...res, close: res.close && !sequel, items };
 }

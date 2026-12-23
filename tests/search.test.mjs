@@ -51,6 +51,9 @@ test('search: titles named by the words come before people and passing matches',
   const lee = [{ name: 'Bruce Lee' }];
   assert.equal(isNameSearch('bruce lee', [{ title: 'Bruce Lee', popularity: 44 }], lee), true); // the biopic comes after the man
   assert.equal(isNameSearch('malcolm x', [{ title: 'Malcolm X', popularity: 74 }], [{ name: 'Malcolm X' }]), false);
+  const kubrick = [{ name: 'Stanley Kubrick', credits: 16 }];
+  assert.equal(isNameSearch('kubrick', [{ title: 'Colour Me Kubrick', popularity: 48 }], kubrick), true);
+  assert.equal(isNameSearch('king', [{ title: 'King Kong', popularity: 85 }], [{ name: 'Regina King', credits: 40 }]), false);
   assert.equal(isNameSearch('bruce', [{ title: 'Bruce Almighty', popularity: 80 }], lee), false);
   assert.equal(first('up'), 'Up');
   assert.equal(first('her'), 'Her');

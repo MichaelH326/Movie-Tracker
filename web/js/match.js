@@ -190,5 +190,8 @@ export const isNameSearch = (q, items, people) => {
   if (!people.length) return false;
   const same = (name) => norm(name) === norm(q);
   if (people.some((p) => same(p.name)) && !items.some((m) => same(m.title.replace(/^(the|an?) /i, '')) && m.popularity > 60)) return true;
+  // "Kubrick" is Stanley more than Colour Me Kubrick, but "king" is King Kong.
+  const known = people.some((p) => p.credits >= 10 && norm(p.name).endsWith(` ${norm(q)}`));
+  if (known && !items.some((m) => ` ${norm(m.title)}`.includes(` ${norm(q)}`) && m.popularity >= 70)) return true;
   return !(items.length && fitsTitle(q, items[0]));
 };

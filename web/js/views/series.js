@@ -64,10 +64,12 @@ export async function seriesList({ query }) {
 }
 /** The series with a word in their name that starts with these words: "bond" finds James Bond. */
 const named = (all, text) => { const q = norm(text); return q ? all.filter((s) => ` ${norm(s.name)}`.includes(` ${q}`)) : []; };
-/** For the search page: the largest series with these words in its name, if there is one. One word has to be whole: "prince" isn't The Princess Switch. */
+/** For the search page: the largest series with these words in its name, if there is one. One word has to be whole, and half the name: "prince" isn't The Princess Switch, or "stone" Romancing the Stone. */
 export async function seriesNamed(text) {
   const q = norm(text);
   if (q.length < 4) return null;
-  return named(await allSeries().catch(() => []), q).filter((s) => / (?!the )/.test(q.replace(/^the /, '')) || ` ${norm(s.name)} `.includes(` ${q} `)).sort((a, b) => b.films.length - a.films.length)[0] || null;
+  const words = (s) => norm(s.name.replace(/ \(.*/, '')).replace(/^the | and| trilogy$/g, '').split(' ');
+  const whole = (s) => words(s).includes(q.replace(/^the /, '')) && words(s).length <= 2;
+  return named(await allSeries().catch(() => []), q).filter((s) => q.replace(/^the /, '').includes(' ') || whole(s)).sort((a, b) => b.films.length - a.films.length)[0] || null;
 }
 export const seriesRow = (s) => h('a.fold-link', { href: `#/series/${s.id}` }, h('span', s.name, h('span.muted.small', `Series. ${progress(s.films)}`)), icon('chevron'));

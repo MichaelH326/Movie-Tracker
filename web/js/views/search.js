@@ -58,18 +58,21 @@ export default async function search({ query }) {
   if (series && !kind) root.append(h('div.found-series', { onclick: () => remember(q) }, seriesRow(series)));
 
   const byName = isNameSearch(name, items, people);
-  const titles = items.length ? h('section.shelf', h('h2.sr-only', 'Titles'), h('div.result-list', items.map((m) => resultRow(m, q)))) : null;
+  const list = (some) => h('section.shelf', h('h2.sr-only', 'Titles'), h('div.result-list', some.map((m) => resultRow(m, q))));
+  const titles = items.length ? list(items) : null;
   const faces = people.length ? h('section.shelf', h('h2.section-title', 'People'),
     sideways('People', h('div.people-grid.row-scroll', { onclick: (e) => { if (e.target.closest('a')) remember(q); } }, people.map((p) => personCard(p, whichOne(p, people)))))) : null;
   const ofKind = kind?.films && h('section.shelf.of-kind', h('header.shelf-head', h('h2', kindName(kind)), h('a.more', { href: kind.href, onclick: () => remember(q) }, 'View all', icon('chevron'))),
     h('div.result-list', kind.films.map((m) => resultRow(m, q))));
-  // Titles first, unless the words are someone's name and no title has them.
-  root.append(...(byName ? [faces, titles] : [titles, faces, ofKind]).filter(Boolean));
+  // Titles first, unless the words are someone's name and no title has them. "Hitchcock" is a film, but may well be Alfred:
+  // a well-known surname comes after the first few, not after all forty.
+  const surname = !byName && items.length > 4 && people.some((p) => p.credits >= 10 && norm(p.name).endsWith(` ${norm(name)}`));
+  root.append(...(byName ? [faces, titles] : surname ? [list(items.slice(0, 3)), faces, list(items.slice(3)), ofKind] : [titles, faces, ofKind]).filter(Boolean));
   // Someone typing a show's name should learn that shows are off, not that Kinora doesn't have it. Above the results when
   // no film has that name, below them when the show is only the better known of the two ("heat" is the film, "fargo" both).
   const rival = items.find((m) => fitsTitle(q, m));
   // Someone's name is seldom a show's: "seinfeld" is, but "tom hanks" isn't after "World War II with Tom Hanks".
-  if (show && !rival && ((!byName && !kind) || norm(show.title) === norm(q))) (titles || faces || ofKind).before(showHint(`“${show.title}”${show.year ? ` (${show.year})` : ''} is a TV show, and shows are turned off.`));
+  if (show && !rival && ((!byName && !kind) || norm(show.title) === norm(q))) root.querySelector('.shelf').before(showHint(`“${show.title}”${show.year ? ` (${show.year})` : ''} is a TV show, and shows are turned off.`));
   else if (rival && show && show.popularity > rival.popularity) root.append(showHint(`There’s also a TV show called “${show.title}”${show.year ? ` (${show.year})` : ''}. Shows are turned off.`));
   return root;
 }
