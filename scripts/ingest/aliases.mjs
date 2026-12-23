@@ -16,8 +16,8 @@ export function aliasesOf(title, original, found) {
   for (const { name } of [...found].sort((x, y) => (rank[x.kind] ?? 3) - (rank[y.kind] ?? 3))) {
     const text = name.replace(/ \((\d{4} )?(film|movie|TV series|.{2,12} film)[^)]*\)$/i, '').trim(), key = plain(text);
     if (key.length < 2 || text.length > 70 || !latin(text) || have.has(key) || /^(the )?(untitled|\d{4} film)/i.test(text)) continue;
-    // "Lion King" and "The Lion King: 1994" find it already.
-    if (plain(title).includes(key)) continue;
+    // Words the title starts with find it already. "Life of Brian" is how lists write Monty Python’s Life of Brian.
+    if (plain(title).startsWith(key)) continue;
     have.add(key); out.push(text);
     if (out.length === MOST) break;
   }
