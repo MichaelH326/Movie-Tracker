@@ -808,7 +808,7 @@ button.pill { border: 0; cursor: pointer; }
 
 
 /* a phone held sideways: short screen, so the tab bar is one line */
-@media (max-height: 480px) and (max-width: 899px) {
+@media (max-height: 480px) and (min-width: 480px) and (max-width: 899px) {
   :root { --tabbar: 46px; }
   .tabbar a { grid-auto-flow: column; justify-content: center; gap: 8px; }
   .next { --next-w: 26vh; }
