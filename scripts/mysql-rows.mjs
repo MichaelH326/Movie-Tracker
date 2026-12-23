@@ -7,7 +7,8 @@ export const norm = (s) => ' ' + (s || '').normalize('NFKD').replace(/[\u0300-\u
   .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ';
 // Wikimedia serves the same thumbnails from upload.wikimedia.org; one host everywhere (as the snapshot does).
 export const img = (u) => (u ? u.replace('//thumb.wikimedia.org/', '//upload.wikimedia.org/') : u ?? null);
-export const trim = (s, n) => (s && s.length > n ? s.slice(0, s.lastIndexOf(' ', n)) + '…' : s ?? null);
+// A text cut before, which ends in …, is one longer and stays as it is.
+export const trim = (s, n) => (s && s.length > n + 1 ? s.slice(0, s.lastIndexOf(' ', n)) + '…' : s ?? null);
 
 export const esc = (v) => {
   if (v === null || v === undefined) return 'NULL';
@@ -15,6 +16,28 @@ export const esc = (v) => {
   return "'" + String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\0/g, '\\0')
     .replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\x1a/g, '\\Z') + "'";
 };
+
+/** Where each value of a row "(…)" starts and ends. Quotes inside are escaped with a backslash. */
+export function valuesIn(row) {
+  const out = [];
+  for (let i = 1; i < row.length;) {
+    let end = i;
+    if (row[i] === "'") {
+      end++;
+      while (row[end] !== "'") end += row[end] === '\\' ? 2 : 1;
+      end++;
+    } else while (row[end] !== ',' && row[end] !== ')') end++;
+    out.push([i, end]);
+    if (row[end] === ')') break;
+    i = end + 1;
+  }
+  return out;
+}
+/** What esc() made of a value, back as text. */
+export const unesc = (v) => (v === 'NULL' ? '' : v.slice(1, -1).replace(/\\(.)/g, (_, c) => ({ n: '\n', r: '\r', 0: '\0', Z: '\x1a' })[c] ?? c));
+
+/** The line between two statements in a file. */
+export const BETWEEN = '\n--;;\n';
 
 export const COLUMNS = {
   titles: ['id', 'type', 'title', 'original_title', 'year', 'date', 'runtime', 'overview', 'description', 'genres', 'subgenres',

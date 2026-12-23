@@ -147,6 +147,7 @@ npm run ingest -- --wikipedia                         # fill in missing summarie
 npm run ingest -- --posters                           # free posters linked from Wikidata
 npm run snapshot                                      # refresh web/data/snapshot.json
 node scripts/series.mjs                               # refresh web/data/series.json, the film series
+node scripts/import-mysql.mjs                         # data/kinora.db from catalog/mysql/, to add to the catalog the repository has
 node scripts/fill-summaries.mjs                       # summaries that are missing, straight into catalog/mysql/ (no database needed)
 node scripts/lists.mjs                                # refresh the Oscar checklists (also after each ceremony) and add daily puzzles
 ```

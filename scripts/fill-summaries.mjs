@@ -6,30 +6,12 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { COLUMNS, esc, inserts, trim } from './mysql-rows.mjs';
+import { BETWEEN, COLUMNS, esc, inserts, trim, unesc, valuesIn } from './mysql-rows.mjs';
 import { summariesOf } from './ingest/wikipedia.mjs';
 import { chunk, log } from './ingest/http.mjs';
 
-const DIR = 'catalog/mysql', ANSWERS = 'data/summaries.json', BETWEEN = '\n--;;\n';
+const DIR = 'catalog/mysql', ANSWERS = 'data/summaries.json';
 const at = Object.fromEntries(COLUMNS.titles.map((c, i) => [c, i]));
-
-/** Where each value of a row "(…)" starts and ends. Quotes inside are escaped with a backslash (mysql-rows.mjs). */
-export function valuesIn(row) {
-  const out = [];
-  for (let i = 1; i < row.length;) {
-    let end = i;
-    if (row[i] === "'") {
-      end++;
-      while (row[end] !== "'") end += row[end] === '\\' ? 2 : 1;
-      end++;
-    } else while (row[end] !== ',' && row[end] !== ')') end++;
-    out.push([i, end]);
-    if (row[end] === ')') break;
-    i = end + 1;
-  }
-  return out;
-}
-const unescape = (v) => (v === 'NULL' ? '' : v.slice(1, -1).replace(/\\(.)/g, (_, c) => ({ n: '\n', r: '\r', 0: '\0', Z: '\x1a' })[c] ?? c));
 
 /** Calls see({ id, enwiki, overview }) for every title in a chunk. What it returns becomes the title's summary. */
 export function eachTitle(sql, see) {
@@ -37,7 +19,7 @@ export function eachTitle(sql, see) {
     if (!statement.startsWith('INSERT IGNORE INTO {P}titles (')) return statement;
     return statement.split('\n').map((line) => { // a row a line: line breaks inside a value are escaped
       if (line[0] !== '(') return line;
-      const values = valuesIn(line), get = (c) => unescape(line.slice(...values[at[c]]));
+      const values = valuesIn(line), get = (c) => unesc(line.slice(...values[at[c]]));
       const text = see({ id: get('id'), enwiki: get('enwiki'), overview: get('overview') });
       if (!text) return line;
       const [from, to] = values[at.overview];
