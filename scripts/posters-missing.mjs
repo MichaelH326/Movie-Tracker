@@ -1,13 +1,14 @@
 // Posters for the titles in catalog/mysql/ that have none: films announced before there was a poster, and shows TVmaze
 // had no picture of. The daily run (scripts/fresh.mjs) asks again and adds what it finds to its statements, so nothing
-// here changes the files in the repository.
+// here changes the files in the repository. catalog/posters.json has the ones other Wikipedias had, found once
+// (2026-12-23) and confirmed on the picture's own page: id → [link, credit].
 import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { BETWEEN, COLUMNS, esc, img, unesc, valuesIn } from './mysql-rows.mjs';
 import { boxesOf, picturesOf } from './ingest/infobox.mjs';
 import { chunk, getJSON, log } from './ingest/http.mjs';
 
-const DIR = 'catalog/mysql';
+const DIR = 'catalog/mysql', FOUND = 'catalog/posters.json';
 const at = Object.fromEntries(COLUMNS.titles.map((c, i) => [c, i]));
 
 /** The titles in a chunk of the catalog without a poster: { id, enwiki }. */
@@ -59,9 +60,13 @@ async function showPosters(ids) {
 export async function missingPosters() {
   const titles = readdirSync(DIR).filter((f) => f.endsWith('.gz')).flatMap((f) => withoutPoster(gunzipSync(readFileSync(`${DIR}/${f}`)).toString()));
   const given = (what) => (err) => { log(`posters: no ${what} this time (${err.message.slice(0, 60)})`); return []; };
+  const known = JSON.parse(readFileSync(FOUND, 'utf8'));
+  const collected = titles.filter((t) => known[t.id]).map((t) => ({ id: t.id, poster: known[t.id][0], credit: known[t.id][1] }));
+  const open = titles.filter((t) => !known[t.id]);
   const found = [
-    ...await filmPosters(titles.filter((t) => t.id.startsWith('movie:') && t.enwiki)).catch(given('films')),
-    ...await showPosters(titles.filter((t) => t.id.startsWith('tv:tvm')).map((t) => t.id)).catch(given('shows')),
+    ...collected,
+    ...await filmPosters(open.filter((t) => t.id.startsWith('movie:') && t.enwiki)).catch(given('films')),
+    ...await showPosters(open.filter((t) => t.id.startsWith('tv:tvm')).map((t) => t.id)).catch(given('shows')),
   ];
   log(`posters: found ${found.length} for the ${titles.length} titles without one`);
   return found.map(posterStatement);

@@ -1,12 +1,13 @@
 // The daily addition of new films (scripts/fresh.mjs): what it sends to the live tables, which web/api/install.php runs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { openDb, upsertTitle, recordSource } from '../server/db.mjs';
 import { buildPeople } from '../server/people.mjs';
 import { farewells, statements, unDouble, UPDATES } from '../scripts/fresh.mjs';
 import { eachTitle } from '../scripts/fill-summaries.mjs';
 import { isPoster, posterStatement, withoutPoster } from '../scripts/posters-missing.mjs';
-import { COLUMNS, inserts, rowsOf } from '../scripts/mysql-rows.mjs';
+import { COLUMNS, img, inserts, rowsOf } from '../scripts/mysql-rows.mjs';
 import { allDates, dropOthers, firstDate } from '../scripts/ingest/wikidata.mjs';
 
 test('a new film goes in whole, and one that is there already keeps what this one doesn’t have', () => {
@@ -94,4 +95,15 @@ test('titles without a poster are found, and only those get one', () => {
     "UPDATE {P}titles SET poster = 'https://upload.wikimedia.org/It\\'s.jpg', poster_credit = 'c' WHERE id = 'movie:Q1' AND (poster IS NULL OR poster = '')");
   assert.ok(isPoster('https://upload.wikimedia.org/wikipedia/en/a/ab/ID_dvd_cover.jpg') && isPoster('https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Title.png/500px-Title.png'));
   assert.ok(!isPoster('https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/The_director.jpg/500px-The_director.jpg'), 'a portrait');
+});
+
+test('the posters from other Wikipedias are links Kinora can show, each with its credit', () => {
+  const known = Object.entries(JSON.parse(readFileSync('catalog/posters.json', 'utf8')));
+  assert.ok(known.length > 200);
+  for (const [id, [poster, credit]] of known) {
+    assert.match(id, /^(movie:Q|tv:tvm)\d+$/);
+    assert.equal(img(poster), poster, id); // the one host the site allows, in a size it draws
+    assert.match(poster, /^https:\/\/upload\.wikimedia\.org\/wikipedia\/[a-z]+\/\S+$/);
+    assert.match(credit, /Wiki/);
+  }
 });
