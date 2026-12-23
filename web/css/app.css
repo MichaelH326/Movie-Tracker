@@ -380,6 +380,7 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .person .film-art { width: min(40vw, 168px); }
 .credit-group { margin-bottom: var(--s5); }
 .credit-list { margin: 0; padding: 0; list-style: none; }
+@media (min-width: 900px) { .credit-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s7); } }
 .credit-year { display: inline-flex; align-items: center; gap: var(--s2); }
 .credit-year .icon { width: 16px; height: 16px; }
 
