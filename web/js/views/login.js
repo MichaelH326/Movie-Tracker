@@ -5,7 +5,7 @@ import { h, icon, poster, toast } from '../ui.js';
 import { section } from '../api.js';
 import { tint } from '../tint.js';
 import { joinAccount, lookUpAccount, syncStatus } from '../sync.js';
-import { loadFirebase, withGoogle, backFromGoogle, withEmail, resetPassword, signOutHere, homeScreenApp } from '../account.js';
+import { loadFirebase, withGoogle, backFromGoogle, leftForGoogle, forgetGoogle, withEmail, resetPassword, signOutHere, homeScreenApp } from '../account.js';
 import { titles } from './sync.js';
 import { action, explain, messageLine } from './account.js';
 
@@ -17,6 +17,7 @@ let sent = false;                          // the link for a new password
 
 export default async function login({ query }) {
   const leave = () => {
+    forgetGoogle();
     step = ''; found = null; sent = false; typed = { email: '', password: '' };
     location.replace(query.from === 'settings' ? '#/settings?at=sync' : '#/');
   };
@@ -63,6 +64,7 @@ function signIn(draw, leave, from) {
     await arrive(await withGoogle(`#/signin${from === 'settings' ? '?from=settings' : ''}`), draw, leave, say);
   });
   if (backFromGoogle('signin')) google.click(); // carries on where they left
+  else if (leftForGoogle()) say(create ? 'Google didn’t work? Choose a password here instead.' : 'Google didn’t work? Use your email and a password instead. If you’re new, tap “Create an account”.');
   const submit = h(homeScreenApp() ? 'button.btn' : 'button.btn-ghost', { type: 'submit' }, create ? 'Create account' : 'Sign in');
   const form = h('form.login-form', { onsubmit: async (e) => {
     e.preventDefault();
