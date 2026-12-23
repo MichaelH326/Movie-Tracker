@@ -9,8 +9,8 @@ const FIND_MOST = 200;
 
 // Lists name films their own way: "Se7en", "The Empire Strikes Back", "Glass Onion", "A Silent Voice: The Movie".
 const OWN = 0; const OTHER = 1; const PART = 2;
-/** A name as it's compared: no leading "the", and "Vol. 1" is "Volume 1". */
-function listed(string $s): string { return preg_replace('/ vol (?=\d)/', ' volume ', lead(norm_text($s))) ?? ''; }
+/** A name as it's compared: no leading "the", "Vol. 1" is "Volume 1", and spaces don't count: "Alien³" is Alien 3. */
+function listed(string $s): string { return str_replace(' ', '', preg_replace(['/ vol (?=\d)/', '/ junior$/'], [' volume ', ' jr'], lead(norm_text($s))) ?? ''); }
 /** "Star Wars: Episode V – The Empire Strikes Back" is also its end, its start, and both without the middle. */
 function parts_of(string $title): array {
   $p = preg_split('/: | [–—-] /u', $title) ?: [$title];

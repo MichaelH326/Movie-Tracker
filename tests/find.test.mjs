@@ -18,6 +18,7 @@ film('Q6', 'The Thing', 1982, 88);
 film('Q7', 'The Thing', 2011, 60);
 film('Q8', 'Heat', 1995, 90);
 film('Q9', 'Mann: Heat', 1996, 95, ['Heat']);
+film('Q10', 'Alien 3', 1992, 80);
 const find = openFind(db, (r) => r);
 const id = (title, year) => find(JSON.stringify({ titles: [{ title, year, type: 'movie' }] }))[1].items[0]?.id.slice(6) || null;
 
@@ -27,6 +28,8 @@ test('lists name films their own way', () => {
   assert.equal(id('Se7en', 1995), 'Q2');
   assert.equal(id('Glass Onion', 2022), 'Q3');
   assert.equal(id('Kill Bill: Vol. 1', 2003), 'Q4');
+  assert.equal(id('Kill Bill²: Volume 1', 2003), null);
+  assert.equal(id('Alien³', 1992), 'Q10');
   assert.equal(id('A Silent Voice: The Movie', 2016), 'Q5');
 });
 

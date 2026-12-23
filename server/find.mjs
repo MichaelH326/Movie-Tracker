@@ -6,7 +6,7 @@ export const FIND_MOST = 200;
 export const MAX_FIND_BODY = 200_000;
 
 const OWN = 0, OTHER = 1, PART = 2;
-const listed = (s) => lead(norm(s)).replace(/ vol (?=\d)/g, ' volume ');
+const listed = (s) => lead(norm(s)).replace(/ vol (?=\d)/g, ' volume ').replace(/ junior$/, ' jr').replaceAll(' ', '');
 function partsOf(title) {
   const p = title.split(/: | [–—-] /);
   return p.length < 2 ? [] : [p.at(-1), p[0], p.length > 2 ? `${p[0]} ${p.at(-1)}` : ''].filter((s) => [...s].length > 3);
