@@ -2,7 +2,8 @@
 // film is easy to tell apart, each with one button to add it.
 import { getSettings, updateSettings, getEntries } from '../store.js';
 import { h, icon, sideways, poster, titleHref, metaLine, personCard, cardGrid, addButton, emptyState } from '../ui.js';
-import { search as searchApi, section, sectionsFor, provider } from '../api.js';
+import { search as searchApi, section, sectionsFor, discover, genres, top, provider } from '../api.js';
+import { kindOf, kindName } from '../kinds.js';
 import { seriesNamed, seriesRow } from './series.js';
 import { fitsTitle, isNameSearch, norm } from '../match.js';
 
@@ -16,34 +17,55 @@ export default async function search({ query }) {
   const q = (query.q || '').trim();
   if (!q) return start();
   const types = getSettings().showsEnabled ? ['movie', 'tv'] : ['movie'];
-  const showing = hiddenShow(q), naming = seriesNamed(q);
-  const { items, people, close, missing } = await searchApi(q, { types }).catch((err) => mine(q, err));
+  const showing = hiddenShow(q), naming = seriesNamed(q), kindly = filmsOfKind(q);
+  let { items, people, close, missing } = await searchApi(q, { types }).catch((err) => mine(q, err));
+  const kind = missing ? null : await kindly;
+  if (kind && !kind.films && (close || !items.length)) kind.films = await kind.load(); // nothing is called "2026"
+  // "Horror movies" is a kind of film, whatever else has those words in its name.
+  if (kind?.films) { items = items.filter((m) => norm(m.title).startsWith(norm(q).replace(/s$/, ''))); // but Scary Movie is a name, too
+    people = []; close = false;
+  }
   // Asked at the same time, so it's rarely late; when it is, films you can see now matter more.
   const show = await (items.length || people.length ? Promise.race([showing, new Promise((done) => setTimeout(done, 400))]) : showing);
   const series = await Promise.race([naming, new Promise((done) => setTimeout(done, 400))]);
-  const root = h('div.page', items.length || people.length ? h('h1.sr-only', `Results for “${q}”`) : h('header.page-head', h('h1.search-title', `No results for “${q}”`)));
-  if (!items.length && !people.length) {
+  const root = h('div.page', items.length || people.length || kind ? h('h1.sr-only', `Results for “${q}”`) : h('header.page-head', h('h1.search-title', `No results for “${q}”`)));
+  if (!items.length && !people.length && !kind) {
     root.append(...await noResults(q, show));
     return root;
   }
   if (missing) root.append(h('p.search-note.from-library', `${navigator.onLine === false ? 'You’re offline' : 'The catalog didn’t answer'}. These are from your library.`));
   if (close) root.append(h('p.search-note', 'Nothing matches that exactly. These are the closest names.'));
 
-  if (series) root.append(h('div.found-series', { onclick: () => remember(q) }, seriesRow(series)));
+  if (kind && !kind.films) root.append(h('div.found-series', { onclick: () => remember(q) }, h('a.fold-link', { href: kind.href }, kindName(kind), icon('chevron'))));
+  if (series && !kind) root.append(h('div.found-series', { onclick: () => remember(q) }, seriesRow(series)));
 
   const byName = isNameSearch(q, items, people);
   const titles = items.length ? h('section.shelf', h('h2.sr-only', 'Titles'), h('div.result-list', items.map((m) => resultRow(m, q)))) : null;
   const faces = people.length ? h('section.shelf', h('h2.section-title', 'People'),
     sideways('People', h('div.people-grid.row-scroll', { onclick: (e) => { if (e.target.closest('a')) remember(q); } }, people.map((p) => personCard(p))))) : null;
+  const ofKind = kind?.films && h('section.shelf', h('header.shelf-head', h('h2', kindName(kind)), h('a.more', { href: kind.href, onclick: () => remember(q) }, 'View all', icon('chevron'))),
+    h('div.result-list', kind.films.map((m) => resultRow(m, q))));
   // Titles first, unless the words are someone's name and no title has them.
-  root.append(...(byName ? [faces, titles] : [titles, faces]).filter(Boolean));
+  root.append(...(byName ? [faces, titles] : [titles, faces, ofKind]).filter(Boolean));
   // Someone typing a show's name should learn that shows are off, not that Kinora doesn't have it. Above the results when
   // no film has that name, below them when the show is only the better known of the two ("heat" is the film, "fargo" both).
   const rival = items.find((m) => fitsTitle(q, m));
   // Someone's name is seldom a show's: "seinfeld" is, but "tom hanks" isn't after "World War II with Tom Hanks".
-  if (show && !rival && (!byName || norm(show.title) === norm(q))) (titles || faces).before(showHint(`“${show.title}”${show.year ? ` (${show.year})` : ''} is a TV show, and shows are turned off.`));
+  if (show && !rival && ((!byName && !kind) || norm(show.title) === norm(q))) (titles || faces || ofKind).before(showHint(`“${show.title}”${show.year ? ` (${show.year})` : ''} is a TV show, and shows are turned off.`));
   else if (rival && show && show.popularity > rival.popularity) root.append(showHint(`There’s also a TV show called “${show.title}”${show.year ? ` (${show.year})` : ''}. Shows are turned off.`));
   return root;
+}
+
+/** For words that say what kind of film: a link to all of those, and the first of them when the words can't well be a name. */
+async function filmsOfKind(q) {
+  const kind = kindOf(q, (await genres('movie').catch(() => [])).map((g) => g.name));
+  if (!kind) return null;
+  const { genre, decade, best, fresh } = kind, year = kind.year || (fresh && genre && !decade ? String(new Date().getFullYear()) : '');
+  const asked = Object.entries({ genre, year, decade: year ? '' : decade, sort: best ? 'rating' : '' }).filter(([, v]) => v);
+  const plain = !genre && !year && !decade; // "best films", "new movies"
+  const href = plain ? (best ? '#/top' : '#/browse?section=recent') : asked.length === 1 && genre ? `#/genre/${encodeURIComponent(genre)}` : `#/browse?${new URLSearchParams(asked)}`;
+  const load = () => (plain ? (best ? top('movie') : section('movie', 'recent')) : discover('movie', Object.fromEntries(asked))).then((r) => (r.items.length ? r.items.slice(0, 20) : null)).catch(() => null);
+  return { ...kind, href, load, films: kind.sure ? await load() : null };
 }
 
 /** With no answer from the catalog, the matches in your own library, which is on the device. */
