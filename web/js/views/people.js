@@ -1,12 +1,11 @@
 // Popular people: actors, directors and creators, ranked by how popular their work is.
 import { getFollows } from '../store.js';
-import { h, personCard, sideways, loadPages, showMore, emptyState } from '../ui.js';
+import { h, jobName, personCard, sideways, loadPages, showMore, emptyState } from '../ui.js';
 import { popularPeople, peopleAvailable } from '../api.js';
 
 const DEPARTMENTS = [['', 'Everyone'], ['Acting', 'Actors'], ['Voice', 'Voice actors'], ['Directing', 'Directors'], ['Creating', 'Creators']];
 
-const ROLES = { Acting: 'Actor', Voice: 'Voice actor', Directing: 'Director', Creating: 'Creator' };
-const face = (p) => personCard(p, ROLES[p.department] || p.department || '');
+const face = (p) => personCard(p, jobName(p.department));
 
 export default async function peopleView({ query }) {
   const department = DEPARTMENTS.some(([d]) => d === query.department) ? query.department : '';

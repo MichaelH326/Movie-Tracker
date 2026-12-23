@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../server/db.mjs';
-import { buildPeople, personId } from '../server/people.mjs';
+import { buildPeople, departmentOf, personId } from '../server/people.mjs';
 import { note, shared } from '../scripts/ingest/namesakes.mjs';
 
 test('two people with one name keep their own pages', () => {
@@ -19,4 +19,10 @@ test('two people with one name keep their own pages', () => {
   assert.deepEqual(of('person:steve-mcqueen-q200'), ['m2', 'm2']);
   assert.equal(JSON.parse(db.prepare("SELECT extra FROM titles WHERE id = 'm2'").get().extra).website, 'x');
   assert.equal(personId('Zoë Kravitz'), 'person:zoe-kravitz');
+});
+
+test('a director who also produces is a director', () => {
+  assert.equal(departmentOf([['Production', 140], ['Directing', 36], ['Writing', 20]]), 'Directing'); // Steven Spielberg
+  assert.equal(departmentOf([['Acting', 70], ['Directing', 6]]), 'Acting'); // Mel Gibson
+  assert.equal(departmentOf([['Production', 90], ['Writing', 2]]), 'Production');
 });

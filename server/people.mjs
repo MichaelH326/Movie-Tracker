@@ -9,6 +9,12 @@ const ROLE_GROUP = {
 };
 export const groupOf = (role) => ROLE_GROUP[role] || 'Crew';
 
+// What someone is known as. Directing a film is a year's work and producing one may be a phone call, so counted alike
+// Spielberg is a producer, Kurosawa a writer and Tarantino an actor. (web/js/api.js has the same.)
+const WEIGHT = { Directing: 3, Production: 0.5 };
+const weight = ([group, n]) => n * (WEIGHT[group] || 1);
+export const departmentOf = (roles) => roles.reduce((a, b) => (weight(b) > weight(a) ? b : a))[0];
+
 /** `who`: the title's extra.who, for people who share their name with someone better known (scripts/ingest/namesakes.mjs). */
 export const personId = (name, who) => who?.[name] || 'person:' + name.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
   .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -83,7 +89,7 @@ export function buildPeople(db) {
       ON CONFLICT(id) DO UPDATE SET name = excluded.name, department = excluded.department, score = excluded.score,
         credits = excluded.credits, photo = COALESCE(people.photo, excluded.photo)`);
     for (const [id, p] of people) {
-      const department = [...p.roles].sort((a, b) => b[1] - a[1])[0][0];
+      const department = departmentOf([...p.roles]);
       up.run(id, p.name, department, Math.round(p.score * 10) / 10, p.credits, p.photo || null);
     }
     // People no longer credited anywhere.

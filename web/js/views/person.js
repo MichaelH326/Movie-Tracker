@@ -1,7 +1,7 @@
 // Person page, laid out as a film's: who they are, what they're known for, everything they've been in, and the rest
 // of what we know folded away.
 import { getSettings, getEntry, follow, unfollow, isFollowed } from '../store.js';
-import { h, icon, sideways, poster, titleHref, personCard, shelf, fold, onImageFail, emptyState, toast, loading, personBefore } from '../ui.js';
+import { h, icon, jobName, sideways, poster, titleHref, personCard, shelf, fold, onImageFail, emptyState, toast, loading, personBefore } from '../ui.js';
 import { person } from '../api.js';
 
 const GROUP_ORDER = ['Acting', 'Voice', 'Directing', 'Creating', 'Writing', 'Production', 'Music', 'Camera', 'Editing', 'Crew'];
@@ -44,9 +44,8 @@ export default async function personView({ params: [id], query }) {
     p.stats?.genres?.length && ['Genres', p.stats.genres.slice(0, 6).map((g, i) => [i ? ', ' : '', h('a', { href: `#/genre/${encodeURIComponent(g.name)}` }, g.name)])],
     p.photoCredit && ['Photo', p.photoCredit],
   ].filter(Boolean);
-  const role = p.department === 'Acting' ? 'Actor' : p.department === 'Voice' ? 'Voice actor' : p.department === 'Directing' ? 'Director' : p.department;
   // The dates have a line of their own, so they're dropped here: "American filmmaker (born 1946)".
-  const about = p.description?.replace(/\s*\((born |\d{4}\s*[–-])[^)]*\)\s*$/, '') || p.occupations?.join(', ') || role;
+  const about = p.description?.replace(/\s*\((born |\d{4}\s*[–-])[^)]*\)\s*$/, '') || p.occupations?.join(', ') || jobName(p.department);
 
   const links = Object.entries(p.links || {}).filter(([, u]) => u);
   const page = h('div.page.film.person',

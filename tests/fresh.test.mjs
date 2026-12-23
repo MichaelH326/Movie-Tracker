@@ -52,7 +52,7 @@ test('a film that Wikidata has twice is there once', () => {
 
 test('someone who died: their dates and biography, and nobody else’s', () => {
   assert.deepEqual(farewells([{ qid: 'Q1', article: "Ann O'Dea (actor)", died: '2026-12-01', description: null, bio: "Ann O'Dea was an actor." }]),
-    ["UPDATE {P}people SET died = '2026-12-01', description = IFNULL(NULL, description), bio = 'Ann O\\'Dea was an actor.'\n   WHERE id = 'person:ann-odea' AND qid = 'Q1'"]);
+    ["UPDATE {P}people SET died = '2026-12-01', description = IFNULL(NULL, description), bio = 'Ann O\\'Dea was an actor.'\n   WHERE id IN ('person:ann-odea', 'person:ann-odea-q1') AND qid = 'Q1'"]);
 });
 
 test('a missing summary is filled in, and nothing else in the file changes', () => {

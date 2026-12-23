@@ -724,7 +724,7 @@ const snapExtra = (id) => {
   snap.peopleById ||= new Map((snap.people || []).map((x) => [x.id, x]));
   return snap.peopleById.get(id) || {};
 };
-const snapCard = (p) => ({ id: p.id, name: p.name, department: Object.entries(p.roles).sort((a, b) => b[1] - a[1])[0][0], photo: snapExtra(p.id).photo || '', credits: p.credits.length });
+const snapCard = (p) => ({ id: p.id, name: p.name, department: Object.entries(p.roles).sort((a, b) => b[1] * (b[0] === 'Directing' ? 3 : 1) - a[1] * (a[0] === 'Directing' ? 3 : 1))[0][0], photo: snapExtra(p.id).photo || '', credits: p.credits.length });
 
 export function peopleAvailable() {
   return (active === 'kinora' && meta?.people) || active === 'snapshot';

@@ -714,6 +714,10 @@ export function ratePrompt(media, { undo } = {}) {
 const drawnPeople = new Map();
 export const personBefore = (id) => drawnPeople.get(id);
 
+const JOB = { Acting: 'Actor', Voice: 'Voice actor', Directing: 'Director', Creating: 'Creator', Writing: 'Writer', Production: 'Producer', Music: 'Composer', Camera: 'Cinematographer', Editing: 'Editor' };
+/** What someone of a department is called: a director, not "Directing". */
+export const jobName = (department) => JOB[department] || department || '';
+
 /** Person tile: portrait photo (or initials), name, and what they're known for. */
 export function personCard(p, sub) {
   if (p.id) drawnPeople.set(p.id, p);
@@ -727,5 +731,5 @@ export function personCard(p, sub) {
   }
   return h(p.id ? 'a.person-card' : 'div.person-card', p.id ? { href: `#/person/${p.id}` } : null, face,
     h('div.person-name', p.name),
-    h('div.person-sub', sub ?? [p.department, p.credits ? `${p.credits} ${p.credits === 1 ? 'credit' : 'credits'}` : ''].filter(Boolean).join(' ⋅ ')));
+    h('div.person-sub', sub ?? [jobName(p.department), p.credits ? `${p.credits} ${p.credits === 1 ? 'credit' : 'credits'}` : ''].filter(Boolean).join(' ⋅ ')));
 }
