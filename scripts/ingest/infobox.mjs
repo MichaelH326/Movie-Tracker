@@ -102,7 +102,7 @@ export async function fillFromInfoboxes(db, { posters: wanted = true, known = {}
       for (const f of part) {
         const { runtime, image, starring = [], directors = [], released = '' } = boxes.get(f.enwiki), src = pictures.get(image);
         if (runtime && runtime !== f.runtime && likely(runtime, f.runtime)) { time.run(runtime, f.id); times++; }
-        const when = about.get(f.overview) === 1 && settled(f, yearSaid(f.overview), released);
+        const when = !(f.overview && about.get(f.overview) > 1) && settled(f, yearSaid(f.overview), released);
         if (when) { day.run(when.date, when.year, f.id); days++; }
         if (!f.cast && starring.length) {
           const voice = /Animation/.test(f.genres || '');
