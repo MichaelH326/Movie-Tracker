@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { openDb } from '../server/db.mjs';
-import { buildPeople, characterName, departmentOf, personId } from '../server/people.mjs';
+import { buildPeople, characterName, departmentOf, personDetail, personId } from '../server/people.mjs';
 import { note, shared } from '../scripts/ingest/namesakes.mjs';
 
 test('two people with one name keep their own pages', () => {
@@ -46,4 +47,14 @@ test('companies in the credits are no people', () => {
   const t = db.prepare('SELECT director, extra FROM titles').get();
   assert.equal(t.director, "Rockne S. O'Bannon");
   assert.deepEqual(JSON.parse(t.extra).staff.map((s) => s.name), ['The Cinematic Orchestra']);
+});
+
+test('old links to someone now spelled another way still open', () => {
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO titles (id, type, title, popularity, cast_json, updated_at) VALUES ('m1', 'movie', 'Boogie Nights', 10, ?, '2026-01-01')").run(JSON.stringify([{ name: 'Luis Guzmán' }]));
+  buildPeople(db);
+  assert.equal(personDetail(db, 'person:luis-gomez', (r) => r).name, 'Luis Guzmán');
+  assert.equal(personDetail(db, 'person:nobody', (r) => r), null);
+  const moved = JSON.parse(readFileSync(new URL('../web/api/moved-people.json', import.meta.url), 'utf8'));
+  for (const to of Object.values(moved)) assert.ok(!moved[to], `${to} leads on, maybe in a circle`);
 });

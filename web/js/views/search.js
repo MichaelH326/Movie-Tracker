@@ -3,7 +3,7 @@
 import { getSettings, updateSettings, getEntries } from '../store.js';
 import { h, icon, sideways, poster, titleHref, metaLine, jobName, personCard, cardGrid, addButton, emptyState } from '../ui.js';
 import { search as searchApi, details, section, sectionsFor, discover, genres, top, titles as catalogTitles, provider } from '../api.js';
-import { askedFor, kindOf, kindName } from '../kinds.js';
+import { askedFor, kindOf, kindName, topicOf, wordsFor } from '../kinds.js';
 import { writtenOut } from '../numbers.js';
 import { seriesNamed, seriesRow } from './series.js';
 import { checklistNamed } from './checklists.js';
@@ -29,6 +29,14 @@ export default async function search({ query }) {
   let { items, people, close, missing } = await searchApi(q, { types }).catch((err) => mine(q, err));
   const kind = missing ? null : await kindly, studio = await listed;
   if (studio && close) { items = []; people = []; close = false; } // nothing else is called "ghibli"
+  const subject = !kind && !studio && !missing && topicOf(q);
+  // "Tarantino movies" are someone's, and Scary Movie is a name.
+  const named = subject && items.some((m) => norm(m.title).startsWith(norm(q).replace(/s$/, ''))), theirs = subject && !named && isNameSearch(subject.topic, items, people);
+  if (theirs) ({ items, people, close } = await searchApi(subject.topic, { types }).catch(() => ({ items, people, close })));
+  if (subject && !named && !theirs) {
+    const page = await filmsAbout(subject, q, types);
+    if (page) return page;
+  }
   if (kind && !kind.films && (close || !items.length)) kind.films = await kind.load(); // nothing is called "2026"
   // "Horror movies" is a kind of film, whatever else has those words in its name.
   if (kind?.films) { items = items.filter((m) => norm(m.title).startsWith(norm(q).replace(/s$/, ''))); // but Scary Movie is a name, too
@@ -96,13 +104,27 @@ async function filmsOfKind(q) {
   return { ...kind, href, load, films: kind.sure ? await load() : null };
 }
 
+/** "Movies about dinosaurs": those whose description mentions them. */
+async function filmsAbout({ topic, told }, q, types) {
+  if (provider() === 'tmdb' || provider() === 'demo') return null;
+  const shows = types.includes('tv') && /^\W*(the )?(best )?shows\b/i.test(q);
+  const kind = told && await filmsOfKind(`${topic} ${shows ? 'shows' : 'movies'}`); // "about zombies" is a genre
+  if (kind?.films) return shelfOf(kindName(kind), kind.films, q, kind.href);
+  const { items } = await discover(shows ? 'tv' : 'movie', { about: wordsFor(topic) }).catch(() => ({ items: [] }));
+  const href = `#/browse?${new URLSearchParams({ about: topic, ...(shows && { type: 'tv' }) })}`;
+  return items.length > (told ? 2 : 7) ? shelfOf(q[0].toUpperCase() + q.slice(1), items.slice(0, 20), q, href) : null;
+}
+/** The answer to a question, as a page. */
+const shelfOf = (title, items, q, href) => h('div.page', h('section.shelf.of-kind',
+  h('header.shelf-head', h('h1', title), href && h('a.more', { href, onclick: () => remember(q) }, 'View all', icon('chevron'))), h('div.result-list', items.map((m) => resultRow(m, q)))));
+
 /** "Movies like Inception": what its own page lists under More like this. */
 async function filmsLike(name, types) {
   const found = await searchApi(name, { types }).then((r) => r.items.find((m) => fitsTitle(name, m)), () => null);
   const items = found && (await details(found.id).catch(() => null))?.recommendations?.filter((m) => types.includes(m.type));
   if (!items?.length) return null;
   const title = `${found.type === 'tv' ? 'Shows' : 'Films'} like ${found.title}`;
-  return h('div.page', h('section.shelf.of-kind', h('header.shelf-head', h('h1', title)), h('div.result-list', items.map((m) => resultRow(m, `${title.split(' ')[0].toLowerCase()} like ${found.title}`)))));
+  return shelfOf(title, items, title.toLowerCase().replace(found.title.toLowerCase(), found.title));
 }
 
 /** With no answer from the catalog, the matches in your own library, which is on the device. */

@@ -14,6 +14,25 @@ const FILMS = /^(movies?|films?|flicks?)$/, SHOWS = /^(shows?|series|tv|televisi
 // "Movies with Tom Hanks", "directed by Spielberg", "nolan's films" and "films like Inception".
 const BY = /^(?:(?:the )?(?:movies|films|shows|anything) (?:with|by|starring|directed by|written by)|starring|directed by|director) (.+)$/i;
 const LIKE = /^(?:(?:movies|films|shows|series|something|anything) (?:like|similar to)|similar to|more like) (.+)$/i;
+const ABOUT = /^(?:the )?(?:(?:best|good|great|top) )?(?:movies|films|shows|something|anything) (?:about|set in|set on|set during) (.+)$/i;
+const OPINION = /^(?:all|any|bad|better|big|boring|cheap|cool|cult|epic|feel good|foreign|free|fun|happy|hit|indie|interesting|long|must see|my|nice|old|older|other|popular|random|sad|short|similar|trending|underrated|upcoming|weird|worst)\b/i;
+/** "Films about dinosaurs" and "dinosaur movies" say what the story is about: { topic, told }. told: only the first can't be a name. */
+export function topicOf(q) {
+  const text = q.trim().replace(/\s+/g, ' '), told = ABOUT.exec(text)?.[1], topic = (told || /^(\S+(?: \S+)?) (?:movies|films)$/i.exec(text)?.[1] || '').replace(/^(?:a|an|the) /i, '');
+  return norm(topic).length > 2 && (told || !OPINION.test(topic)) ? { topic, told: Boolean(told) } : null;
+}
+
+// Words for the same thing, as descriptions put it.
+const SAME = { space: ['astronaut', 'outer space', 'spacecraft', 'spaceship'], ww2: ['World War II'], wwii: ['World War II'], ww1: ['World War I'], wwi: ['World War I'], 'world war 2': ['World War II'], 'world war 1': ['World War I'], ai: ['artificial intelligence'],
+  boxing: ['boxer'], football: ['quarterback', 'footballer'], cooking: ['chef'], nyc: ['New York City'], la: ['Los Angeles'], robot: ['android'], alien: ['extraterrestrial'], robbery: ['heist'] };
+/** How a description may say it: "witches" is there as "witch", too. Separated by commas, for the catalog. */
+export function wordsFor(topic) {
+  const one = topic.toLowerCase().replace(/[^\p{L}\p{N} '’-]/gu, '').trim(), single = one.replace(/ies$/, 'y').replace(/(ch|sh|x|ss)es$/, '$1').replace(/([^sui])s$/, '$1');
+  const many = /(ch|sh|x|ss)$/.test(single) ? `${single}es` : /[^aeiou]y$/.test(single) ? `${single.slice(0, -1)}ies` : `${single}s`;
+  const words = SAME[one] || SAME[single] || [];
+  return [...new Set([one, single, many, ...words, ...words.map((w) => (/[a-z]$/.test(w) ? `${w}s` : w))])].filter((w) => w.length > 2).join(',');
+}
+
 /** What a question like that is about: { who } or { like }, or {}. */
 export function askedFor(q) {
   const text = q.trim().replace(/\s+/g, ' '), who = BY.exec(text)?.[1] || /^(.+?)['’]s? (?:movies|films)$/i.exec(text)?.[1], like = LIKE.exec(text)?.[1];

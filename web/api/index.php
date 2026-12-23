@@ -25,7 +25,7 @@ try {
 
   // ---- everything below is the public catalog: from the cache when it's there (cache.php) ----
   $asked = [];
-  foreach (['by', 'decade', 'department', 'genre', 'ids', 'language', 'page', 'q', 'sort', 'status', 'type', 'types', 'typos', 'year'] as $k) if ($g($k) !== '') $asked[$k] = $g($k);
+  foreach (['about', 'by', 'decade', 'department', 'genre', 'ids', 'language', 'page', 'q', 'sort', 'status', 'type', 'types', 'typos', 'year'] as $k) if ($g($k) !== '') $asked[$k] = $g($k);
   // Browsers keep answers for an hour. Not meta: the app asks for it to renew the host's browser check (js/host.js).
   Cache::start("$route?" . http_build_query($asked), 6 * 3600, $route === 'meta' ? 'no-cache' : 'public, max-age=3600');
 
@@ -85,6 +85,8 @@ try {
   if (preg_match('#^discover/(movie|tv)$#', $route, $m)) {
     $where = ['type = ?']; $params = [$m[1]];
     foreach (['genre', 'language'] as $k) if ($g($k) !== '') { $where[] = 'id IN (SELECT title_id FROM {T}title_genres WHERE genre = ?)'; $params[] = $g($k); }
+    // Words of which one is in the description, whole. Written so that every version of MySQL and MariaDB knows it.
+    if ($g('about') !== '') { $where[] = 'overview REGEXP ?'; $params[] = '(^|[^[:alnum:]])(' . implode('|', about_words($g('about'))) . ')([^[:alnum:]]|$)'; }
     $year = (int)$g('year', '0'); $decade = (int)$g('decade', '0');
     if ($year) { $where[] = 'year = ?'; $params[] = $year; }
     elseif ($decade) { $where[] = 'year >= ? AND year < ?'; array_push($params, $decade, $decade + 10); }
@@ -191,7 +193,11 @@ function recommendations(array $r): array {
 
 function person_detail(string $id): ?array {
   $p = q1('SELECT * FROM {T}people WHERE id = ?', [$id]);
-  if (!$p) return null;
+  if (!$p) { // someone whose name is spelled another way now, so old links and people followed keep working
+    $moved = json_decode((string)@file_get_contents(__DIR__ . '/moved-people.json'), true) ?: [];
+    $to = $moved[substr($id, 7)] ?? null;
+    return $to ? person_detail("person:$to") : null;
+  }
   $rows = q('SELECT c.role, c.chr, c.ord, t.* FROM {T}credits c JOIN {T}titles t ON t.id = c.title_id WHERE c.person_id = ? ORDER BY t.date DESC', [$id]);
   $credits = array_map(fn($r) => ['role' => $r['role'], 'group' => group_of($r['role']), 'character' => $r['chr'] ?? '', 'billing' => (int)$r['ord'], 'media' => to_media($r)], $rows);
 

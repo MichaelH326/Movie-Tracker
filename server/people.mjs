@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 // People: actors, directors, creators and crew, with their own pages.
 // buildPeople() derives everyone from the catalog itself (cast lists, directors, creators, staff), so it needs
 // no network and can be re-run after any ingest. Enrichment (photos, dates, bios) comes from scripts/ingest/people.mjs.
@@ -147,10 +149,14 @@ export function popularPeople(db, { department = '', page = 1, size = 30 } = {})
   return { items: rows.map(personCard), page: p, totalPages: Math.max(1, Math.ceil(total / size)), total };
 }
 
+const MOVED = JSON.parse(readFileSync(new URL('../web/api/moved-people.json', import.meta.url), 'utf8'));
 /** Everything for a person page; titles come back through toMedia so cards render as usual. */
 export function personDetail(db, id, toMedia) {
   const p = db.prepare('SELECT * FROM people WHERE id = ?').get(id);
-  if (!p) return null;
+  if (!p) { // someone whose name is spelled another way now, so old links and people followed keep working
+    const to = MOVED[id.slice(7)];
+    return to ? personDetail(db, `person:${to}`, toMedia) : null;
+  }
   const rows = db.prepare(`SELECT c.role, c.character, c.ord, t.* FROM credits c JOIN titles t ON t.id = c.title_id
     WHERE c.person_id = ? ORDER BY t.date DESC`).all(id);
   const credits = rows.map((r) => ({ role: r.role, group: groupOf(r.role), character: r.character || '', billing: r.ord, media: toMedia(r) }));

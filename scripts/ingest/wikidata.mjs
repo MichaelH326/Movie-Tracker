@@ -232,7 +232,8 @@ export async function ingestFilmDetails(db, films, { batch = 100, refresh = fals
           id: `movie:${id}`,
           type: 'movie',
           title,
-          original_title: orig && orig !== title ? orig : null,
+          // "Spider-Man" for Spider-Man: Brand New Day only puts it ahead of the first film in search.
+          original_title: orig && !title.toLowerCase().startsWith(orig.toLowerCase()) ? orig : null,
           year: date ? Number(date.slice(0, 4)) : null,
           date,
           runtime: f.runtime ?? null,

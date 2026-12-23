@@ -2,6 +2,7 @@
 // box's job (search.js).
 import { getSettings, getEntry } from '../store.js';
 import { h, icon, card, cardGrid, loadPages, showMore } from '../ui.js';
+import { wordsFor } from '../kinds.js';
 import { sectionsFor, sortsFor, section, genres, discover } from '../api.js';
 
 /** Movies | Shows switch, shown only when shows are enabled. */
@@ -25,7 +26,7 @@ export default async function browse({ query }) {
   const showsOn = getSettings().showsEnabled;
   const type = showsOn && query.type === 'tv' ? 'tv' : 'movie';
   let genre = query.genre || '';
-  const { sort = '', section: sectionKey = '', year = '', decade = '', status = '', language = '' } = query, unseen = query.seen === 'no';
+  const { sort = '', section: sectionKey = '', year = '', decade = '', status = '', language = '', about = '' } = query, unseen = query.seen === 'no';
   const href = (patch) => {
     const p = new URLSearchParams({ ...query, ...patch });
     for (const [k, v] of [...p]) if (!v) p.delete(k);
@@ -59,7 +60,7 @@ export default async function browse({ query }) {
     h('optgroup', { label: 'Years' }, years.map((y) => h('option', { value: y, selected: String(y) === yearValue }, y))));
 
   const active = [
-    language && ['language', language], genre && ['genre', genreName], year && ['year', year], decade && ['decade', `${decade}s`],
+    about && ['about', `About “${about}”`], language && ['language', language], genre && ['genre', genreName], year && ['year', year], decade && ['decade', `${decade}s`],
     status && ['status', STATUS[type].find(([v]) => v === status)?.[1] || status],
     unseen && ['seen', 'Not watched'],
     sort && ['sort', sortsFor(type).find(([v]) => v === sort)?.[1] || sort],
@@ -85,7 +86,7 @@ export default async function browse({ query }) {
   bar, chips);
   const fetchPage = (page) => (sectionKey
     ? section(type, sectionKey, page)
-    : discover(type, { genre, language, sort: sort || sortsFor(type)[0][0], page, year, decade, status }));
+    : discover(type, { genre, language, about: about && wordsFor(about), sort: sort || sortsFor(type)[0][0], page, year, decade, status }));
   const load = async (page) => {
     const res = await fetchPage(page);
     return unseen ? { ...res, items: res.items.filter((m) => getEntry(m.id)?.status !== 'completed') } : res;

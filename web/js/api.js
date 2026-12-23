@@ -181,7 +181,7 @@ const kinora = {
   section: orBundled((type, key, page) => rt(`/section/${type}/${key}`, { page }), (...a) => snapshot.section(...a)),
   search: orBundled((q, types, typos) => rt('/search', { q, types: types.join(','), typos: typos ? undefined : 0 }), (...a) => snapshot.search(...a)),
   genres: orBundled((type) => rt('/genres', { type }), (...a) => snapshot.genres(...a)),
-  discover: orBundled((type, { genre, language, sort, page, year, decade, status }) => rt(`/discover/${type}`, { genre, language, sort, page, year, decade, status }), (...a) => snapshot.discover(...a)),
+  discover: orBundled((type, { genre, language, about, sort, page, year, decade, status }) => rt(`/discover/${type}`, { genre, language, about, sort, page, year, decade, status }), (...a) => snapshot.discover(...a)),
   top: orBundled((type, by, page) => rt(`/top/${type}`, { by, page }), (...a) => snapshot.top(...a)),
   details: orBundled((id) => rt(`/title/${id}`), (...a) => snapshot.details(...a)),
   findByImdb: (imdb) => rt(`/find/imdb/${imdb}`).catch((err) => { throw err.status === 404 ? new Error(`${imdb} isn’t in the catalog yet.`) : err; }),
@@ -426,9 +426,9 @@ const snapshot = {
     const items = rated ? all.filter((t) => t.rating).sort(byRating(type)) : [...all].sort(byPop);
     return { ...pageOf(items, page), by: rated ? 'rated' : 'popular', hasRatings };
   },
-  async discover(type, { genre, sort, page, year, decade, status }) {
-    const t0 = today();
-    let items = snapList(type).filter((t) => (!genre || t.genres.includes(genre) || t.subgenres?.includes(genre))
+  async discover(type, { genre, about, sort, page, year, decade, status }) {
+    const t0 = today(), said = about && new RegExp(`(^|[^\\p{L}\\p{N}])(${about.split(',').join('|')})([^\\p{L}\\p{N}]|$)`, 'iu');
+    let items = snapList(type).filter((t) => (!genre || t.genres.includes(genre) || t.subgenres?.includes(genre)) && (!said || said.test(t.overview || ''))
       && (!year || t.year === Number(year)) && (!decade || (t.year >= Number(decade) && t.year < Number(decade) + 10))
       && (status !== 'upcoming' || t.date > t0) && (status !== 'released' || !t.date || t.date <= t0) && (status !== 'airing' || t.status === 'Running'));
     const sorters = {

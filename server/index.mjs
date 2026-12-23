@@ -39,6 +39,13 @@ if (!existsSync(DB_PATH)) {
   process.exit(1);
 }
 const db = openDb();
+/** Whether one of the words, with | between them, is in a text, whole. (about_words in web/api/lib.php) */
+const aboutWords = (about) => about.slice(0, 300).split(',').slice(0, 12).map((w) => w.replace(/[^\p{L}\p{N} '’-]+/gu, '').trim()).filter((w) => w.length > 2);
+const patterns = new Map();
+db.function('mentions', { deterministic: true }, (text, words) => {
+  if (!patterns.has(words)) { patterns.clear(); patterns.set(words, new RegExp(`(^|[^\\p{L}\\p{N}])(${words || 'no such word'})([^\\p{L}\\p{N}]|$)`, 'iu')); }
+  return patterns.get(words).test(text || '') ? 1 : 0;
+});
 db.exec(PEOPLE_SCHEMA);
 const sync = openSync();
 const polls = openPolls();
@@ -251,6 +258,7 @@ const routes = [
     const genre = q.get('genre'), year = Number(q.get('year')) || 0, decade = Number(q.get('decade')) || 0;
     const where = ['type = ?'], params = [type];
     for (const name of [genre, q.get('language')]) if (name) { where.push('id IN (SELECT title_id FROM title_genres WHERE genre = ?)'); params.push(name); }
+    if (q.get('about')) { where.push('mentions(overview, ?)'); params.push(aboutWords(q.get('about')).join('|')); }
     if (year) { where.push('year = ?'); params.push(year); }
     else if (decade) { where.push('year >= ? AND year < ?'); params.push(decade, decade + 10); }
     if (q.get('status') === 'upcoming') { where.push('date > ?'); params.push(today()); }

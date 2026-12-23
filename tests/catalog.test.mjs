@@ -107,6 +107,8 @@ test('api: title detail includes attribution and recommendations', async () => {
 
 test('api: discover by genre and IMDb lookup', async () => {
   assert.deepEqual((await get('/discover/movie?genre=Thriller')).body.items.map((i) => i.title), ['Inception']);
+  const about = async (words) => (await get(`/discover/movie?about=${encodeURIComponent(words)}`)).body.items.length;
+  assert.deepEqual([await about('no such thing'), await about('.*'), await about('|')], [0, 0, 0]);
   assert.equal((await get('/find/imdb/tt0903747')).body.id, 'tv:tvm169');
 });
 

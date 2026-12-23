@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { LANGUAGES, languageOf, SUBGENRE_NAMES, showGenres } from '../scripts/ingest/genres.mjs';
-import { askedFor, kindOf, kindName } from '../web/js/kinds.js';
+import { askedFor, kindOf, kindName, topicOf, wordsFor } from '../web/js/kinds.js';
 
 const GENRES = ['Game Show', 'Reality', 'Action', 'Animation', 'Christmas', 'Comedy', 'Crime', 'Family', 'Horror', 'Romance', 'Romantic Comedy', 'Science Fiction', 'War', 'Western'];
 const name = (q) => { const k = kindOf(q, GENRES); return k && kindName(k); };
@@ -68,4 +68,16 @@ test('shows count as what they are, not only as what they are about', () => {
   assert.deepEqual(showGenres(['Drama'], 'Scripted'), ['Drama']);
   assert.equal(kindOf('reality tv', GENRES).genre, 'Reality');
   assert.equal(kindOf('game shows', GENRES).genre, 'Game Show');
+});
+
+test('what a film is about', () => {
+  assert.deepEqual(topicOf('movies about the ocean'), { topic: 'ocean', told: true });
+  assert.deepEqual(topicOf('films set in Paris'), { topic: 'Paris', told: true });
+  assert.deepEqual(topicOf('dinosaur movies'), { topic: 'dinosaur', told: false });
+  for (const q of ['dinosaur', 'the story of film', 'movies', 'about time', 'x movies']) assert.equal(topicOf(q), null, q);
+  assert.equal(wordsFor('witches'), 'witches,witch');
+  assert.equal(wordsFor('Spies'), 'spies,spy');
+  assert.equal(wordsFor('dinosaur'), 'dinosaur,dinosaurs');
+  assert.ok(wordsFor('ww2').includes('World War II') && wordsFor('robots').includes('android'));
+  assert.equal(wordsFor('a|(.*'), '');
 });

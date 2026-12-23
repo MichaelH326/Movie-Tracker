@@ -198,6 +198,12 @@ function rating_source(array $r): string {
   return isset($x['reviews']['metacritic']) ? 'Metacritic' : 'Critics';
 }
 
+/** "zombie,zombies" → its words, with nothing in them that means something in a pattern. One that's never there when nothing is left. */
+function about_words(string $about): array {
+  $words = array_map(fn($w) => trim(preg_replace("/[^\p{L}\p{N} '’-]+/u", '', $w) ?? ''), array_slice(explode(',', mb_substr($about, 0, 300)), 0, 12));
+  return array_values(array_filter($words, fn($w) => mb_strlen($w) > 2)) ?: ['no such word'];
+}
+
 function paged(string $where, array $params, string $order, $page): array {
   $p = max(1, (int)$page);
   $total = (int)q1("SELECT COUNT(*) AS n FROM {T}titles WHERE $where", $params)['n'];
