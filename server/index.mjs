@@ -137,6 +137,9 @@ function rankings(r) {
 
 const inflight = new Map(); // title id -> pending cover lookup
 
+// Shows are rated by TVmaze's visitors, and it doesn't say how many: a few fans can put a new series above The Wire. How
+// widely known a show is counts along, and the lists of the best wait until it has been out for a year.
+const SETTLED = 'rating + popularity * 0.5 DESC, popularity DESC';
 const SECTIONS = {
   movie: {
     popular: ["type = 'movie' AND date <= ?", () => [today()], 'popularity DESC'],
@@ -149,8 +152,8 @@ const SECTIONS = {
   tv: {
     popular: [`type = 'tv' AND ${SERIES}`, () => [], 'popularity DESC, rating IS NULL, rating DESC'],
     airing: [`type = 'tv' AND status = 'Running' AND ${SERIES}`, () => [], 'popularity DESC, rating IS NULL, rating DESC'],
-    top_rated: [`type = 'tv' AND rating IS NOT NULL AND popularity >= 75 AND ${SERIES} AND IFNULL(subtype, '') != 'Reality'`, () => [], 'rating DESC, popularity DESC'],
-    recent: [`type = 'tv' AND date >= ? AND ${SERIES}`, () => [shiftYears(-2)], 'popularity DESC'],
+    top_rated: [`type = 'tv' AND rating IS NOT NULL AND popularity >= 75 AND ${SERIES} AND IFNULL(subtype, '') != 'Reality' AND date <= ?`, () => [shiftYears(-1)], SETTLED],
+    recent: [`type = 'tv' AND date >= ? AND date <= ? AND ${SERIES}`, () => [shiftYears(-2), today()], 'popularity DESC'],
     classics: [`type = 'tv' AND year < 2000 AND ${SERIES}`, () => [], 'popularity DESC'],
   },
 };
@@ -253,7 +256,7 @@ const routes = [
     if (q.get('status') === 'upcoming') { where.push('date > ?'); params.push(today()); }
     if (q.get('status') === 'released') { where.push('date <= ?'); params.push(today()); }
     if (q.get('status') === 'airing') where.push("status = 'Running'");
-    return paged(where.join(' AND '), params, SORTS[q.get('sort')] || SORTS.popularity, q.get('page'));
+    return paged(where.join(' AND '), params, type === 'tv' && q.get('sort') === 'rating' ? `rating IS NULL, popularity < 60, ${SETTLED}` : SORTS[q.get('sort')] || SORTS.popularity, q.get('page'));
   }],
   [/^\/api\/top\/(movie|tv)$/, ([type], q) => {
     // MAL-style Top lists. "rated" needs a score; fall back to popularity when the catalog has none.
@@ -261,7 +264,7 @@ const routes = [
     const by = q.get('by') === 'rated' && hasRatings ? 'rated' : 'popular';
     const series = type === 'tv' ? ` AND ${SERIES}` : '';
     const res = by === 'rated'
-      ? paged(`type = ? AND rating IS NOT NULL AND popularity >= 60${series}`, [type], 'rating DESC, popularity DESC', q.get('page'))
+      ? paged(`type = ? AND rating IS NOT NULL AND popularity >= 60${series}${type === 'tv' ? ' AND date <= ?' : ''}`, type === 'tv' ? [type, shiftYears(-1)] : [type], type === 'tv' ? SETTLED : 'rating DESC, popularity DESC', q.get('page'))
       : paged(`type = ? AND date <= ?${series}`, [type, today()], 'popularity DESC, awards DESC', q.get('page'));
     return { ...res, by, hasRatings: Boolean(hasRatings) };
   }],

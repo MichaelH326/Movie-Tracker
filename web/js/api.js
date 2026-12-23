@@ -366,6 +366,8 @@ const pageOf = (items, page = 1) => {
   return { items: items.slice((p - 1) * size, p * size).map(snapMedia), totalPages: Math.max(1, Math.ceil(items.length / size)), total: items.length };
 };
 const byPop = (a, b) => b.popularity - a.popularity;
+// How widely known a show is counts along with its rating, as on the server.
+const byRating = (type) => (a, b) => (b.rating || 0) - (a.rating || 0) + (type === 'tv' && a.rating && b.rating ? (b.popularity - a.popularity) / 2 : 0) || byPop(a, b);
 
 const snapshot = {
   sections: {
@@ -394,7 +396,7 @@ const snapshot = {
       acclaimed: () => all.filter((x) => x.awards).sort((a, b) => Math.min(b.awards, 20) * b.popularity - Math.min(a.awards, 20) * a.popularity),
       classics: () => all.filter((x) => x.year && x.year < (type === 'tv' ? 2000 : 1980)).sort(byPop),
       airing: () => all.filter((x) => x.status === 'Running').sort(byPop),
-      top_rated: () => all.filter((x) => x.rating).sort((a, b) => b.rating - a.rating),
+      top_rated: () => all.filter((x) => x.rating).sort(byRating(type)),
     }[key];
     return pageOf(pick ? pick() : [], page);
   },
@@ -421,7 +423,7 @@ const snapshot = {
     const all = snapList(type).filter((t) => !t.date || t.date <= today());
     const hasRatings = all.some((t) => t.rating);
     const rated = by === 'rated' && hasRatings;
-    const items = rated ? all.filter((t) => t.rating).sort((a, b) => b.rating - a.rating || byPop(a, b)) : [...all].sort(byPop);
+    const items = rated ? all.filter((t) => t.rating).sort(byRating(type)) : [...all].sort(byPop);
     return { ...pageOf(items, page), by: rated ? 'rated' : 'popular', hasRatings };
   },
   async discover(type, { genre, sort, page, year, decade, status }) {
@@ -431,7 +433,7 @@ const snapshot = {
       && (status !== 'upcoming' || t.date > t0) && (status !== 'released' || !t.date || t.date <= t0) && (status !== 'airing' || t.status === 'Running'));
     const sorters = {
       newest: (a, b) => (b.date || '').localeCompare(a.date || ''), oldest: (a, b) => (a.date || '9').localeCompare(b.date || '9'),
-      title: (a, b) => a.title.localeCompare(b.title), rating: (a, b) => (b.rating || 0) - (a.rating || 0) || byPop(a, b),
+      title: (a, b) => a.title.localeCompare(b.title), rating: byRating(type),
     };
     items = [...items].sort(sorters[sort] || byPop);
     return pageOf(items, page);

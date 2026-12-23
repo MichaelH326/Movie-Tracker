@@ -55,6 +55,9 @@ try {
   }
 
   // ---- curated sections ----
+  // Shows are rated by TVmaze's visitors, and it doesn't say how many: a few fans can put a new series above The Wire. How
+  // widely known a show is counts along, and the lists of the best wait until it has been out for a year.
+  $settled = 'rating + popularity * 0.5 DESC, popularity DESC';
   if (preg_match('#^section/(movie|tv)/(\w+)$#', $route, $m)) {
     [, $type, $key] = $m;
     $S = [
@@ -68,8 +71,8 @@ try {
       'tv' => [
         'popular' => ["type = 'tv' AND " . SERIES, [], 'popularity DESC, rating IS NULL, rating DESC'],
         'airing' => ["type = 'tv' AND status = 'Running' AND " . SERIES, [], 'popularity DESC, rating IS NULL, rating DESC'],
-        'top_rated' => ["type = 'tv' AND rating IS NOT NULL AND popularity >= 75 AND " . SERIES . " AND IFNULL(subtype, '') != 'Reality'", [], 'rating DESC, popularity DESC'],
-        'recent' => ["type = 'tv' AND date >= ? AND " . SERIES, [shift_years(-2)], 'popularity DESC'],
+        'top_rated' => ["type = 'tv' AND rating IS NOT NULL AND popularity >= 75 AND " . SERIES . " AND IFNULL(subtype, '') != 'Reality' AND date <= ?", [shift_years(-1)], $settled],
+        'recent' => ["type = 'tv' AND date >= ? AND date <= ? AND " . SERIES, [shift_years(-2), today()], 'popularity DESC'],
         'classics' => ["type = 'tv' AND year < 2000 AND " . SERIES, [], 'popularity DESC'],
       ],
     ];
@@ -90,7 +93,7 @@ try {
     if ($g('status') === 'airing') $where[] = "status = 'Running'";
     $sorts = [
       'popularity' => 'popularity DESC', 'newest' => 'date IS NULL, date DESC', 'oldest' => 'date IS NULL, date ASC',
-      'title' => 'title ASC', 'rating' => 'rating IS NULL, popularity < 60, rating DESC, popularity DESC',
+      'title' => 'title ASC', 'rating' => 'rating IS NULL, popularity < 60, ' . ($m[1] === 'tv' ? $settled : 'rating DESC, popularity DESC'),
     ];
     send(200, paged(implode(' AND ', $where), $params, $sorts[$g('sort')] ?? $sorts['popularity'], $g('page', '1')));
   }
@@ -102,7 +105,7 @@ try {
     $by = $g('by') === 'rated' && $hasRatings ? 'rated' : 'popular';
     $series = $type === 'tv' ? ' AND ' . SERIES : '';
     $res = $by === 'rated'
-      ? paged("type = ? AND rating IS NOT NULL AND popularity >= 60$series", [$type], 'rating DESC, popularity DESC', $g('page', '1'))
+      ? paged("type = ? AND rating IS NOT NULL AND popularity >= 60$series" . ($type === 'tv' ? ' AND date <= ?' : ''), $type === 'tv' ? [$type, shift_years(-1)] : [$type], $type === 'tv' ? $settled : 'rating DESC, popularity DESC', $g('page', '1'))
       : paged("type = ? AND date <= ?$series", [$type, today()], 'popularity DESC, awards DESC', $g('page', '1'));
     send(200, array_merge($res, ['by' => $by, 'hasRatings' => $hasRatings]));
   }
