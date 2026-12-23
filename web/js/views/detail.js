@@ -141,8 +141,8 @@ function logLine(media, entry) {
   ].filter(Boolean);
   if (entry.favorite) facts.push('Favorite');
   if (!facts.length && !entry.notes) return null;
-  return h('button.entry-log', { type: 'button', 'aria-label': `Edit your dates and notes for ${media.title}`, onclick: () => openEditor(media) },
-    h('span', facts.join(' · ')), entry.notes && h('span.entry-log-notes', entry.notes));
+  return h('button.entry-log', { type: 'button', onclick: () => openEditor(media) },
+    h('span.sr-only', 'Edit your dates and notes: '), h('span', facts.join(' · ')), entry.notes && h('span.entry-log-notes', entry.notes));
 }
 
 /** Every fact we have, as a spec sheet. Rows without data are left out. */

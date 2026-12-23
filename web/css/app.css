@@ -808,7 +808,7 @@ button.pill { border: 0; cursor: pointer; }
 @media (hover: none) {
   .rail-btn { display: none !important; }
   html:has(dialog[open], .sheet-backdrop) { overflow: hidden; } /* the page behind a sheet stays put */
-  :is(.facts, .spec dd, .sources) a { padding-block: 8px; } /* inline, so only the tap area grows */
+  :is(.facts, .spec dd, .sources, .page-head div, .page > .muted) a { padding-block: 10px; } /* inline, so only the tap area grows */
 }
 /* Colors chosen by the person's computer (Windows' contrast themes) drop our fills, so edges and marks say it instead. */
 @media (forced-colors: active) {

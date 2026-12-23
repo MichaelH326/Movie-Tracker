@@ -7,7 +7,8 @@
 
 import { getSettings, today } from './store.js';
 import { SEED } from './seed.js';
-import { titleDoc, personDoc, searchDocs } from './match.js';
+import { titleDoc, personDoc, searchDocs, norm as plain } from './match.js';
+import { numbered, bare, pickNumber, otherWording } from './numbers.js';
 import { hostFetch } from './host.js';
 import { readSaved, writeSaved, clearSaved } from './saved.js';
 
@@ -483,7 +484,27 @@ export const top = (type, by = 'rated', page = 1) => current().top(type, by, pag
 export async function search(query, { types = ['movie'] } = {}) {
   const q = query.trim().toLowerCase();
   if (!q) return { items: [], people: [], close: false };
-  return current().search(q, types, true);
+  const ask = (text) => current().search(text, types, true);
+  const [found, sequel] = await Promise.all([ask(q), types.includes('movie') ? sequelNamed(q).catch(() => null) : null]);
+  let res = found;
+  // Another way to write it, when that finds little: "oceans 11", "twelve angry men", "nolan movies".
+  const other = !sequel && (res.close || res.items.length < 3) && otherWording(q);
+  if (other) {
+    const more = await ask(other).catch(() => null);
+    if (more && !more.close && more.items.length + more.people.length) res = res.close ? more : { ...res, items: res.items.concat(more.items), people: res.people.length ? res.people : more.people };
+  }
+  // The film with exactly this name comes first, so "the batman" isn't Batman from 1989.
+  const exact = res.items.filter((m) => plain(m.title) === plain(q));
+  return { ...res, close: res.close && !sequel, items: [...new Map([...exact, sequel, ...res.items].filter(Boolean).map((m) => [m.id, m])).values()] };
+}
+
+/** "harry potter 3": the third film of that series, or the one with the number in its title. */
+async function sequelNamed(q) {
+  const asked = numbered(q);
+  if (!asked) return null;
+  const { allSeries } = await import('./series.js');
+  const s = (await allSeries()).find((x) => bare(x.name) === asked.name);
+  return s ? pickNumber(await titles(s.films), asked.n) : null;
 }
 
 // ============================ trending ============================
