@@ -2,6 +2,7 @@ import { subscribe, getSettings, getSync, getDevice, librarySize, updateDevice, 
 import { h, icon, loading, outline, errorBox, emptyState, toast } from './ui.js';
 import { downloadBackup, saveFile } from './backup.js';
 import './hold.js';
+import './install.js';
 import { findByImdb, provider, init as initCatalog } from './api.js';
 import { arriveOnHttps, leaveHttp } from './move.js';
 import { startSync, readCode, setInvitation, syncStatus, onSyncStatus } from './sync.js';

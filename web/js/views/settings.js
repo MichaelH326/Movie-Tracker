@@ -7,6 +7,7 @@ import { syncSection } from './sync.js';
 import { accountPanel, driveBackup } from './account.js';
 import { turnOff } from '../sync.js';
 import { accountsHere } from '../account.js';
+import { canInstall, install, fromShareMenu, forgetsAfterAWeek } from '../install.js';
 
 function toggle(label, desc, checked, onChange) {
   const input = h('input', { type: 'checkbox', role: 'switch', checked, onchange: (e) => onChange(e.target.checked) });
@@ -97,6 +98,7 @@ export default async function settings({ query }) {
       h('div.row', h('button.btn-ghost', { type: 'button', onclick: () => historyInput.click() }, 'Choose files'), historyInput),
       importStatus),
     panels[1],
+    installPart(),
 
     catalogPanel(s, h('div.advanced-group', h('h3', 'Cover art from TMDB'),
       h('p.muted', 'Real posters and backdrops come from the catalog: the Kinora server stores each title’s cover link (looked up once through TMDB’s API), so browsing needs no third-party API. Without a server, you can add a free TMDB key here (themoviedb.org → Settings → API) and this browser will look covers up as you browse. The key is stored only in this browser.'),
@@ -124,6 +126,20 @@ export default async function settings({ query }) {
   return root;
 }
 
+/** Kinora as an app, where it isn't one yet and can be. */
+function installPart() {
+  if (fromShareMenu()) {
+    return fold('install', 'Put Kinora on your home screen',
+      h('p.muted', 'It then opens like any other app. In your browser, open the Share menu and choose Add to Home Screen.'),
+      librarySize() > 0 && h('p.muted', getSync()?.account ? 'The app starts empty. Sign in there and your library appears.'
+        : 'The app starts empty, with a library of its own. To bring this one along, sign in here first and then in the app, or restore a backup there.'));
+  }
+  if (!canInstall()) return h('span', { hidden: true });
+  const row = h('div.setting.install-row', h('div', h('div.setting-label', 'Install Kinora'), h('div.muted.small', 'It then opens like any other app, with your library in it.')),
+    h('button.btn-ghost', { type: 'button', onclick: async () => { if (await install().catch(() => false)) toast('Kinora is installed'); row.remove(); } }, 'Install'));
+  return row;
+}
+
 /** Where the library lives, and how to share it between devices, keep a copy or clear it. */
 function backupPanel(fileInput, redraw) {
   const n = librarySize();
@@ -133,7 +149,7 @@ function backupPanel(fileInput, redraw) {
   return fold('backup', backupDue() ? 'Backup (due)' : 'Backup',
     n > 0 && h('p', `${n.toLocaleString()} ${n === 1 ? 'title' : 'titles'} saved in this browser.`),
     h('p.muted', !n && h('strong', 'Nothing saved in this browser yet.'),
-      getSync()?.account ? ' They’re also in your account, and the same wherever you sign in.' : getSync() ? ' They’re kept the same on every device you connect.' : ` Clearing its site data deletes your library, so ${accountsHere() ? 'sign in or ' : canSync ? 'turn on sync or ' : ''}keep a backup.`),
+      getSync()?.account ? ' They’re also in your account, and the same wherever you sign in.' : getSync() ? ' They’re kept the same on every device you connect.' : ` ${forgetsAfterAWeek() ? 'Safari deletes your library if you don’t open Kinora for a week' : 'Clearing its site data deletes your library'}, so ${accountsHere() ? 'sign in or ' : canSync ? 'turn on sync or ' : ''}keep a backup.`),
     canSync && !accountsHere() && syncSection(redraw),
     h('div.library-part',
       h('h3', 'Backup file'),

@@ -4,6 +4,7 @@ import { getSync, getDevice, librarySize } from '../store.js';
 import { h, toast } from '../ui.js';
 import { joinAccount, lookUpAccount, syncStatus } from '../sync.js';
 import { loadFirebase, withGoogle, backFromGoogle, leftForGoogle, forgetGoogle, withEmail, resetPassword, signOutHere, homeScreenApp } from '../account.js';
+import { forgetsAfterAWeek } from '../install.js';
 import { titles } from './sync.js';
 import { action, explain, messageLine } from './account.js';
 
@@ -84,7 +85,7 @@ function signIn(draw, leave, from) {
         : h('button.btn-text', { type: 'button', onclick: go('email') }, 'Use email instead')),
     h('div.login-skip',
       h('button.btn-text', { type: 'button', onclick: leave }, 'Continue without an account'),
-      h('p.small.muted', here ? `Your ${titles(here)} stay on this device either way.` : 'Your library is then saved only in this browser.'),
+      h('p.small.muted', here ? `Your ${titles(here)} stay on this device either way.` : forgetsAfterAWeek() ? 'Your library is then saved only in this browser, and Safari deletes it if you don’t open Kinora for a week.' : 'Your library is then saved only in this browser.'),
       h('a.btn-text.small', { href: '#/privacy' }, 'Privacy')),
   ];
 }

@@ -284,6 +284,7 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .fold summary, .fold-link { display: flex; align-items: center; justify-content: space-between; min-height: 60px; color: var(--heading); font-weight: 600; font-size: var(--t-l); list-style: none; cursor: pointer; }
 .fold summary::-webkit-details-marker { display: none; }
 .fold[open] summary .icon { transform: rotate(180deg); }
+.install-row { padding-block: var(--s3); border-top: 1px solid var(--line); }
 .fold-link { border-top: 1px solid var(--line); }
 .film .fold-link { margin-bottom: var(--section); border-bottom: 1px solid var(--line); }
 .fold-link .icon { transform: rotate(-90deg); }
