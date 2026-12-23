@@ -10,7 +10,8 @@ import { serverBase } from './api.js';
 import { tokenFor, signOutHere } from './account.js';
 import { merge, baseOf, matches, sameLibrary, fingerprint } from './merge.js';
 
-const POLL = 30 * 1000;       // while the app is on screen
+const POLL = 30 * 1000;       // while someone is using the app
+const IDLE_POLL = 5 * 60 * 1000; // while it's only open: the free host allows so many requests a day
 const AFTER_CHANGE = 1500;    // several quick changes go up together
 const FORMAT = 1;
 
@@ -293,7 +294,14 @@ export function startSync() {
     if (!document.hidden) syncNow();
     else if (timer) { clearTimeout(timer); timer = null; if (pending()) syncNow(); } // leaving: don't wait
   });
-  setInterval(() => { if (!document.hidden && Date.now() >= notBefore) syncNow(); }, POLL);
+  let usedAt = Date.now(), askedAt = 0;
+  for (const what of ['pointerdown', 'keydown', 'scroll']) window.addEventListener(what, () => { usedAt = Date.now(); }, { passive: true });
+  setInterval(() => {
+    const now = Date.now(), idle = now - usedAt > IDLE_POLL;
+    if (document.hidden || now < notBefore || (idle && now - askedAt < IDLE_POLL)) return;
+    askedAt = now;
+    syncNow();
+  }, POLL);
   syncNow();
 }
 
