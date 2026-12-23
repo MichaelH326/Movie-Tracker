@@ -347,7 +347,7 @@ export function loading() {
 export function outline(kind = 'grid') {
   const art = Array.from({ length: kind === 'rail' ? 8 : 15 }, () => h('div.poster'));
   const box = kind === 'rail' ? h('section.shelf.rail', h('div.rail-body', h('div.rail-track', art))) : h('div.grid', art);
-  return h('div.outline', { role: 'status', 'aria-label': 'Loading' }, box);
+  return h('div.outline', { role: 'status' }, h('span.sr-only', 'Loading'), box);
 }
 
 /** Every page or list with nothing to show looks the same: one sentence, then what to do next. */
