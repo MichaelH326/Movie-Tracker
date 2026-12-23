@@ -128,8 +128,9 @@ button, a, select, summary, label { touch-action: manipulation; } /* quick taps 
 .spinner { width: 18px; height: 18px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .empty { padding: var(--s3) 0; color: var(--muted); }
-.empty-state { display: grid; justify-items: start; gap: var(--s4); padding: var(--s2) 0 var(--s5); color: var(--muted); }
+.empty-state { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s4); padding: var(--s2) 0 var(--s5); color: var(--muted); }
 .empty-state p { max-width: 56ch; margin: 0; }
+.empty-state :is(.btn, .btn-ghost) { max-width: 100%; height: auto; min-height: 48px; padding-block: var(--s2); white-space: normal; } /* large text on a phone */
 .toasts { position: fixed; left: 50%; bottom: calc(var(--tabbar) + 24px + env(safe-area-inset-bottom)); z-index: 200; display: grid; gap: var(--s2); width: max-content; max-width: calc(100vw - 32px); transform: translateX(-50%); pointer-events: none; }
 body:has(.rate-prompt) .toasts { top: calc(var(--topbar) + env(safe-area-inset-top)); bottom: auto; } /* clear of the rating */
 .toast { padding: 10px 18px; border-radius: var(--r-2); background: var(--overlay); color: var(--heading); box-shadow: var(--shadow); font-weight: 600; font-size: var(--t-s); transition: opacity 0.3s, transform 0.3s; }
