@@ -73,6 +73,8 @@ test('shows count as what they are, not only as what they are about', () => {
 test('what a film is about', () => {
   assert.deepEqual(topicOf('movies about the ocean'), { topic: 'ocean', told: true });
   assert.deepEqual(topicOf('films set in Paris'), { topic: 'Paris', told: true });
+  assert.deepEqual(topicOf('documentaries about space'), { topic: 'space', told: true, of: 'documentaries' });
+  assert.deepEqual(topicOf('horror movies set in space'), { topic: 'space', told: true, of: 'horror movies' });
   assert.deepEqual(topicOf('TV shows about lawyers'), { topic: 'lawyers', told: true });
   assert.deepEqual(topicOf('dinosaur movies'), { topic: 'dinosaur', told: false });
   for (const q of ['dinosaur', 'the story of film', 'movies', 'about time', 'x movies']) assert.equal(topicOf(q), null, q);

@@ -32,7 +32,10 @@ export default async function search({ query }) {
     if (page) return page;
   }
   let { items, people, close, missing } = await searchApi(q, { types }).catch((err) => mine(q, err));
+  // "Leonardo Di Caprio" found the man, but his films say DiCaprio.
+  if (!items.length && people.length && people[0].credits > 4) items = (await searchApi(people[0].name, { types }).catch(() => ({ items }))).items;
   const kind = missing ? null : await kindly, studio = await listed;
+  if (!kind && !items.some((m) => norm(m.title).startsWith(norm(q))) && /\S (movies|films)$/i.test(q) && !topic) { items = []; people = []; } // "sad movies" aren't William Sadler's
   if (studio && close) { items = []; people = []; close = false; } // nothing else is called "ghibli"
   // "Tarantino movies" are someone's, and Scary Movie is a name.
   const named = subject && items.some((m) => norm(m.title).startsWith(norm(q).replace(/s$/, ''))), theirs = subject && !named && isNameSearch(subject.topic, items, people);
@@ -109,13 +112,15 @@ async function filmsOfKind(q) {
 }
 
 /** "Movies about dinosaurs": those whose description mentions them. */
-async function filmsAbout({ topic, told }, q, types) {
+async function filmsAbout({ topic, told, of }, q, types) {
   if (provider() === 'tmdb' || provider() === 'demo') return null;
+  const wanted = of && kindOf(of, (await genres('movie').catch(() => [])).map((g) => g.name)); // "documentaries about space"
+  if (of && !wanted?.genre) return null;
   const shows = types.includes('tv') && /^\W*(the )?(best )?(tv |shows|series)\b/i.test(q);
-  const kind = told && await filmsOfKind(`${topic} ${shows ? 'shows' : 'movies'}`); // "about zombies" is a genre
+  const kind = told && !of && await filmsOfKind(`${topic} ${shows ? 'shows' : 'movies'}`); // "about zombies" is a genre
   if (kind?.films) return shelfOf(kindName(kind), kind.films, q, kind.href);
-  const { items } = await discover(shows ? 'tv' : 'movie', { about: wordsFor(topic) }).catch(() => ({ items: [] }));
-  const href = `#/browse?${new URLSearchParams({ about: topic, ...(shows && { type: 'tv' }) })}`;
+  const { items } = await discover(shows ? 'tv' : 'movie', { about: wordsFor(topic), ...(of && { genre: wanted.genre }) }).catch(() => ({ items: [] }));
+  const href = `#/browse?${new URLSearchParams({ about: topic, ...(of && { genre: wanted.genre }), ...(shows && { type: 'tv' }) })}`;
   return items.length > (told ? 2 : 7) ? shelfOf(q[0].toUpperCase() + q.slice(1).replace(/^v(?= )/, 'V'), items.slice(0, 20), q, href) : null;
 }
 /** "Star wars movies" are a series: all of them, in order. */
