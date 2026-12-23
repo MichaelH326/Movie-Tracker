@@ -1,6 +1,6 @@
 // Library: your films as posters, in two lists, what to watch and what you've watched. Finding, filtering, sorting,
 // the other lists and the row view are behind the two buttons at the top.
-import { getEntries, getSettings, updateSettings, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore } from '../store.js';
+import { getEntries, getSettings, updateSettings, getDevice, updateDevice, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore } from '../store.js';
 import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, card, scoreBucket, longList, rowsTall, gridTall, emptyState, emptyLibrary, openDialog } from '../ui.js';
 import { shareList } from '../share.js';
 import { norm } from '../match.js';
@@ -27,8 +27,8 @@ const sorters = {
   length: (a, b) => (a.media.runtime || Infinity) - (b.media.runtime || Infinity) || byName(a, b),
   year: (a, b) => (b.media.year || 0) - (a.media.year || 0),
 };
-// Watched titles go by the day you saw them; everything else starts with what changed last.
-const defaultSort = (status) => (status === 'completed' ? 'watched' : 'updated');
+// Watched titles go by the day you saw them, everything else starts with what changed last, until you choose for a list.
+const defaultSort = (status) => getDevice().sorts?.[status] || (status === 'completed' ? 'watched' : 'updated');
 
 let finding = false; // the find field stays away until asked for
 
@@ -48,7 +48,7 @@ export default async function library({ query }) {
   const status = STATUSES[query.status] ? query.status : query.status === 'all' || narrowed ? 'all'
     : all.some((e) => e.status === 'planning') ? 'planning' : 'completed';
   const sorts = SORTS.filter(([v]) => (v !== 'watched' || status === 'completed') && (v !== 'score' || status !== 'planning')); // planned films have no date or rating yet
-  const sort = sorts.some(([v]) => v === query.sort) ? query.sort : defaultSort(status);
+  const sort = [query.sort, defaultSort(status)].find((s) => sorts.some(([v]) => v === s)) || 'updated';
   const view = settings.libraryView;
   const href = (patch) => {
     const p = new URLSearchParams({ ...query, ...patch });
@@ -91,7 +91,11 @@ export default async function library({ query }) {
     const q = norm(filterInput.value);
     const items = pool.filter((e) => !q || textOf(e).includes(q)).sort(sorters[sort]);
     if (!items.length) {
+      // It may well be on the list you're not looking at.
+      const others = q ? all.filter((e) => textOf(e).includes(q)) : [], on = new Set(others.map((e) => e.status));
+      const where = on.size > 1 ? 'all' : [...on][0];
       listHost.replaceChildren(emptyState(q ? `Nothing here matches “${filterInput.value.trim()}”.` : narrowed ? 'No titles match these filters.' : 'Nothing here yet.',
+        where && h('a.btn-ghost', { href: `#/list?${new URLSearchParams({ status: where, q: filterInput.value.trim() })}` }, `See ${others.length} in ${where === 'all' ? 'your whole library' : statusLabel(where, labelType)}`),
         q && h('a.btn-ghost', { href: `#/search?q=${encodeURIComponent(filterInput.value.trim())}` }, 'Search all movies'),
         narrowed && h('a.btn-ghost', { href: unfiltered() }, 'Clear filters')));
       return;
@@ -172,6 +176,7 @@ function openFilters({ share, all, status, sort, view, genre, query, settings, l
       e.preventDefault();
       close();
       const s = only.value === 'unrated' ? 'completed' : list.value;
+      if (sortSel.value !== chosen) updateDevice({ sorts: { ...getDevice().sorts, [s]: sortSel.value } });
       const to = href({ status: s, fav: only.value === 'fav' ? '1' : '', unrated: only.value === 'unrated' ? '1' : '', genre: genreSel.value,
         sort: sortSel.value === chosen && s !== status ? '' : sortSel.value, ...(settings.showsEnabled ? { type: typeSel.value } : {}) });
       if (viewSel.value !== view) updateSettings({ libraryView: viewSel.value });

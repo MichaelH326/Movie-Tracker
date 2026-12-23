@@ -398,7 +398,7 @@ async function retry() {
 window.addEventListener('kinora:retry', retry);
 window.addEventListener('kinora:redraw', () => render({ keepScroll: true }));
 window.addEventListener('pageshow', (e) => { if (e.persisted) render({ keepScroll: true }); }); // Back from Google's page: its button works again
-window.addEventListener('online', () => { if (main.querySelector('.error-box, .film-rest, .from-library')) retry(); });
+window.addEventListener('online', () => { if (main.querySelector('.error-box, .film-rest, .from-library, .no-ideas')) retry(); });
 
 // iPhones only show the pressed look of buttons and cards on pages that listen for touches.
 document.addEventListener('touchstart', () => {}, { passive: true });

@@ -13,10 +13,11 @@ export default async function home() {
   const demo = provider() === 'demo';
   const entries = getEntries();
   const byUpdated = (a, b) => b.updatedAt - a.updatedAt;
-  // What you've started comes before what you've planned.
+  // What you've started comes before what you've planned. What isn't out yet can't be next.
+  const now = today();
   const next = [
     ...entries.filter((e) => e.status === 'watching').sort(byUpdated),
-    ...entries.filter((e) => e.status === 'planning' && !(e.media.year > new Date().getFullYear())).sort((a, b) => b.createdAt - a.createdAt),
+    ...entries.filter((e) => e.status === 'planning' && !(e.media.date > now || e.media.year > now.slice(0, 4))).sort((a, b) => b.createdAt - a.createdAt),
   ].slice(0, 20); // the whole list is in Library
 
   const page = h('div.page.home', h('h1.sr-only', 'Home'));
@@ -31,7 +32,7 @@ export default async function home() {
   // Your own films are on the device, so they never wait for the rows, which come from the server.
   const box = h('div', outline('rail'), outline('rail'));
   page.append(box);
-  const filled = rows(entries, demo, showsEnabled).then((all) => box.replaceChildren(...(all.length ? all : [h('p.muted', 'Couldn’t load ideas right now.')])));
+  const filled = rows(entries, demo, showsEnabled).then((all) => box.replaceChildren(...(all.length ? all : [h('p.muted.no-ideas', navigator.onLine === false ? 'You’re offline. Ideas for more films come back with your connection.' : 'Couldn’t load ideas right now.')])));
   await Promise.race([filled, new Promise((done) => { setTimeout(done, 800); })]); // usually in time, so nothing moves
   return page;
 }
