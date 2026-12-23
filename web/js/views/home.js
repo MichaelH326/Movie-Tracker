@@ -40,9 +40,8 @@ async function rows(entries, demo, showsEnabled) {
   const byUpdated = (a, b) => b.updatedAt - a.updatedAt;
   // Ideas follow what you rated highly most recently.
   // A show that's still running counts while you're in it: it's never finished.
-  const seenOn = (e) => (e.status === 'watching' && !e.finishedAt ? today(new Date(e.updatedAt)) : seenDay(e));
   const loved = entries.filter((e) => (e.status === 'completed' || e.status === 'watching') && (e.score >= 80 || e.favorite))
-    .sort((a, b) => seenOn(b).localeCompare(seenOn(a)) || byUpdated(a, b)).slice(0, 4);
+    .sort((a, b) => seenDay(b).localeCompare(seenDay(a)) || byUpdated(a, b)).slice(0, 4);
   const list = (type, key) => section(type, key).then((r) => r.items).catch(() => []);
   const has = new Set(sectionsFor('movie').map((s) => s.key));
   const [fromPeople, hot, recent, upcoming, best, acclaimed, shows, ...similar] = await Promise.all([

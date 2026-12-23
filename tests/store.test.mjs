@@ -37,6 +37,7 @@ test('a film without a date is sorted by the day it was added', () => {
   const undated = store.saveEntry(movie, { status: 'completed' }, { quiet: true, undated: true });
   assert.equal(store.seenDay(undated), store.today());
   assert.equal(store.seenDay({ ...undated, finishedAt: '2020-01-02' }), '2020-01-02');
+  assert.equal(store.seenDay({ status: 'watching', finishedAt: '', createdAt: 1, updatedAt: Date.now() }), store.today());
   for (const createdAt of [undefined, 0, 'soon', 1e99]) assert.equal(store.seenDay({ finishedAt: '', createdAt }), '');
 });
 

@@ -439,6 +439,12 @@ body.typing .recent { display: block; }
 .find { margin-bottom: var(--s4); }
 .find input { width: 100%; border-radius: var(--r-btn); padding: 0 var(--s4); }
 .find[hidden] { display: none; }
+/* the sort menu, as wide as what it says */
+.lib-sort { margin: calc(-1 * var(--s4)) 0 var(--s3); }
+.lib-sort select { field-sizing: content; padding-right: 24px; background-position: right 0 center; text-align: left; text-align-last: left; font-weight: 500; }
+.row-end { display: flex; align-items: center; gap: var(--s3); }
+.row-seen { color: var(--muted); }
+.row-seen .icon { display: block; width: 16px; height: 16px; }
 .list-group { margin-bottom: var(--s6); }
 .group-title { margin-bottom: var(--s3); color: var(--muted); font-size: var(--t-s); font-weight: 500; letter-spacing: 0; }
 .tr { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: var(--s4); padding: var(--s2) 0; }

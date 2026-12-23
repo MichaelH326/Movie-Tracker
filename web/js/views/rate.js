@@ -16,7 +16,7 @@ export default async function rateView() {
   if (!librarySize()) return h('div.page', head, emptyState('Add films you’ve seen first. Then you can rate them here, one after another.', h('a.btn', { href: '#/start' }, 'Add films you’ve seen')));
   if (!left.length) {
     return h('div.page', head, emptyState(all.length ? 'That’s all of them, apart from the ones you skipped.' : 'Everything you’ve watched has a rating.',
-      h('a.btn', { href: '#/list?status=completed' }, 'See your library'),
+      h('a.btn', { href: '#/list' }, 'See your library'),
       all.length > 0 && h('button.btn-ghost', { type: 'button', onclick: () => { skipped.clear(); window.dispatchEvent(new Event('kinora:redraw')); } }, 'Go through the skipped ones')));
   }
   const { media } = left[0];
@@ -30,7 +30,7 @@ export default async function rateView() {
         ratingScale(0, (score) => { document.querySelector('.toasts')?.replaceChildren(); rate(media, score); }, { label: 'How was it?' }),
         h('div.actions',
           h('button.btn-ghost', { type: 'button', dataset: { focusKey: 'skip' }, onclick: () => { skipped.add(media.id); window.dispatchEvent(new Event('kinora:redraw')); } }, 'Skip'),
-          h('a.btn-text', { href: '#/list?status=completed' }, 'Done for now')))));
+          h('a.btn-text', { href: '#/list' }, 'Done for now')))));
   if (next) page.append(h('div.rate-next', { 'aria-hidden': 'true' }, next));
   return page;
 }

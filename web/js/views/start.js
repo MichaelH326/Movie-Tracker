@@ -29,7 +29,7 @@ export default async function start({ query }) {
     const films = [...picked.values()];
     const undo = batch(() => films.map((m) => undoable(m.id, () => saveEntry(m, { status: 'completed' }, { quiet: true, undated: true }))));
     picked.clear();
-    location.hash = list ? `#/checklist/${list.id}` : films.length >= 3 ? '#/rate' : '#/list?status=completed'; // while they're fresh in mind
+    location.hash = list ? `#/checklist/${list.id}` : films.length >= 3 ? '#/rate' : '#/list'; // while they're fresh in mind
     toast(films.length === 1 ? `Added “${films[0].title}”` : `Added ${films.length} films to Watched`, { action: 'Undo', onAction: () => batch(() => undo.forEach((back) => back())), about: 'start' });
   }
 

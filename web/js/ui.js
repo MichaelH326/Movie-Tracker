@@ -233,9 +233,9 @@ export const runtime = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 6
  * A film anywhere but its own page is its poster, and tapping it opens the film. Nothing sits on top of it except a
  * tick on what you've watched and how far you are into a show. `caption` adds a line under it, on Library.
  */
-export function card(media, { caption } = {}) {
+export function card(media, { caption, ticked = caption === undefined } = {}) {
   const entry = getEntry(media.id);
-  const seen = entry?.status === 'completed' && caption === undefined;
+  const seen = entry?.status === 'completed' && ticked;
   const said = caption?.getAttribute ? caption.getAttribute('aria-label') || caption.textContent : caption; // a rating, a date
   return h('a.card', { href: titleHref(media), 'aria-label': [media.title, media.year, seen && 'watched', said].filter(Boolean).join(', '), title: media.title },
     h('span.card-art', poster(media), seen && h('span.seen', icon('check')),
