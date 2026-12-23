@@ -1,4 +1,5 @@
-// What Wikidata lacks and the box beside a film's Wikipedia article has: its running time and its poster.
+// From the box beside a film's Wikipedia article: its poster where Wikidata has none, and its running time. Wikidata often
+// has the longest cut of a film, or one of a film nobody checked: The Return of the King as 263 minutes instead of 201.
 import { transaction, recordSource } from '../../server/db.mjs';
 import { getJSON, chunk, log } from './http.mjs';
 
@@ -44,19 +45,24 @@ async function picturesOf(files) {
   return new Map(query.pages.filter((p) => p.imageinfo?.[0]).map((p) => [p.title.replace(/^File:/, ''), (p.imageinfo[0].thumburl || p.imageinfo[0].url).replace(/\?.*$/, '')]));
 }
 
-/** Posters are the part people may not want (see wikiposters.mjs): `posters: false` leaves them alone. */
-export async function fillFromInfoboxes(db, { posters: wanted = true } = {}) {
-  const films = db.prepare("SELECT id, enwiki, runtime, poster FROM titles WHERE type = 'movie' AND enwiki IS NOT NULL AND (IFNULL(runtime, 0) = 0 OR (? AND poster IS NULL)) ORDER BY popularity DESC").all(wanted ? 1 : 0);
+/** A box may have the time of a film's first part, or of a cut that's lost. Those are far off, unlike another version. */
+const likely = (now, before) => !before || (now / before >= 0.5 && now / before <= 1.5 && Math.abs(now - before) > 3);
+
+/** Posters are the part people may not want (see wikiposters.mjs): `posters: false` leaves them alone. `known`: boxes read before, by id. */
+export async function fillFromInfoboxes(db, { posters: wanted = true, known = {} } = {}) {
+  const films = db.prepare("SELECT id, enwiki, runtime, poster FROM titles WHERE type = 'movie' AND enwiki IS NOT NULL ORDER BY popularity DESC").all();
   const time = db.prepare('UPDATE titles SET runtime = ? WHERE id = ?'), poster = db.prepare('UPDATE titles SET poster = ?, poster_credit = ? WHERE id = ?');
   let times = 0, posters = 0;
   for (const part of chunk(films, 50)) {
-    const boxes = await boxesOf(part.map((f) => f.enwiki));
+    const ask = part.filter((f) => !known[f.id] || (wanted && !f.poster)).map((f) => f.enwiki);
+    const boxes = ask.length ? await boxesOf(ask) : new Map();
+    for (const f of part) if (!boxes.has(f.enwiki)) boxes.set(f.enwiki, known[f.id]);
     const files = [...new Set(part.filter((f) => wanted && !f.poster).map((f) => boxes.get(f.enwiki).image).filter(Boolean))];
     const pictures = files.length ? await picturesOf(files) : new Map();
     transaction(db, () => {
       for (const f of part) {
         const { runtime, image } = boxes.get(f.enwiki), src = pictures.get(image);
-        if (!f.runtime && runtime) { time.run(runtime, f.id); times++; }
+        if (runtime && runtime !== f.runtime && likely(runtime, f.runtime)) { time.run(runtime, f.id); times++; }
         if (!f.poster && src) {
           poster.run(src, /\/wikipedia\/commons\//.test(src) ? 'Via Wikimedia Commons' : '© its copyright holder · via Wikipedia', f.id);
           recordSource(db, f.id, 'wikiposter', image, `https://en.wikipedia.org/wiki/File:${encodeURIComponent(image)}`);
