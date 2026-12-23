@@ -37,6 +37,7 @@ for (const { file } of chunks) {
   });
 }
 setMeta(db, 'built_at', builtAt);
+setMeta(db, 'readers', builtAt.slice(0, 10)); // already part of the popularity in the files
 rebuildSearch(db);
 for (const [table, n] of Object.entries(counts)) {
   if (table !== 'meta') console.log(`${table}: ${db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n} of ${n}`);
