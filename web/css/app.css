@@ -731,7 +731,7 @@ button.pill { border: 0; cursor: pointer; }
   .col-prefix { display: inline; }
   .modal { width: min(520px, calc(100vw - 48px)); margin: auto; border-radius: 20px; padding: var(--s5); }
   .rate-prompt { left: auto; right: 24px; width: 400px; }
-  :is(.result-list, .rank-list, .library .table, .series-list > div) { max-width: 760px; }
+  :is(.result-list, .of-kind, .rank-list, .library .table, .series-list > :is(div, section)) { max-width: 760px; }
 }
 
 /* ============================== phones and tablets: below 900px ============================== */

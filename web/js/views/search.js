@@ -46,7 +46,7 @@ export default async function search({ query }) {
   const titles = items.length ? h('section.shelf', h('h2.sr-only', 'Titles'), h('div.result-list', items.map((m) => resultRow(m, q)))) : null;
   const faces = people.length ? h('section.shelf', h('h2.section-title', 'People'),
     sideways('People', h('div.people-grid.row-scroll', { onclick: (e) => { if (e.target.closest('a')) remember(q); } }, people.map((p) => personCard(p))))) : null;
-  const ofKind = kind?.films && h('section.shelf', h('header.shelf-head', h('h2', kindName(kind)), h('a.more', { href: kind.href, onclick: () => remember(q) }, 'View all', icon('chevron'))),
+  const ofKind = kind?.films && h('section.shelf.of-kind', h('header.shelf-head', h('h2', kindName(kind)), h('a.more', { href: kind.href, onclick: () => remember(q) }, 'View all', icon('chevron'))),
     h('div.result-list', kind.films.map((m) => resultRow(m, q))));
   // Titles first, unless the words are someone's name and no title has them.
   root.append(...(byName ? [faces, titles] : [titles, faces, ofKind]).filter(Boolean));
