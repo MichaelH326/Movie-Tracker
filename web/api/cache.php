@@ -35,6 +35,11 @@ final class Cache {
   }
 
   static function control(): string { return self::$control; }
+  /** How long browsers may keep the answer. The host's Apache adds "max-age=0" to answers without an Expires of their own. */
+  static function headers(string $control): void {
+    header("Cache-Control: $control");
+    if (preg_match('/max-age=(\d+)/', $control, $m)) header('Expires: ' . gmdate('D, d M Y H:i:s', time() + (int)$m[1]) . ' GMT');
+  }
 
   static function store(string $type, string $body): void {
     if (self::$file === null) return;
@@ -53,7 +58,7 @@ final class Cache {
   private static function answer(): void {
     header('Content-Type: ' . self::$old[0]);
     header('Access-Control-Allow-Origin: *');
-    header('Cache-Control: ' . self::$control);
+    self::headers(self::$control);
     echo self::$old[1];
     exit;
   }

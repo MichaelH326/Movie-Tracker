@@ -3,6 +3,7 @@
 import { h } from '../ui.js';
 import { accountsHere } from '../account.js';
 
+const CONTACT = 'contact.kinoraapp@gmail.com';
 const part = (title, ...text) => h('section', h('h2', title), text.filter(Boolean).map((t) => h('p', t)));
 
 export default async function privacy() {
@@ -19,5 +20,6 @@ export default async function privacy() {
       accounts && 'If you save a backup to Google Drive, Kinora can only see the file it made there.'),
     h('section', h('h2', 'Deleting everything'),
       h('p', accounts ? 'Manage account, in Settings, deletes your account and the library saved with it. ' : '', 'Clear library, under Backup in Settings, empties this browser. ', 'Before that, you can download everything as one file.'),
-      h('p', h('a.btn-ghost', { href: '#/settings' }, 'Open Settings'))));
+      h('p', h('a.btn-ghost', { href: '#/settings' }, 'Open Settings'))),
+    h('section', h('h2', 'Questions'), h('p', 'Write to ', h('a.link', { href: `mailto:${CONTACT}` }, CONTACT), '.')));
 }

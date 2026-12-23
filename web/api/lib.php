@@ -80,7 +80,7 @@ function send(int $status, $body): void {
   http_response_code($status);
   header('Content-Type: application/json; charset=utf-8');
   header('Access-Control-Allow-Origin: *');
-  header('Cache-Control: ' . ($status === 200 ? Cache::control() : 'no-cache'));
+  Cache::headers($status === 200 ? Cache::control() : 'no-cache');
   $json = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
   if ($status === 200) Cache::store('application/json; charset=utf-8', $json);
   echo $json;
