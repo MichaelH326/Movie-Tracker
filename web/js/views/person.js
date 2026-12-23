@@ -67,8 +67,8 @@ export default async function personView({ params: [id], query }) {
   for (const g of order) {
     for (const c of list) {
       if (c.group !== g) continue;
-      const jobs = byFilm.get(c.media.id) || { ...c, jobs: [] };
-      if (!jobs.jobs.includes(jobOf(c))) jobs.jobs.push(jobOf(c));
+      const jobs = byFilm.get(c.media.id) || { ...c, jobs: [] }, job = c.character === p.name ? 'Self' : jobOf(c);
+      if (!jobs.jobs.includes(job)) jobs.jobs.push(job);
       byFilm.set(c.media.id, jobs);
     }
   }

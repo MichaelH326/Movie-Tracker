@@ -215,7 +215,7 @@ function crewList(staff) {
 function castPage(media, staff) {
   const { onScreen, voices } = splitCast(media.cast);
   return [
-    onScreen.length && section('Cast', h('div.people-grid', onScreen.map((c) => personOf(c, c.character || 'Cast')))),
+    onScreen.length && section('Cast', h('div.people-grid', onScreen.map((c) => personOf(c, partOf(c) || 'Cast')))),
     voices.length && section('Voice cast', h('div.people-grid', voices.map((c) => personOf(c, voiceRole(c))))),
     staff.length && section('Crew', crewList(staff)),
   ].filter(Boolean);
@@ -239,7 +239,7 @@ function body(media, staff, series) {
   ].filter(Boolean);
   const details = fold(`about-${media.id}`, 'Details',
     h('dl.spec', rows.map(([k, v]) => h('div.spec-row', h('dt', k), h('dd', v)))), staff.length ? crewList(staff) : null, linksFooter(media));
-  const role = (c) => (c.voice ? voiceRole(c) : c.character || '');
+  const role = (c) => (c.voice ? voiceRole(c) : partOf(c));
   return [
     isTv && (media.episodeList?.length || media.seasonList?.length) && h('a.fold-link', { href: `#/title/${media.id}?tab=episodes` }, 'Episodes', icon('chevron')),
     cast.length && section('Cast', sideways('Cast', h('div.people-grid.row-scroll', cast.map((c) => personOf(c, role(c))))), media.cast.length > 12 && `#/title/${media.id}?tab=cast`),
@@ -260,6 +260,8 @@ function seriesShelf(s, id) {
   const at = s.films.indexOf(id), from = Math.max(0, Math.min(at - 2, s.films.length - 20)); // a long series starts near this film
   return later(titles(s.films.slice(from, from + 20)).then((films) => films.length > 1 && shelf(s.name, films, `#/series/${s.id}`)));
 }
+/** Presenters play nobody: "Jeremy Clarkson as Jeremy Clarkson". */
+const partOf = (c) => (c.character === c.name ? 'Self' : c.character || '');
 const voiceRole = (c) => (!c.character ? 'Voice' : /voice/i.test(c.character) ? c.character[0].toUpperCase() + c.character.slice(1) : `Voice of ${c.character}`);
 
 const splitCast = (cast = []) => ({ onScreen: cast.filter((c) => !c.voice), voices: cast.filter((c) => c.voice) });
