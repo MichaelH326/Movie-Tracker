@@ -55,7 +55,7 @@ A sync code stores a copy of the library on the Kinora server under a random 20-
 - **The code is the only key.** Anyone who has it can read and change that library. The server stores it hashed, but the library itself isn't encrypted there. Use HTTPS on a public site: without it, the code and the library cross the network in the clear.
 - Clearing a library turns sync off on that device first. **Delete the synced copy** removes it from the server, and every device keeps its own library.
 
-On PHP hosting the copies live in the table `sync_libraries`, created on first use and never touched by catalog installs. The Node server keeps them in `data/sync.db`. Sync isn't a backup: a title you remove is removed everywhere.
+On PHP hosting the copies live in the table `sync_libraries`, created on first use and never touched by catalog installs. All copies together get 100 MB, and those under a sync code at most 40 of it, so made-up codes can't keep people who signed in from saving. The Node server keeps them in `data/sync.db`. Sync isn't a backup: a title you remove is removed everywhere.
 
 ## Accounts
 
