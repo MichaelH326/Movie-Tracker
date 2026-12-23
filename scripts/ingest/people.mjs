@@ -8,7 +8,7 @@
 
 import { sparql, getJSON, chunk, log } from './http.mjs';
 import { transaction } from '../../server/db.mjs';
-import { PEOPLE_SCHEMA, personId } from '../../server/people.mjs';
+import { PEOPLE_SCHEMA } from '../../server/people.mjs';
 import { summariesOf } from './wikipedia.mjs';
 import { commonsThumb, credits as fileCredits } from './posters.mjs';
 
@@ -28,23 +28,18 @@ async function robust(make, ids, name) {
 
 /** Step 1: find Wikidata ids for the top people through their most popular films. */
 async function matchIds(db, people) {
-  const want = new Set(people.map((p) => p.id));
-  const films = new Map(); // film qid -> title id
-  const top = db.prepare(`SELECT t.wikidata_id FROM credits c JOIN titles t ON t.id = c.title_id
+  const top = db.prepare(`SELECT t.wikidata_id AS film FROM credits c JOIN titles t ON t.id = c.title_id
     WHERE c.person_id = ? AND t.wikidata_id IS NOT NULL ORDER BY t.popularity DESC LIMIT 2`);
-  for (const p of people) for (const r of top.all(p.id)) films.set(r.wikidata_id, true);
-  log(`people: matching ${people.length} people through ${films.size} films`);
   const found = new Map(); // person id -> qid
-  for (const part of chunk([...films.keys()], 80)) {
-    const rows = await robust((ids) => `SELECT ?p ?pl WHERE {
-      VALUES ?film { ${ids.map((q) => 'wd:' + q).join(' ')} }
-      VALUES ?prop { wdt:P161 wdt:P57 wdt:P58 wdt:P162 wdt:P86 wdt:P725 }
-      ?film ?prop ?p. ${label('?p', 'pl')} FILTER(BOUND(?pl))
+  for (const part of chunk(people, 100)) {
+    // By name first, which the query service finds at once, and then only those who worked on the film.
+    const rows = await robust((some) => `SELECT DISTINCT ?p ?name WHERE { hint:Query hint:optimizer "None".
+      VALUES (?name ?film) { ${some.flatMap((p) => top.all(p.id).flatMap(({ film }) => ['en', 'mul'].map((l) => `(${JSON.stringify(p.name)}@${l} wd:${film})`))).join(' ')} }
+      ?p rdfs:label ?name.
+      ?film ${['P161', 'P57', 'P58', 'P162', 'P86', 'P725', 'P344', 'P1040', 'P1431'].map((x) => 'wdt:' + x).join('|')} ?p.
     }`, part, 'ids');
-    for (const b of rows) {
-      const id = personId(val(b, 'pl'));
-      if (want.has(id) && !found.has(id)) found.set(id, qidOf(val(b, 'p')));
-    }
+    const ids = new Map(rows.map((b) => [val(b, 'name'), qidOf(val(b, 'p'))]));
+    for (const p of part) if (ids.has(p.name)) found.set(p.id, ids.get(p.name));
   }
   return found;
 }
