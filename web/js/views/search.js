@@ -40,8 +40,9 @@ export default async function search({ query }) {
   // Someone typing a show's name should learn that shows are off, not that Kinora doesn't have it. Above the results when
   // no film has that name, below them when the show is only the better known of the two ("heat" is the film, "fargo" both).
   const rival = items.find((m) => fitsTitle(q, m));
-  if (show && !rival) (titles || faces).before(showHint(`“${show.title}”${show.year ? ` (${show.year})` : ''} is a TV show, and shows are turned off.`));
-  else if (show && show.popularity > rival.popularity) root.append(showHint(`There’s also a TV show called “${show.title}”${show.year ? ` (${show.year})` : ''}. Shows are turned off.`));
+  // Someone's name is seldom a show's: "seinfeld" is, but "tom hanks" isn't after "World War II with Tom Hanks".
+  if (show && !rival && (!byName || norm(show.title) === norm(q))) (titles || faces).before(showHint(`“${show.title}”${show.year ? ` (${show.year})` : ''} is a TV show, and shows are turned off.`));
+  else if (rival && show && show.popularity > rival.popularity) root.append(showHint(`There’s also a TV show called “${show.title}”${show.year ? ` (${show.year})` : ''}. Shows are turned off.`));
   return root;
 }
 
