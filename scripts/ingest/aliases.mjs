@@ -29,13 +29,13 @@ const query = (ids) => `SELECT ?f ?a ?k WHERE { VALUES ?f { ${ids.map((q) => `wd
   UNION { ?f rdfs:label ?a FILTER(LANG(?a) IN ("en-gb", "en-us", "en-ca", "ja-latn", "es", "fr", "de", "it", "pt-br")) BIND(LANG(?a) AS ?k) }
   UNION { ?f wdt:P2125 ?a BIND("r" AS ?k) } UNION { ?f wdt:P1476 ?a BIND("o" AS ?k) } }`;
 
-/** Fills in extra.altTitles for these titles, or for all that were never asked about. */
-export async function addAliases(db, answers = null) {
+/** Fills in extra.altTitles for every title that was never asked about. */
+export async function addAliases(db) {
   const rows = db.prepare("SELECT id, wikidata_id, title, original_title, extra FROM titles WHERE wikidata_id IS NOT NULL AND IFNULL(extra, '') NOT LIKE '%\"altTitles\"%'").all();
   const set = db.prepare('UPDATE titles SET extra = ? WHERE id = ?');
   for (const part of chunk(rows, 250)) {
     const found = new Map();
-    for (const b of answers ? part.flatMap((r) => answers.get(r.wikidata_id) || []) : await sparql(query(part.map((r) => r.wikidata_id)))) {
+    for (const b of await sparql(query(part.map((r) => r.wikidata_id)))) {
       const f = b.f.value.split('/').pop();
       found.set(f, [...(found.get(f) || []), { kind: b.k.value, name: b.a.value }]);
     }

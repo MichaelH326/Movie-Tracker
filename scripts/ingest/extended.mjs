@@ -61,12 +61,11 @@ const queries = {
     ?film p:P444 ?st. ?st ps:P444 ?score; pq:P447 ?by. OPTIONAL { ?st pq:P585 ?date }
     FILTER(?by IN (wd:${ROTTEN}, wd:${METACRITIC}))
   }`,
-  misc: (ids) => `SELECT ?film ?site ?alias (COUNT(DISTINCT ?nom) AS ?noms) WHERE {
+  misc: (ids) => `SELECT ?film ?site (COUNT(DISTINCT ?nom) AS ?noms) WHERE {
     ${values(ids)}
     OPTIONAL { ?film wdt:P856 ?site }
-    OPTIONAL { ?film skos:altLabel ?alias FILTER(LANG(?alias) = "en") }
     OPTIONAL { ?film wdt:P1411 ?nom }
-  } GROUP BY ?film ?site ?alias`,
+  } GROUP BY ?film ?site`,
 };
 
 async function robust(make, ids, name) {
@@ -113,7 +112,7 @@ export async function extendedMovies(db, { limit = Infinity, refresh = false, on
       for (const r of part) {
         const q = r.wikidata_id;
         const e = { staff: [], studios: [], distributors: [], languages: [], countries: [], source: [], series: null, prequel: null, sequel: null,
-          rating: null, subjects: [], settings: [], awards: [], nominations: 0, budget: null, boxOffice: null, website: null, altTitles: [], reviews: {}, watch: [] };
+          rating: null, subjects: [], settings: [], awards: [], nominations: 0, budget: null, boxOffice: null, website: null, reviews: {}, watch: [] };
         const seen = new Set();
         for (const b of I[q] || []) {
           const p = qid(val(b, 'prop')), v = qid(val(b, 'v')), name = val(b, 'vl');
@@ -161,7 +160,6 @@ export async function extendedMovies(db, { limit = Infinity, refresh = false, on
         if (latest.mc) e.reviews.metacritic = of100(latest.mc.score);
         const xs = X[q] || [];
         e.website = xs.map((b) => val(b, 'site')).find(Boolean) || null;
-        e.altTitles = [...new Set(xs.map((b) => val(b, 'alias')).filter((a) => a && a !== r.title))].slice(0, 8);
         e.nominations = Math.max(0, ...xs.map((b) => Number(val(b, 'noms')) || 0));
         e.awards = [...new Set(e.awards)].slice(0, 30);
         // Fine-grained source genres make good AniList-style tags.
