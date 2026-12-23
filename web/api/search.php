@@ -102,20 +102,28 @@ function word_edits(string $w, string $target): ?int {
   if ($a < 4 || abs($a - $b) > $k || ($a === 4 && mb_substr($w, 0, 1) !== mb_substr($target, 0, 1))) return null;
   // The built-in counts bytes and a swap as two, so it only rules words out; edits() decides.
   if (strlen($w) === $a && strlen($target) === $b && levenshtein($w, $target) > 2 * $k) return null;
+  if (strlen($target) === $b && strlen($w) !== $a && foreign($w, $k)) return null;
   $d = edits($w, $target);
   return $d <= $k ? $d : null;
 }
-/** Total edits for every typed word to find a word in $text, or null. Remembers each word it has compared. */
+/** Whether $w has more letters than $k that plain ASCII text can't: "миядзаки" needn't be compared with English names. */
+function foreign(string $w, int $k): bool {
+  static $odd = [];
+  return ($odd[$w] ??= mb_strlen($w) - strlen(preg_replace('/[^\x00-\x7f]/', '', $w))) > $k;
+}
+/** Total edits for every typed word to find a word in $text, or null. Remembers each word it has compared: most are far off, so only new and near ones are looked at. */
 function words_edits(array $words, string $text): ?int {
-  static $seen = [];
-  $have = explode(' ', trim($text)); $sum = 0;
+  static $seen = [], $near = [];
+  $have = array_flip(explode(' ', trim($text))); $sum = 0;
   foreach ($words as $w) {
-    $least = null;
-    foreach ($have as $t) {
-      if (!isset($seen[$w][$t])) $seen[$w][$t] = word_edits($w, $t) ?? -1;
-      $e = $seen[$w][$t];
-      if ($e >= 0 && ($least === null || $e < $least)) { $least = $e; if ($e === 0) break; }
+    $seen[$w] ??= []; $near[$w] ??= [];
+    foreach (array_diff_key($have, $seen[$w]) as $t => $_) {
+      $e = word_edits($w, (string)$t);
+      $seen[$w][$t] = true;
+      if ($e !== null) $near[$w][$t] = $e;
     }
+    $least = null;
+    foreach (array_intersect_key($have, $near[$w]) as $t => $_) $least = min($least ?? 99, $near[$w][$t]);
     if ($least === null) return null;
     $sum += $least;
   }
@@ -123,24 +131,25 @@ function words_edits(array $words, string $text): ?int {
 }
 function close_tier(array $r, array $doc): int {
   $t = 0; $len = mb_strlen($r['run']); $k = slack($len); $bytes = strlen($r['run']);
+  $said = isset($doc['text']) ? words_edits($r['words'], $doc['text']) : 0; // the names are in there too, so most titles need no more than this
   foreach (array_merge($doc['names'], $doc['others'] ?? []) as $i => $name) {
     $less = $i < count($doc['names']) ? 0 : SEARCH_OTHER;
     $run = squash(lead($name)); $size = mb_strlen($run);
     if ($k && (isset($doc['text']) || abs($size - $len) <= $k) && $size >= $len - $k) {
       // As above: a cheap check first. Cutting the name at the typed length costs at most $k more edits.
-      $ascii = $bytes === $len && strlen($run) === $size;
-      if (!$ascii || levenshtein($r['run'], substr($run, 0, $len)) <= 3 * $k) {
+      $maybe = $bytes !== $len ? strlen($run) !== $size || !foreign($r['run'], $k) : strlen($run) !== $size;
+      if (!$maybe && levenshtein($r['run'], substr($run, 0, $len)) <= 3 * $k) for ($cut = $len - $k; $cut <= $len + $k && !$maybe; $cut++) $maybe = levenshtein($r['run'], substr($run, 0, $cut)) <= 2 * $k;
+      if ($maybe) {
         $whole = abs($size - $len) <= $k ? edits($r['run'], $run) : 99;
         $e = min($whole, edits($r['run'], $run, true));
         if ($e <= $k) $t = max($t, ($whole === $e ? 64 : 60) - 6 * $e - $less);
       }
     }
-    $e = words_edits($r['words'], $name);
+    $e = $said === null ? null : words_edits($r['words'], $name);
     if ($e !== null) $t = max($t, 50 - 6 * $e - $less);
   }
   if ($t || !isset($doc['text'])) return $t;
-  $e = words_edits($r['words'], $doc['text']);
-  return $e === null ? 0 : max(1, 35 - 6 * $e);
+  return $said === null ? 0 : max(1, 35 - 6 * $said);
 }
 
 // ---------- the search ----------
