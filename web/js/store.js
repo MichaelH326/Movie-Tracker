@@ -236,6 +236,8 @@ function log(entry, text) {
 export function today(now = new Date()) {
   return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
+/** The day a watched title is sorted by: when you saw it or, for one without a date, when you added it. For order only, never shown as a date. */
+export const seenDay = (e) => e.finishedAt || (Date.parse(new Date(e.createdAt)) ? today(new Date(e.createdAt)) : '');
 /** Can it be watched yet? Some films only have a year. */
 export const isOut = (media, now = today()) => !(media.date > now || media.year > now.slice(0, 4));
 

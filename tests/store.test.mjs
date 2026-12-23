@@ -33,6 +33,13 @@ test('a film seen on an unknown day keeps it unknown', () => {
   assert.equal(store.saveEntry(movie, { finishedAt: '2020-01-02' }).startedAt, '2020-01-02');
 });
 
+test('a film without a date is sorted by the day it was added', () => {
+  const undated = store.saveEntry(movie, { status: 'completed' }, { quiet: true, undated: true });
+  assert.equal(store.seenDay(undated), store.today());
+  assert.equal(store.seenDay({ ...undated, finishedAt: '2020-01-02' }), '2020-01-02');
+  for (const createdAt of [undefined, 0, 'soon', 1e99]) assert.equal(store.seenDay({ finishedAt: '', createdAt }), '');
+});
+
 test('reaching the last episode completes a show', () => {
   store.updateSettings({ showsEnabled: true });
   store.saveEntry(show, { status: 'watching' });

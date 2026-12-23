@@ -1,12 +1,12 @@
 // Library: your films as posters, in two lists, what to watch and what you've watched. Finding, filtering, sorting,
 // the other lists and the row view are behind the two buttons at the top.
-import { getEntries, getSettings, updateSettings, getDevice, updateDevice, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore, caughtUp, episodesOut } from '../store.js';
+import { getEntries, getSettings, updateSettings, getDevice, updateDevice, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore, caughtUp, episodesOut, seenDay } from '../store.js';
 import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, card, scoreBucket, longList, rowsTall, gridTall, emptyState, emptyLibrary, openDialog } from '../ui.js';
 import { shareList } from '../share.js';
 import { norm } from '../match.js';
 
 const SORTS = [
-  ['watched', 'Date watched'],
+  ['watched', 'Latest first'],
   ['updated', 'Last updated'],
   ['title', 'Title'],
   ['score', 'Your rating'],
@@ -19,7 +19,7 @@ const collator = new Intl.Collator(undefined, { numeric: true });
 const sortName = (e) => e.media.title.replace(/^(the|a|an) (?=.)/i, ''); // "The Matrix" goes under M
 const byName = (a, b) => collator.compare(sortName(a), sortName(b));
 const sorters = {
-  watched: (a, b) => (b.finishedAt || '').localeCompare(a.finishedAt || '') || b.updatedAt - a.updatedAt,
+  watched: (a, b) => seenDay(b).localeCompare(seenDay(a)) || b.updatedAt - a.updatedAt,
   updated: (a, b) => b.updatedAt - a.updatedAt,
   added: (a, b) => b.createdAt - a.createdAt,
   title: byName,
@@ -27,7 +27,7 @@ const sorters = {
   length: (a, b) => (a.media.runtime || Infinity) - (b.media.runtime || Infinity) || byName(a, b),
   year: (a, b) => (b.media.year || 0) - (a.media.year || 0),
 };
-// Watched titles go by the day you saw them, everything else starts with what changed last, until you choose for a list.
+// Watched titles go by the day you saw or added them, everything else starts with what changed last, until you choose for a list.
 const defaultSort = (status) => getDevice().sorts?.[status] || (status === 'completed' ? 'watched' : 'updated');
 
 let finding = false; // the find field stays away until asked for
@@ -69,17 +69,10 @@ export default async function library({ query }) {
   const filterInput = h('input', { type: 'search', placeholder: 'Find in library', 'aria-label': 'Find in library by title, director or note', value: query.q || '', dataset: { focusKey: 'find' } });
   const listHost = h('div.lib-list');
 
-  /** By month for what you've watched. Shows with nothing new to see come after those you're in the middle of. */
+  /** One list. Only shows with nothing new to see come after those you're in the middle of. */
   function groupsOf(items) {
     if (status === 'watching') return [{ items: items.filter((e) => !caughtUp(e)) }, { title: 'Caught up', items: items.filter(caughtUp) }].filter((g) => g.items.length);
-    if (sort !== 'watched') return [{ items }];
-    const months = new Map();
-    for (const e of items) {
-      const key = (e.finishedAt || '').slice(0, 7);
-      if (!months.has(key)) months.set(key, []);
-      months.get(key).push(e);
-    }
-    return [...months].map(([key, group]) => ({ title: key ? monthName(key) : 'No date', items: group }));
+    return [{ items }];
   }
 
   // Titles, directors and notes, spelled as they'd be typed: "amelie" and "spider man" match too.
@@ -102,13 +95,12 @@ export default async function library({ query }) {
       return;
     }
     shown = items.map((e) => e.media);
-    listHost.classList.toggle('months', view !== 'rows');
     const captioned = items.some((e) => yourScore(e) || seenSoFar(e)); // without any, the space under the posters goes too
     let before = 0;
     listHost.replaceChildren(...groupsOf(items).map((g) => {
       const at = { before, name: g.title };
       before += g.items.length;
-      return h('section.list-group', { dataset: g.items.length < 5 ? { few: g.items.length } : {} }, g.title && h('h2.group-title', g.title),
+      return h('section.list-group', g.title && h('h2.group-title', g.title),
         view === 'rows' ? longList('div.table', g.items, (e) => row(e), rowsTall, at)
           : longList(`div.grid${captioned ? '.captioned' : ''}`, g.items, (e) => card(e.media, { caption: captioned ? yourScore(e) || seenSoFar(e) : null }), (n) => gridTall(n, captioned), at));
     }));
