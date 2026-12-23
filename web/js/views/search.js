@@ -2,8 +2,8 @@
 // film is easy to tell apart, each with one button to add it.
 import { getSettings, updateSettings, getEntries } from '../store.js';
 import { h, icon, sideways, poster, titleHref, metaLine, jobName, personCard, cardGrid, addButton, emptyState } from '../ui.js';
-import { search as searchApi, section, sectionsFor, discover, genres, top, titles as catalogTitles, provider } from '../api.js';
-import { kindOf, kindName } from '../kinds.js';
+import { search as searchApi, details, section, sectionsFor, discover, genres, top, titles as catalogTitles, provider } from '../api.js';
+import { askedFor, kindOf, kindName } from '../kinds.js';
 import { writtenOut } from '../numbers.js';
 import { seriesNamed, seriesRow } from './series.js';
 import { checklistNamed } from './checklists.js';
@@ -16,9 +16,14 @@ const saveRecent = (list) => { try { localStorage.setItem(RECENT, JSON.stringify
 const remember = (q) => saveRecent([q, ...recent().filter((x) => x.toLowerCase() !== q.toLowerCase())]);
 
 export default async function search({ query }) {
-  const q = (query.q || '').trim();
+  let q = (query.q || '').trim();
   if (!q) return start();
-  const types = getSettings().showsEnabled ? ['movie', 'tv'] : ['movie'];
+  const types = getSettings().showsEnabled ? ['movie', 'tv'] : ['movie'], { who, like } = askedFor(q);
+  if (like) {
+    const page = await filmsLike(like, types);
+    if (page) return page;
+  }
+  if (like || (who && !(await filmsOfKind(q)))) q = like || who; // "movies with zombies" is a kind of film
   const name = writtenOut(q) || q; // "lotr"
   const showing = hiddenShow(name), naming = seriesNamed(name), kindly = filmsOfKind(q), listed = checklistNamed(q);
   let { items, people, close, missing } = await searchApi(q, { types }).catch((err) => mine(q, err));
@@ -72,19 +77,29 @@ export default async function search({ query }) {
 /** For words that say what kind of film: a link to all of those, and the first of them when the words can't well be a name. */
 async function filmsOfKind(q) {
   if (provider() === 'tmdb' || provider() === 'demo') return null; // they name genres and orders differently
-  const named = (type) => genres(type).then((list) => list.map((g) => g.name), () => []);
+  const named = (type) => genres(type).then((list) => list, () => []);
   const [ofFilms, ofShows] = await Promise.all([named('movie'), getSettings().showsEnabled ? named('tv') : []]);
-  const kind = kindOf(q, [...new Set([...ofFilms, ...ofShows])]);
-  if (kind?.genre && !ofFilms.includes(kind.genre)) kind.tv = true; // game shows, talk shows
+  const all = [...ofFilms, ...ofShows], called = (list, spoken) => [...new Set(list.filter((g) => (g.kind === 'language') === spoken).map((g) => g.name))];
+  const kind = kindOf(q, called(all, false), called(all, true));
+  if (kind?.genre && !called(ofFilms, false).includes(kind.genre)) kind.tv = true; // game shows, talk shows
   if (!kind || (kind.tv && !getSettings().showsEnabled)) return null;
   const type = kind.tv ? 'tv' : 'movie';
-  const { genre, decade, best, fresh } = kind, year = kind.year || (fresh && genre && !decade ? String(new Date().getFullYear()) : '');
-  const asked = Object.entries({ genre, year, decade: year ? '' : decade, sort: best ? 'rating' : '' }).filter(([, v]) => v);
-  const plain = !genre && !year && !decade; // "best films", "new movies"
+  const { genre, language, decade, best, fresh } = kind, year = kind.year || (fresh && (genre || language) && !decade ? String(new Date().getFullYear()) : '');
+  const asked = Object.entries({ genre, language, year, decade: year ? '' : decade, sort: best ? 'rating' : '' }).filter(([, v]) => v);
+  const plain = !genre && !language && !year && !decade; // "best films", "new movies"
   const ofType = (path) => (kind.tv ? `${path}${path.includes('?') ? '&' : '?'}type=tv` : path);
-  const href = ofType(plain ? (best ? '#/top' : '#/browse?section=recent') : asked.length === 1 && genre ? `#/genre/${encodeURIComponent(genre)}` : `#/browse?${new URLSearchParams(asked)}`);
+  const href = ofType(plain ? (best ? '#/top' : '#/browse?section=recent') : asked.length === 1 && (genre || language) ? `#/genre/${encodeURIComponent(genre || language)}` : `#/browse?${new URLSearchParams(asked)}`);
   const load = () => (plain ? (best ? top(type) : section(type, 'recent')) : discover(type, Object.fromEntries(asked))).then((r) => (r.items.length ? r.items.slice(0, 20) : null)).catch(() => null);
   return { ...kind, href, load, films: kind.sure ? await load() : null };
+}
+
+/** "Movies like Inception": what its own page lists under More like this. */
+async function filmsLike(name, types) {
+  const found = await searchApi(name, { types }).then((r) => r.items.find((m) => fitsTitle(name, m)), () => null);
+  const items = found && (await details(found.id).catch(() => null))?.recommendations?.filter((m) => types.includes(m.type));
+  if (!items?.length) return null;
+  const title = `${found.type === 'tv' ? 'Shows' : 'Films'} like ${found.title}`;
+  return h('div.page', h('section.shelf.of-kind', h('header.shelf-head', h('h1', title)), h('div.result-list', items.map((m) => resultRow(m, `${title.split(' ')[0].toLowerCase()} like ${found.title}`)))));
 }
 
 /** With no answer from the catalog, the matches in your own library, which is on the device. */

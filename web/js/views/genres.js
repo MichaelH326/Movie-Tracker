@@ -11,13 +11,15 @@ export default async function genresView({ query }) {
   const showsOn = getSettings().showsEnabled;
   const type = showsOn && query.type === 'tv' ? 'tv' : 'movie';
   const all = await genres(type);
-  const broad = all.filter((g) => g.kind !== 'subgenre');
+  const broad = all.filter((g) => g.kind !== 'subgenre' && g.kind !== 'language');
   const subs = all.filter((g) => g.kind === 'subgenre' && g.count >= 3).sort((a, b) => b.count - a.count);
+  const spoken = all.filter((g) => g.kind === 'language' && g.count >= 10).sort((a, b) => b.count - a.count);
   const names = (list) => h('div.name-list', list.map((g) => h('a', { href: genreHref(g.name, type) }, g.name)));
   return h('div.page.genres-page',
     h('header.page-head', h('h1', 'Genres'), typeSwitch(type, (t) => `#/genres${t === 'tv' ? '?type=tv' : ''}`)),
     names(broad),
     subs.length ? fold('subgenres', 'More genres', names(subs)) : null,
+    spoken.length ? fold('languages', 'By language', names(spoken)) : null,
     provider() !== 'tmdb' ? fold('decades', 'By decade', h('div.name-list', DECADES.map((d) => h('a', { href: `#/browse?${type === 'tv' ? 'type=tv&' : ''}decade=${d}` }, `${d}s`)))) : null);
 }
 

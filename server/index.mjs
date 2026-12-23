@@ -27,7 +27,7 @@ import { openSync, MAX_BODY } from './sync.mjs';
 import { openPolls, MAX_POLL_BODY } from './polls.mjs';
 import { openFind, MAX_FIND_BODY } from './find.mjs';
 import { openPage, SHARED_LINK } from './open.mjs';
-import { SUBGENRE_NAMES } from '../scripts/ingest/genres.mjs';
+import { LANGUAGES, SUBGENRE_NAMES } from '../scripts/ingest/genres.mjs';
 import { titleDoc, personDoc, searchDocs } from '../web/js/match.js';
 
 const PORT = Number(process.env.PORT) || 8787;
@@ -176,7 +176,7 @@ let index = null;
 function searchIndex() {
   const version = db.prepare('PRAGMA data_version').get().data_version;
   if (index?.version === version) return index;
-  const titles = db.prepare('SELECT id, type, title, original_title AS originalTitle, year, popularity, director, cast_json, json_extract(extra, '$.altTitles') AS also FROM titles').all()
+  const titles = db.prepare(`SELECT id, type, title, original_title AS originalTitle, year, popularity, director, cast_json, json_extract(extra, '$.altTitles') AS also FROM titles`).all()
     .map(({ director, cast_json, also, ...t }) => titleDoc(t, [director || '', ...JSON.parse(cast_json || '[]').slice(0, 6).map((c) => c.name)], JSON.parse(also || '[]')));
   const people = db.prepare('SELECT id, name, score FROM people').all().map((p) => personDoc(p, p.score));
   return (index = { version, titles, people });
@@ -239,7 +239,7 @@ const routes = [
         FROM title_genres g JOIN titles t ON t.id = g.title_id WHERE t.type = ? AND t.poster IS NOT NULL) WHERE rn <= 3`).all(type)) (posters[r.genre] ||= []).push(r.poster);
     return db.prepare(`SELECT genre, COUNT(*) AS n FROM title_genres g JOIN titles t ON t.id = g.title_id
       WHERE t.type = ? GROUP BY genre ORDER BY genre`).all(type).map((g) => ({
-      id: g.genre, name: g.genre, count: g.n, kind: SUBGENRE_NAMES.includes(g.genre) ? 'subgenre' : 'genre', posters: posters[g.genre] || [],
+      id: g.genre, name: g.genre, count: g.n, kind: SUBGENRE_NAMES.includes(g.genre) ? 'subgenre' : LANGUAGES.includes(g.genre) ? 'language' : 'genre', posters: posters[g.genre] || [],
     }));
   }],
   [/^\/api\/section\/(movie|tv)\/(\w+)$/, ([type, key], q) => {
@@ -250,7 +250,7 @@ const routes = [
   [/^\/api\/discover\/(movie|tv)$/, ([type], q) => {
     const genre = q.get('genre'), year = Number(q.get('year')) || 0, decade = Number(q.get('decade')) || 0;
     const where = ['type = ?'], params = [type];
-    if (genre) { where.push('id IN (SELECT title_id FROM title_genres WHERE genre = ?)'); params.push(genre); }
+    for (const name of [genre, q.get('language')]) if (name) { where.push('id IN (SELECT title_id FROM title_genres WHERE genre = ?)'); params.push(name); }
     if (year) { where.push('year = ?'); params.push(year); }
     else if (decade) { where.push('year >= ? AND year < ?'); params.push(decade, decade + 10); }
     if (q.get('status') === 'upcoming') { where.push('date > ?'); params.push(today()); }

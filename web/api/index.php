@@ -25,7 +25,7 @@ try {
 
   // ---- everything below is the public catalog: from the cache when it's there (cache.php) ----
   $asked = [];
-  foreach (['by', 'decade', 'department', 'genre', 'ids', 'page', 'q', 'sort', 'status', 'type', 'types', 'typos', 'year'] as $k) if ($g($k) !== '') $asked[$k] = $g($k);
+  foreach (['by', 'decade', 'department', 'genre', 'ids', 'language', 'page', 'q', 'sort', 'status', 'type', 'types', 'typos', 'year'] as $k) if ($g($k) !== '') $asked[$k] = $g($k);
   // Browsers keep answers for an hour. Not meta: the app asks for it to renew the host's browser check (js/host.js).
   Cache::start("$route?" . http_build_query($asked), 6 * 3600, $route === 'meta' ? 'no-cache' : 'public, max-age=3600');
 
@@ -51,7 +51,7 @@ try {
           FROM {T}title_genres g JOIN {T}titles t ON t.id = g.title_id WHERE t.type = ? AND t.poster IS NOT NULL) x WHERE rn <= 3', [$type]) as $p) $posters[$p['genre']][] = $p['poster'];
     } catch (Throwable $e) { /* older MySQL: tiles fall back to plain colour */ }
     send(200, array_map(fn($r) => ['id' => $r['genre'], 'name' => $r['genre'], 'count' => (int)$r['n'],
-      'kind' => in_array($r['genre'], SUBGENRES, true) ? 'subgenre' : 'genre', 'posters' => $posters[$r['genre']] ?? []], $rows));
+      'kind' => in_array($r['genre'], SUBGENRES, true) ? 'subgenre' : (in_array($r['genre'], LANGUAGES, true) ? 'language' : 'genre'), 'posters' => $posters[$r['genre']] ?? []], $rows));
   }
 
   // ---- curated sections ----
@@ -84,7 +84,7 @@ try {
   // ---- discover (browse filters) ----
   if (preg_match('#^discover/(movie|tv)$#', $route, $m)) {
     $where = ['type = ?']; $params = [$m[1]];
-    if ($g('genre') !== '') { $where[] = 'id IN (SELECT title_id FROM {T}title_genres WHERE genre = ?)'; $params[] = $g('genre'); }
+    foreach (['genre', 'language'] as $k) if ($g($k) !== '') { $where[] = 'id IN (SELECT title_id FROM {T}title_genres WHERE genre = ?)'; $params[] = $g($k); }
     $year = (int)$g('year', '0'); $decade = (int)$g('decade', '0');
     if ($year) { $where[] = 'year = ?'; $params[] = $year; }
     elseif ($decade) { $where[] = 'year >= ? AND year < ?'; array_push($params, $decade, $decade + 10); }

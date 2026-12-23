@@ -12,11 +12,18 @@ const all = () => savedFile('checklists.json').then((rows) => rows.map(([id, nam
 export const checklist = async (id) => (await all()).find((l) => l.id === id) || null;
 
 const checklistRow = (l, kind = '') => h('a.fold-link', { href: `#/checklist/${l.id}` }, h('span', l.name, h('span.muted.small', kind + progress(l.films))), icon('chevron'));
-/** On the search page: the checklist of the studio these words name, "pixar" or "studio ghibli movies". */
+const OSCARS = /^((the|oscars?|academy|awards?|winners?|winning|won|best|picture|animated|feature|international|foreign|movies?|films?) )+$/;
+/** On the search page: the checklists these words name, "pixar", "studio ghibli movies" or "oscar winners". */
 export async function checklistNamed(q) {
   const plain = (text) => norm(text).split(' ').filter((w) => !/^(studios?|movies?|films?|animation|animated|classics|the)$/.test(w)).join(' ');
-  const l = plain(q) && (await all().catch(() => [])).find((x) => x.group === 'Animation studios' && plain(x.name) === plain(q));
-  return l ? checklistRow(l, 'Checklist. ') : null;
+  const words = `${norm(q)} `, lists = await all().catch(() => []);
+  if (OSCARS.test(words) && /\b(oscars?|academy awards?|best (picture|animated|international|foreign))\b/.test(words)) {
+    const oscars = lists.filter((l) => l.group === 'Oscars');
+    const only = oscars.filter((l) => l.id.split('-')[1] === (/\b(picture|animated|international|foreign)\b/.exec(words)?.[0] || '').replace('foreign', 'international'));
+    return (only.length ? only : oscars).map((l) => checklistRow(l, 'Checklist. '));
+  }
+  const l = plain(q) && lists.find((x) => x.group === 'Animation studios' && plain(x.name) === plain(q));
+  return l ? [checklistRow(l, 'Checklist. ')] : null;
 }
 
 export async function checklists() {

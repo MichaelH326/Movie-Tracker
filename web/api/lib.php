@@ -18,6 +18,10 @@ const SUBGENRES = ['Anime', 'Superhero', 'Martial Arts', 'Heist', 'Noir', 'Spy',
   'Romantic Comedy', 'Black Comedy', 'Satire & Parody', 'Buddy', 'Psychological', 'Political', 'Legal', 'Medical', 'Slasher', 'Supernatural',
   'Zombie', 'Vampire', 'Monster', 'Found Footage', 'Dystopian', 'Cyberpunk', 'Space', 'Time Travel', 'Disaster', 'Survival', 'Epic',
   'Period Piece', 'Fairy Tale', 'Pirates', 'Prison', 'Road Movie', 'Christmas', 'Silent', 'LGBTQ+', 'Food', 'Nature', 'Travel'];
+// The language a title is in is a row there, too (LANGUAGES in the same file).
+const LANGUAGES = ['Hindi', 'French', 'Japanese', 'Russian', 'Italian', 'Spanish', 'German', 'Korean', 'Chinese', 'Tamil', 'Telugu', 'Malayalam', 'Kannada', 'Bengali',
+  'Swedish', 'Polish', 'Danish', 'Norwegian', 'Finnish', 'Icelandic', 'Dutch', 'Portuguese', 'Persian', 'Arabic', 'Hebrew',
+  'Turkish', 'Greek', 'Thai', 'Indonesian', 'Czech', 'Hungarian', 'Romanian', 'Serbian', 'Ukrainian'];
 const SERIES = "IFNULL(subtype, '') NOT IN ('Talk Show', 'News', 'Game Show', 'Sports', 'Award Show', 'Variety', 'Panel Show')";
 
 const LICENSES = [

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { showGenres } from '../scripts/ingest/genres.mjs';
-import { kindOf, kindName } from '../web/js/kinds.js';
+import { readFileSync } from 'node:fs';
+import { LANGUAGES, languageOf, SUBGENRE_NAMES, showGenres } from '../scripts/ingest/genres.mjs';
+import { askedFor, kindOf, kindName } from '../web/js/kinds.js';
 
 const GENRES = ['Game Show', 'Reality', 'Action', 'Animation', 'Christmas', 'Comedy', 'Crime', 'Family', 'Horror', 'Romance', 'Romantic Comedy', 'Science Fiction', 'War', 'Western'];
 const name = (q) => { const k = kindOf(q, GENRES); return k && kindName(k); };
@@ -17,6 +18,41 @@ test('words for a kind of film are understood', () => {
   assert.equal(name('new movies'), 'New films');
   assert.equal(name('best tv shows'), 'Best shows');
   assert.equal(name('crime series from the 80s'), 'Crime shows from the 1980s');
+});
+
+test('questions about someone, or for more of the same', () => {
+  for (const q of ['movies with Tom Hanks', 'films by Tom Hanks', 'starring tom hanks', "Tom Hanks' movies"]) assert.equal(askedFor(q).who.toLowerCase(), 'tom hanks', q);
+  assert.equal(askedFor('movies directed by spielberg').who, 'spielberg');
+  assert.equal(askedFor('Movies like Inception').like, 'Inception');
+  assert.equal(askedFor('similar to the matrix').like, 'the matrix');
+  for (const q of ['like water for chocolate', 'some like it hot', 'by the sea', 'gone with the wind', 'tom hanks movies', 'movies from 1994', 'death at a funeral']) assert.deepEqual(askedFor(q), {}, q);
+});
+
+test('films in a language', () => {
+  const said = (q) => { const k = kindOf(q, GENRES, ['Korean', 'French', 'Hindi']); return k && kindName(k); };
+  assert.equal(said('korean movies'), 'Korean films');
+  assert.equal(said('korean horror'), 'Korean Horror films');
+  assert.equal(said('best french comedies'), 'Best French Comedy films');
+  assert.equal(said('k-dramas'), 'Korean shows');
+  assert.equal(said('bollywood'), 'Hindi films');
+  for (const q of ['the french dispatch', 'french exit', 'the french connection']) assert.equal(said(q), null, q);
+});
+
+test('the language a film is in', () => {
+  const of = (languages, countries, overview = '') => languageOf({ extra: JSON.stringify({ languages, countries }), overview });
+  assert.equal(of(['Korean'], ['South Korea']), 'Korean');
+  assert.equal(of(['Cantonese', 'English'], ['Hong Kong']), 'Chinese');
+  assert.equal(of(['Italian', 'French'], ['France'], 'Irréversible is a 2002 French art thriller film.'), 'French');
+  assert.equal(of(['French', 'English'], ['United States']), null); // Ratatouille
+  assert.equal(of(['English'], ['United Kingdom']), null);
+  assert.equal(languageOf({ language: 'Korean', extra: null }), 'Korean'); // a show
+});
+
+test('the PHP API knows the same genres and languages', () => {
+  const php = readFileSync(new URL('../web/api/lib.php', import.meta.url), 'utf8');
+  const list = (name) => [...php.match(new RegExp(`const ${name} = \\[([^\\]]*)\\]`))[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(list('SUBGENRES'), SUBGENRE_NAMES);
+  assert.deepEqual(list('LANGUAGES'), LANGUAGES);
 });
 
 test('a name stays a name', () => {

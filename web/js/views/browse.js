@@ -25,7 +25,7 @@ export default async function browse({ query }) {
   const showsOn = getSettings().showsEnabled;
   const type = showsOn && query.type === 'tv' ? 'tv' : 'movie';
   let genre = query.genre || '';
-  const { sort = '', section: sectionKey = '', year = '', decade = '', status = '' } = query, unseen = query.seen === 'no';
+  const { sort = '', section: sectionKey = '', year = '', decade = '', status = '', language = '' } = query, unseen = query.seen === 'no';
   const href = (patch) => {
     const p = new URLSearchParams({ ...query, ...patch });
     for (const [k, v] of [...p]) if (!v) p.delete(k);
@@ -46,9 +46,11 @@ export default async function browse({ query }) {
   // Genres first, then subgenres in their own group.
   const genreSelect = () => h('select', { 'aria-label': 'genre', onchange: (e) => go({ genre: e.target.value }) },
     h('option', { value: '' }, 'Any genre'),
-    gs.filter((g) => g.kind !== 'subgenre').map((g) => h('option', { value: g.id, selected: String(g.id) === genre }, g.name)),
+    gs.filter((g) => !['subgenre', 'language'].includes(g.kind)).map((g) => h('option', { value: g.id, selected: String(g.id) === genre }, g.name)),
     gs.some((g) => g.kind === 'subgenre') ? h('optgroup', { label: 'Subgenres' },
-      gs.filter((g) => g.kind === 'subgenre').map((g) => h('option', { value: g.id, selected: String(g.id) === genre }, g.name))) : null);
+      gs.filter((g) => g.kind === 'subgenre').map((g) => h('option', { value: g.id, selected: String(g.id) === genre }, g.name))) : null,
+    gs.some((g) => g.kind === 'language') ? h('optgroup', { label: 'Languages' },
+      gs.filter((g) => g.kind === 'language').map((g) => h('option', { value: g.id, selected: String(g.id) === genre }, g.name))) : null);
   // Year select: decades first ("1990s"), then single years.
   const yearValue = decade ? `d${decade}` : year;
   const yearSelect = () => h('select', { 'aria-label': 'year', onchange: (e) => { const v = e.target.value; go(v.startsWith('d') ? { decade: v.slice(1), year: '' } : { year: v, decade: '' }); } },
@@ -57,7 +59,7 @@ export default async function browse({ query }) {
     h('optgroup', { label: 'Years' }, years.map((y) => h('option', { value: y, selected: String(y) === yearValue }, y))));
 
   const active = [
-    genre && ['genre', genreName], year && ['year', year], decade && ['decade', `${decade}s`],
+    language && ['language', language], genre && ['genre', genreName], year && ['year', year], decade && ['decade', `${decade}s`],
     status && ['status', STATUS[type].find(([v]) => v === status)?.[1] || status],
     unseen && ['seen', 'Not watched'],
     sort && ['sort', sortsFor(type).find(([v]) => v === sort)?.[1] || sort],
@@ -83,7 +85,7 @@ export default async function browse({ query }) {
   bar, chips);
   const fetchPage = (page) => (sectionKey
     ? section(type, sectionKey, page)
-    : discover(type, { genre, sort: sort || sortsFor(type)[0][0], page, year, decade, status }));
+    : discover(type, { genre, language, sort: sort || sortsFor(type)[0][0], page, year, decade, status }));
   const load = async (page) => {
     const res = await fetchPage(page);
     return unseen ? { ...res, items: res.items.filter((m) => getEntry(m.id)?.status !== 'completed') } : res;

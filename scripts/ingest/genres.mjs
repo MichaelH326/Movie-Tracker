@@ -174,23 +174,42 @@ const fits = (r) => {
 export const isAnime = (r) => /"Animation"/.test(r.genres || '')
   && (JSON.parse(r.extra || '{}').languages?.[0] === 'Japanese' || /\banime\b|\bJapanese (\w+ )*animated\b/i.test((r.overview || '').slice(0, 200)));
 
+// The language a film or show is mostly in, for "Korean films". English is most of the catalog, so it's left out.
+// They're rows in title_genres like the others, but aren't among a title's own genres.
+export const LANGUAGES = ['Hindi', 'French', 'Japanese', 'Russian', 'Italian', 'Spanish', 'German', 'Korean', 'Chinese', 'Tamil', 'Telugu', 'Malayalam', 'Kannada', 'Bengali',
+  'Swedish', 'Polish', 'Danish', 'Norwegian', 'Finnish', 'Icelandic', 'Dutch', 'Portuguese', 'Persian', 'Arabic', 'Hebrew',
+  'Turkish', 'Greek', 'Thai', 'Indonesian', 'Czech', 'Hungarian', 'Romanian', 'Serbian', 'Ukrainian'];
+const SPELLED = { Mandarin: 'Chinese', Cantonese: 'Chinese', 'Standard Chinese': 'Chinese', Putonghua: 'Chinese', 'Yue Chinese': 'Chinese', 'Standard Taiwanese Mandarin': 'Chinese',
+  'Modern Greek': 'Greek', Bangla: 'Bengali', 'Brazilian Portuguese': 'Portuguese', Farsi: 'Persian' };
+export function languageOf(r) {
+  const { languages = [], countries = [] } = JSON.parse(r.extra || '{}');
+  if (languages.includes('English') && countries.some((c) => /^(United|Australia)/.test(c))) return null; // Ratatouille lists French first, The Godfather Italian
+  const all = (languages.length ? languages : [r.language]).map((l) => SPELLED[l] || l).filter((l) => LANGUAGES.includes(l));
+  // They're in no order, so what its article calls it comes first: "Irréversible is a 2002 French art thriller film".
+  const said = / (?:is|was) an? ([^.]{0,80})/.exec(r.overview || '')?.[1] || '';
+  return all.find((l) => said.includes(l)) || all[0] || null;
+}
+
 /** Store subgenres for every title (titles.subgenres and title_genres). Run after refineGenres. Without labels, those it has are kept if they fit. */
 export function deriveSubgenres(db) {
   const cols = new Set(db.prepare('PRAGMA table_info(titles)').all().map((c) => c.name));
   if (!cols.has('subgenres')) db.exec('ALTER TABLE titles ADD COLUMN subgenres TEXT');
   const upd = db.prepare('UPDATE titles SET subgenres = ? WHERE id = ?');
   const ins = db.prepare('INSERT OR IGNORE INTO title_genres (title_id, genre) VALUES (?, ?)');
-  const clear = db.prepare(`DELETE FROM title_genres WHERE genre IN (${SUBGENRE_NAMES.map(() => '?').join(',')})`);
+  const ours = [...SUBGENRE_NAMES, ...LANGUAGES];
+  const clear = db.prepare(`DELETE FROM title_genres WHERE genre IN (${ours.map(() => '?').join(',')})`);
   let tagged = 0;
   db.exec('BEGIN');
-  clear.run(...SUBGENRE_NAMES);
-  for (const r of db.prepare('SELECT id, type, genres, genres_raw, overview, subgenres, extra, subtype FROM titles').all()) {
+  clear.run(...ours);
+  for (const r of db.prepare('SELECT id, type, genres, genres_raw, overview, subgenres, extra, subtype, language FROM titles').all()) {
     const all = r.genres_raw ? subgenresOf(JSON.parse(r.genres_raw)) : JSON.parse(r.subgenres || '[]');
     const subs = r.type === 'movie' ? all.filter(fits(r)) : all;
     if (isAnime(r) && !subs.includes('Anime')) subs.unshift('Anime');
     if (r.subtype === 'Sports' && !subs.includes('Sports')) subs.unshift('Sports');
     upd.run(subs.length ? JSON.stringify(subs) : null, r.id);
     for (const s of subs) ins.run(r.id, s);
+    const spoken = languageOf(r);
+    if (spoken) ins.run(r.id, spoken);
     if (subs.length) tagged++;
   }
   db.exec('COMMIT');
