@@ -79,7 +79,7 @@ async function run(dir) {
   writeFileSync(`${dir}/${name}`, gzipSync(sql, { level: 9 }));
   const wiki = db.prepare("SELECT id, enwiki FROM titles WHERE enwiki IS NOT NULL AND enwiki != ''").all();
   writeFileSync('catalog/fresh-enwiki.json', JSON.stringify(Object.fromEntries(wiki.map((r) => [r.enwiki.replace(/_/g, ' '), r.id]))));
-  log(`${name}: ${db.prepare('SELECT COUNT(*) AS n FROM titles').get().n} films, ${Math.round(sql.length / 1024)} KB`);
+  log(`${name}: ${db.prepare('SELECT COUNT(*) AS n FROM titles').get().n} titles, ${Math.round(sql.length / 1024)} KB`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
