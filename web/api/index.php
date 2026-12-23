@@ -181,17 +181,17 @@ try {
 }
 
 function recommendations(array $r): array {
-  $own = similar_traits($r);
-  $kinds = $own['kinds'];
-  $case = implode(' ', array_map(fn($k) => 'WHEN ? THEN ' . similar_weight($k), $kinds));
+  $own = similar_traits($r, tongues([$r['id']])[$r['id']] ?? '');
+  $kinds = array_merge($own['kinds'], array_filter([$own['tongue']]));
+  $case = implode(' ', array_map(fn($k) => 'WHEN ? THEN ' . ($k === $own['tongue'] ? TONGUE : similar_weight($k)), $kinds));
   // The 200 are picked by id first: sorting whole rows takes five times as long.
   $found = $kinds ? q("SELECT t.* FROM (SELECT p.id FROM (SELECT title_id, SUM(CASE genre $case END) AS shared FROM {T}title_genres
       WHERE genre IN (" . implode(',', array_fill(0, count($kinds), '?')) . ') GROUP BY title_id) g JOIN {T}titles p ON p.id = g.title_id
       WHERE p.type = ? AND p.id != ? ORDER BY g.shared + p.popularity * 0.6 DESC LIMIT 200) best JOIN {T}titles t ON t.id = best.id', array_merge($kinds, $kinds, [$r['type'], $r['id']])) : [];
   foreach ($own['directors'] as $d) $found = array_merge($found, q('SELECT * FROM {T}titles WHERE type = ? AND id != ? AND director LIKE ? ORDER BY popularity DESC LIMIT 15',
     [$r['type'], $r['id'], '%' . addcslashes($d, '%_\\') . '%']));
-  $scored = [];
-  foreach (array_column($found, null, 'id') as $x) $scored[] = [likeness($own, similar_traits($x)), $x];
+  $scored = []; $found = array_column($found, null, 'id'); $spoken = $own['tongue'] === '' ? [] : tongues(array_keys($found));
+  foreach ($found as $id => $x) $scored[] = [likeness($own, similar_traits($x, $spoken[$id] ?? '')), $x];
   usort($scored, fn($a, $b) => $b[0] <=> $a[0]);
   return array_map(fn($p) => to_media($p[1]), array_slice($scored, 0, 12));
 }

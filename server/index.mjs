@@ -15,7 +15,7 @@
 //   /api/match                                  POST: many titles looked up at once (server/find.mjs)
 //   /api/calendar/:code                         a poll's party as a calendar file
 // and /film/:id, /list and /poll/:code, the pages behind shared links (server/open.mjs)
-import { likeness, traits, weight } from '../web/js/similar.js';
+import { likeness, traits, weight, TONGUE } from '../web/js/similar.js';
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -195,18 +195,23 @@ function search(q, types, typos) {
   return { items: res.items.map((t) => toMedia(title.get(t.id))), people: res.people.map((p) => personCard(person.get(p.id))), close: res.close };
 }
 
+/** The language each of these titles is in, unless that's English: id → language. */
+const tongues = (ids) => new Map(db.prepare(`SELECT title_id, genre FROM title_genres WHERE title_id IN (${ids.map(() => '?').join(',')}) AND genre IN (${LANGUAGES.map(() => '?').join(',')})`)
+  .all(...ids, ...LANGUAGES).map((x) => [x.title_id, x.genre]));
+
 function recommendations(r) {
-  const own = traits(r), kinds = [...own.kinds];
+  const own = traits(r, tongues([r.id]).get(r.id)), kinds = [...own.kinds, ...(own.tongue ? [own.tongue] : [])];
   // Candidates: the best of what shares a kind (scored in SQL, so popular titles with partial overlap still make the
   // cut) plus everything by the same director/creator.
   const byKind = kinds.length ? db.prepare(`
     SELECT t.* FROM title_genres g JOIN titles t ON t.id = g.title_id
     WHERE g.genre IN (${kinds.map(() => '?').join(',')}) AND t.type = ? AND t.id != ? GROUP BY t.id
-    ORDER BY SUM(CASE g.genre ${kinds.map((k) => `WHEN ? THEN ${weight(k)}`).join(' ')} END) + t.popularity * 0.6 DESC LIMIT 200`).all(...kinds, r.type, r.id, ...kinds) : [];
+    ORDER BY SUM(CASE g.genre ${kinds.map((k) => `WHEN ? THEN ${k === own.tongue ? TONGUE : weight(k)}`).join(' ')} END) + t.popularity * 0.6 DESC LIMIT 200`).all(...kinds, r.type, r.id, ...kinds) : [];
   const byPerson = own.directors.flatMap((d) => db.prepare(`SELECT * FROM titles
     WHERE type = ? AND id != ? AND director LIKE ? ORDER BY popularity DESC LIMIT 15`).all(r.type, r.id, `%${d}%`));
   const found = new Map([...byKind, ...byPerson].map((x) => [x.id, x]));
-  return [...found.values()].map((x) => [likeness(own, traits(x)), x]).sort((p, q) => q[0] - p[0]).slice(0, 12).map(([, x]) => toMedia(x));
+  const spoken = own.tongue ? tongues([...found.keys()]) : new Map();
+  return [...found.values()].map((x) => [likeness(own, traits(x, spoken.get(x.id))), x]).sort((p, q) => q[0] - p[0]).slice(0, 12).map(([, x]) => toMedia(x));
 }
 
 // ---------- routing ----------

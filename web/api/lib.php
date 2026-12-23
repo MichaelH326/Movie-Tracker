@@ -215,9 +215,16 @@ function paged(string $where, array $params, string $order, $page): array {
 // The same rules as web/js/similar.js, which explains them: change both.
 const KIND_WEIGHT = ['Drama' => 3, 'Comedy' => 6, 'Thriller' => 6, 'Romance' => 7, 'Action' => 7, 'Crime' => 8, 'History' => 8, 'Adventure' => 8, 'Music' => 9, 'Family' => 9, 'Fantasy' => 10, 'Mystery' => 10, 'Horror' => 12,
   'War' => 12, 'Science Fiction' => 13, 'Animation' => 14, 'Western' => 14, 'Reality' => 14, 'Talk Show' => 14, 'News' => 14, 'Game Show' => 16, 'Documentary' => 16];
+const TONGUE = 16;
+/** The language each of these titles is in, unless that's English: [id => language]. */
+function tongues(array $ids): array {
+  $in = fn(array $a) => implode(',', array_fill(0, count($a), '?'));
+  return $ids ? array_column(q('SELECT title_id, genre FROM {T}title_genres WHERE title_id IN (' . $in($ids) . ') AND genre IN (' . $in(LANGUAGES) . ')', array_merge($ids, LANGUAGES)), 'genre', 'title_id') : [];
+}
 function similar_weight(string $kind): int { return KIND_WEIGHT[$kind] ?? 10; }
-function similar_traits(array $r): array {
+function similar_traits(array $r, string $tongue = ''): array {
   return [
+    'tongue' => $tongue,
     'kinds' => array_values(array_unique(array_merge(jdec($r['genres']) ?? [], jdec($r['subgenres']) ?? []))),
     'directors' => array_values(array_filter(explode(', ', (string)$r['director']), fn($d) => strlen($d) > 2)),
     'leads' => array_column(array_slice(jdec($r['cast_json']) ?? [], 0, 5), 'name'),
@@ -228,6 +235,7 @@ function likeness(array $a, array $b): float {
   $s = $b['popularity'] * 0.6;
   foreach ($b['kinds'] as $k) $s += in_array($k, $a['kinds'], true) ? similar_weight($k) : -0.4 * similar_weight($k);
   if (array_intersect($b['directors'], $a['directors'])) $s += 15;
+  if ($a['tongue'] !== '' && $a['tongue'] === $b['tongue']) $s += TONGUE;
   $s += 2 * count(array_intersect($b['leads'], $a['leads']));
   if ($a['rating']) $s -= $b['rating'] ? min(8, abs($a['rating'] - $b['rating']) * 0.2) : 5;
   return $a['year'] && $b['year'] ? $s - min(10, abs($a['year'] - $b['year']) / 3) : $s;

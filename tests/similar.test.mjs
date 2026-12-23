@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { likeness, traits, WEIGHT } from '../web/js/similar.js';
+import { likeness, traits, TONGUE, WEIGHT } from '../web/js/similar.js';
 
 const film = (title, genres, subgenres, more = {}) => ({ title, genres, subgenres, year: 2000, popularity: 70, ...more });
 
@@ -14,7 +14,14 @@ test('what a film has in common counts, the rarer the more', () => {
   assert.equal(likeness(superbad, row), 70 * 0.6 + 6 + 2);
 });
 
+test('a film in the same language is a little more alike', () => {
+  const korean = traits(film('Oldboy', ['Thriller'], []), 'Korean'), other = film('Mother', ['Thriller'], []);
+  assert.equal(likeness(korean, traits(other, 'Korean')) - likeness(korean, traits(other, 'French')), TONGUE);
+  assert.equal(likeness(traits(other), traits(other)), likeness(traits(other), traits(other, 'French')));
+});
+
 test('the PHP server weighs them the same', () => {
+  assert.ok(readFileSync('web/api/lib.php', 'utf8').includes(`const TONGUE = ${TONGUE};`));
   const php = readFileSync('web/api/lib.php', 'utf8').match(/const KIND_WEIGHT = \[(.*?)\];/s)[1];
   assert.deepEqual(Object.fromEntries([...php.matchAll(/'([^']+)' => (\d+)/g)].map((m) => [m[1], Number(m[2])])), WEIGHT);
 });
