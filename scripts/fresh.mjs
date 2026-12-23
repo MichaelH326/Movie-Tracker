@@ -15,7 +15,7 @@ import { buildPeople } from '../server/people.mjs';
 import { listFilms, allDates, ingestFilmDetails } from './ingest/wikidata.mjs';
 import { enrichFromWikipedia } from './ingest/wikipedia.mjs';
 import { fillFromInfoboxes } from './ingest/infobox.mjs';
-import { countReaders } from './ingest/views.mjs';
+import { countReaders, countPeopleReaders } from './ingest/views.mjs';
 import { wikipediaPosters } from './ingest/wikiposters.mjs';
 import { refineGenres, deriveSubgenres } from './ingest/genres.mjs';
 import { extendedMovies } from './ingest/extended.mjs';
@@ -84,6 +84,7 @@ async function run(dir) {
   refineGenres(db);
   deriveSubgenres(db);
   buildPeople(db);
+  await countPeopleReaders(db);
 
   const sql = [...statements(db)].join('\n--;;\n') + '\n';
   const name = `fresh-${createHash('sha1').update(sql).digest('hex').slice(0, 12)}.sql.gz`;

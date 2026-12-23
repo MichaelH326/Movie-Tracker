@@ -60,3 +60,32 @@ export async function countReaders(db, known = {}) {
   });
   log(`readers: ${titles.filter((t) => known[t.id] !== undefined).length} of ${titles.length} titles`);
 }
+
+const STAR = 8000; // readers a day that count in full: what the best known actors have
+
+/** What someone's credits add up to, cut to under a third for a person nobody looks up. */
+export const personScore = (credits, readers) => Math.round(10 * credits * (0.3 + Math.min(1, Math.log1p(readers) / Math.log1p(STAR)))) / 10;
+
+/**
+ * The same for people, always straight after buildPeople(), which works their scores out anew from their credits.
+ * Those without a known Wikipedia article count as unread. Answers are kept, so only new people are asked about.
+ */
+export async function countPeopleReaders(db, known = {}) {
+  db.exec('CREATE TABLE IF NOT EXISTS person_readers (id TEXT PRIMARY KEY, readers INTEGER NOT NULL)');
+  const people = db.prepare('SELECT id, enwiki, score, readers FROM people LEFT JOIN person_readers USING (id)').all();
+  const readers = new Map(people.map((p) => [p.id, p.readers ?? known[p.id]]));
+  const save = db.prepare('INSERT OR REPLACE INTO person_readers VALUES (?, ?)');
+  for (const part of chunk(people.filter((p) => p.enwiki && readers.get(p.id) === undefined), 50)) {
+    const found = await readersOf(part.map((p) => p.enwiki));
+    for (const p of part) readers.set(p.id, found.get(p.enwiki) || 0);
+  }
+  const update = db.prepare('UPDATE people SET score = ? WHERE id = ?');
+  transaction(db, () => {
+    for (const p of people) {
+      const n = readers.get(p.id);
+      if (n !== undefined) save.run(p.id, n);
+      update.run(personScore(p.score, n || 0), p.id);
+    }
+  });
+  log(`readers: ${[...readers.values()].filter((n) => n !== undefined).length} of ${people.length} people`);
+}

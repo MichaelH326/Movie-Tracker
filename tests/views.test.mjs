@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb, upsertTitle } from '../server/db.mjs';
-import { countReaders, popularityOf, suggestable } from '../scripts/ingest/views.mjs';
+import { buildPeople } from '../server/people.mjs';
+import { countPeopleReaders, countReaders, popularityOf, suggestable } from '../scripts/ingest/views.mjs';
 
 test('popularity counts readers as well as Wikipedias', async () => {
   assert.ok(popularityOf(92, 8450) > popularityOf(98, 700), 'Interstellar before The Fox and the Hound');
@@ -22,4 +23,20 @@ test('popularity counts readers as well as Wikipedias', async () => {
   assert.deepEqual(now(), [90, 40, 40]);
   await countReaders(db, { 'movie:Q1': 6000 });
   assert.deepEqual(now(), [90, 40, 40], 'only once');
+});
+
+test('people: someone looked up goes before someone with a few more films', async () => {
+  const db = openDb(':memory:');
+  const film = { type: 'movie', genres: [], year: 2000, popularity: 80 };
+  upsertTitle(db, { ...film, id: 'movie:Q1', title: 'One', director: 'Ann Known' });
+  upsertTitle(db, { ...film, id: 'movie:Q2', title: 'Two', director: 'Bo Busy' });
+  upsertTitle(db, { ...film, id: 'movie:Q3', title: 'Three', director: 'Bo Busy' });
+  const scores = () => Object.fromEntries(db.prepare('SELECT id, score FROM people').all().map((p) => [p.id, p.score]));
+  buildPeople(db);
+  await countPeopleReaders(db, { 'person:ann-known': 8000 });
+  const first = scores();
+  assert.ok(first['person:ann-known'] > first['person:bo-busy']);
+  buildPeople(db);
+  await countPeopleReaders(db);
+  assert.deepEqual(scores(), first, 'the same the next time, from the kept answers');
 });

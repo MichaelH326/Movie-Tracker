@@ -45,7 +45,7 @@ import { movieVoices, showVoices } from './voices.mjs';
 import { showLinks } from './showlinks.mjs';
 import { extendedMovies } from './extended.mjs';
 import { fillFromInfoboxes } from './infobox.mjs';
-import { countReaders } from './views.mjs';
+import { countReaders, countPeopleReaders } from './views.mjs';
 import { wikipediaPosters, removeWikipediaPosters } from './wikiposters.mjs';
 import { log, USER_AGENT } from './http.mjs';
 
@@ -116,6 +116,7 @@ log(`genres: refined for ${refineGenres(db)} movies; subgenres for ${deriveSubge
 log('people:', buildPeople(db));
 // Photos, dates, birthplaces and bios for the most popular people (free sources; resumable).
 if (flag('people')) await enrichPeople(db, { limit: opt('people-limit', 3000), bioLimit: opt('bio-limit', 1500) });
+await countPeopleReaders(db); // after their articles are known
 // Fair-use people images from Wikipedia, for people without a free photo (private deployments; removable).
 if (flag('people-images')) await wikipediaPersonImages(db, { limit: opt('people-limit', 5000) });
 if (flag('remove-people-images')) removeWikipediaPersonImages(db);
