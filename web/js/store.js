@@ -194,6 +194,8 @@ function log(entry, text) {
 export function today(now = new Date()) {
   return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
+/** Can it be watched yet? Some films only have a year. */
+export const isOut = (media, now = today()) => !(media.date > now || media.year > now.slice(0, 4));
 
 /**
  * Create or update an entry. Handles the bookkeeping a tracker should do for you:

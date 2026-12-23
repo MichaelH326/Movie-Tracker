@@ -208,3 +208,10 @@ test('one bad value in a saved title is emptied, and good titles stay as they we
   assert.deepEqual([fixed.score, fixed.progress, fixed.finishedAt, fixed.notes, fixed.media.genres], [100, 0, '', '', []]);
   assert.deepEqual(store.usableEntries('nonsense'), {});
 });
+
+test('a film that comes out later this year isn’t out yet', () => {
+  assert.equal(store.isOut({ date: '2026-12-30', year: 2026 }, '2026-12-23'), false);
+  assert.equal(store.isOut({ date: '2026-12-23', year: 2026 }, '2026-12-23'), true);
+  assert.equal(store.isOut({ year: 2027 }, '2026-12-23'), false);
+  assert.equal(store.isOut({ year: 2026 }, '2026-12-23'), true);
+});

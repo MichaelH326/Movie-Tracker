@@ -1,6 +1,6 @@
 // "Pick for me": one film to watch now, from your own list, by how long you have and what you're in the mood for.
 // When nothing on the list fits, a well-rated one from the catalog that you haven't seen.
-import { getEntries, getEntry, today } from '../store.js';
+import { getEntries, getEntry, today, isOut } from '../store.js';
 import { h, icon, poster, titleHref, runtime, loading } from '../ui.js';
 import { discover, hasServer } from '../api.js';
 import { myPolls } from '../polls.js';
@@ -31,7 +31,7 @@ function fits(m) {
   return (!now.time || (m.runtime && m.runtime <= now.time)) && (!any.length || any.some((x) => g.includes(x))) && !not.some((x) => g.includes(x));
 }
 
-const mine = () => getEntries({ type: 'movie' }).filter((e) => (e.status === 'planning' || e.status === 'watching' || e.status === 'paused') && !(e.media.year > new Date().getFullYear())).map((e) => e.media);
+const mine = () => getEntries({ type: 'movie' }).filter((e) => (e.status === 'planning' || e.status === 'watching' || e.status === 'paused') && isOut(e.media)).map((e) => e.media);
 async function others() {
   const genres = MOODS.find(([k]) => k === now.mood)[2];
   const pages = await Promise.all((genres.length ? genres : ['']).flatMap((genre) => [1, 2, 3].map((page) => discover('movie', { genre, page, sort: 'popularity', status: 'released' }).catch(() => ({ items: [] })))));
