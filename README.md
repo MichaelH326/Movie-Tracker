@@ -149,6 +149,7 @@ Useful options (see `scripts/ingest/index.mjs`):
 ```bash
 npm run ingest -- --movies --from 2020 --to 2027      # refresh recent movies only
 npm run ingest -- --min-sitelinks 6                   # a bigger, less selective movie catalog
+npm run ingest -- --min-sitelinks 5 --read-by 30      # those too, but only if 30 people a day read about them (what the live catalog has)
 npm run ingest -- --shows --min-weight 50 --show-details 3000
 npm run ingest -- --wikipedia                         # fill in missing summaries (resumes)
 npm run ingest -- --posters                           # free posters linked from Wikidata

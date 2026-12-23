@@ -38,6 +38,16 @@ export async function readersOf(articles) {
   }));
 }
 
+/** Leaves out films with fewer than `enough` Wikipedias, unless that many people read about them: Stree 2 has nine of them and 1,500 readers a day. */
+export async function keepRead(films, enough, atLeast) {
+  const few = [...films.values()].filter((f) => f.sitelinks < enough);
+  const asked = few.filter((f) => f.enwiki);
+  const readers = new Map();
+  for (const part of chunk(asked, 50)) for (const [article, n] of await readersOf(part.map((f) => f.enwiki))) readers.set(article, n || 0);
+  for (const f of few) if (!((readers.get(f.enwiki) || 0) >= atLeast)) films.delete(f.qid);
+  log(`readers: ${films.size} films stay; of ${few.length} with few Wikipedias, those with ${atLeast} readers a day`);
+}
+
 /** Popularity already counted this way is remembered, so only titles whose popularity came fresh from their source are done. */
 export function rememberCounted(db) {
   db.exec('CREATE TABLE IF NOT EXISTS counted (id TEXT PRIMARY KEY, popularity REAL NOT NULL)');

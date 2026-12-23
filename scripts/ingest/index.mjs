@@ -45,7 +45,7 @@ import { movieVoices, showVoices } from './voices.mjs';
 import { showLinks } from './showlinks.mjs';
 import { extendedMovies } from './extended.mjs';
 import { fillFromInfoboxes } from './infobox.mjs';
-import { countReaders, countPeopleReaders } from './views.mjs';
+import { countReaders, countPeopleReaders, keepRead } from './views.mjs';
 import { wikipediaPosters, removeWikipediaPosters } from './wikiposters.mjs';
 import { log, USER_AGENT } from './http.mjs';
 
@@ -79,6 +79,7 @@ if (run('movies')) {
   if (films) log(`wikidata: using cached film list (${films.size}); pass --relist to refresh it`);
   else {
     films = await listFilms(listOpts);
+    if (opt('read-by', 0)) await keepRead(films, 12, opt('read-by', 0)); // with --min-sitelinks 5
     await allDates(films);
     if (!customList) saveList(listPath, films);
   }
