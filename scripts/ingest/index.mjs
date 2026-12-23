@@ -32,7 +32,7 @@
 
 import { readFileSync } from 'node:fs';
 import { openDb, rebuildSearch, setMeta, DB_PATH } from '../../server/db.mjs';
-import { listFilms, ingestFilmDetails, saveList, loadList } from './wikidata.mjs';
+import { listFilms, allDates, ingestFilmDetails, saveList, loadList } from './wikidata.mjs';
 import { dirname, join } from 'node:path';
 import { enrichFromWikipedia } from './wikipedia.mjs';
 import { listShows, ingestShows } from './tvmaze.mjs';
@@ -79,6 +79,7 @@ if (run('movies')) {
   if (films) log(`wikidata: using cached film list (${films.size}); pass --relist to refresh it`);
   else {
     films = await listFilms(listOpts);
+    await allDates(films);
     if (!customList) saveList(listPath, films);
   }
   await ingestFilmDetails(db, films, { refresh: flag('refresh') });

@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { openDb } from '../server/db.mjs';
 import { buildPeople } from '../server/people.mjs';
-import { listFilms, allDates, ingestFilmDetails } from './ingest/wikidata.mjs';
+import { listFilms, allDates, firstDate, ingestFilmDetails } from './ingest/wikidata.mjs';
 import { enrichFromWikipedia } from './ingest/wikipedia.mjs';
 import { fillFromInfoboxes } from './ingest/infobox.mjs';
 import { countReaders, countPeopleReaders } from './ingest/views.mjs';
@@ -20,9 +20,10 @@ import { wikipediaPosters } from './ingest/wikiposters.mjs';
 import { refineGenres, deriveSubgenres } from './ingest/genres.mjs';
 import { extendedMovies } from './ingest/extended.mjs';
 import { mediaExtras } from './ingest/extras.mjs';
+import { diedLately } from './ingest/people.mjs';
 import { ingestShows, wholeShow } from './ingest/tvmaze.mjs';
 import { getJSON, log } from './ingest/http.mjs';
-import { COLUMNS, rowsOf, inserts } from './mysql-rows.mjs';
+import { BETWEEN, COLUMNS, esc, rowsOf, inserts, trim } from './mysql-rows.mjs';
 
 const DAYS = 120;      // released this long ago, or later
 const SITELINKS = 4;   // as many Wikipedia languages as the full build asks of new films
@@ -51,6 +52,10 @@ export function* statements(db) {
   for (const [table, cols] of Object.entries(COLUMNS)) yield* inserts(table, cols, rowsOf(db, table), UPDATES[table]);
 }
 
+/** Someone who died isn't "is an American actor" the next day. People who aren't in the catalog match nothing. */
+export const farewells = (people) => people.map((p) =>
+  `UPDATE {P}people SET died = ${esc(p.died)}, description = IFNULL(${esc(p.description)}, description), bio = ${esc(trim(p.bio, 1500))} WHERE qid = ${esc(p.qid)}`);
+
 /** Shows still being made that TVmaze changed something about this week, with their seasons as they are now. */
 async function showsWithNews(db) {
   const changed = await getJSON('https://api.tvmaze.com/updates/shows?since=week');
@@ -70,7 +75,10 @@ async function run(dir) {
   const from = new Date(Date.now() - DAYS * 864e5).toISOString().slice(0, 10);
   const films = await listFilms({ from: Number(from.slice(0, 4)), to: new Date().getFullYear() + 2, minSitelinks: SITELINKS, futureMinSitelinks: SITELINKS });
   await allDates(films);
-  for (const [id, f] of films) if (([...f.dates].sort()[0] || '') < from) films.delete(id);
+  for (const [id, f] of films) {
+    const date = firstDate(f.dates) || '0'; // may be only a year
+    if (date < from.slice(0, date.length)) films.delete(id);
+  }
   if (films.size < FEWEST) throw new Error(`only ${films.size} films found; leaving the catalog as it is`);
   await ingestFilmDetails(db, films);
   await enrichFromWikipedia(db);
@@ -86,7 +94,9 @@ async function run(dir) {
   buildPeople(db);
   await countPeopleReaders(db);
 
-  const sql = [...statements(db)].join('\n--;;\n') + '\n';
+  const died = await diedLately().catch((err) => { log(`people: left as they are (${err.message})`); return []; });
+  log(`people: ${died.length} died lately`);
+  const sql = [...statements(db), ...farewells(died)].join(BETWEEN) + '\n';
   const name = `fresh-${createHash('sha1').update(sql).digest('hex').slice(0, 12)}.sql.gz`;
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });

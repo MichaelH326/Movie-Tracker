@@ -132,6 +132,25 @@ export async function enrichPeople(db, { limit = 3000, bioLimit = 1500 } = {}) {
   log(`people: ${s.q} linked to Wikidata, ${s.ph} with photos, ${s.b} with bios`);
 }
 
+/** People from film and television who died in the last `days`: { qid, died, description, bio }, as their article now has it. */
+export async function diedLately(days = 60) {
+  const since = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10), now = new Date().toISOString().slice(0, 10);
+  const rows = await sparql(`SELECT ?p ?died ?desc ?article WHERE {
+    ?p wdt:P570 ?died. hint:Prior hint:rangeSafe true. FILTER(?died >= "${since}T00:00:00Z"^^xsd:dateTime && ?died <= "${now}T00:00:00Z"^^xsd:dateTime)
+    FILTER EXISTS { VALUES ?job { ${['Q33999', 'Q10800557', 'Q10798782', 'Q2405480', 'Q2526255', 'Q28389', 'Q36834', 'Q3282637', 'Q1323191'].map((q) => 'wd:' + q).join(' ')} } ?p wdt:P106 ?job }
+    ?article schema:about ?p; schema:isPartOf <https://en.wikipedia.org/>.
+    OPTIONAL { ?p schema:description ?desc FILTER(LANG(?desc) = "en") }
+  }`);
+  const people = new Map(rows.map((b) => [val(b, 'p'), { qid: qidOf(val(b, 'p')), died: val(b, 'died').slice(0, 10), description: val(b, 'desc') || null,
+    article: decodeURIComponent(val(b, 'article').replace('https://en.wikipedia.org/wiki/', '')).replace(/_/g, ' ') }]));
+  for (const part of chunk([...people.values()], 20)) {
+    const found = await summariesOf(part.map((p) => p.article));
+    for (const p of part) p.bio = found.get(p.article)?.overview || null;
+  }
+  // Only once the article says so too: a date alone may be someone's joke.
+  return [...people.values()].filter((p) => p.bio?.match(/ (is|was) /)?.[1] === 'was');
+}
+
 /**
  * Wikipedia images for people who have no free photo (private / fair-use deployments). Uses the public API
  * (pilicense=any), 50 people per request; stores only the link, labelled as a copyrighted image.

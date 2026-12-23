@@ -68,14 +68,29 @@ export async function listFilms({ from, to, minSitelinks, futureMinSitelinks }) 
   return films;
 }
 
-/** A list that starts at a certain year only has dates from then on, so a film that's back in cinemas looks new. This gives each film all its dates. */
+/**
+ * All the dates each film came out, as exact as they're known: Wikidata gives "1982" as January 1, 1982. Also, a list that
+ * starts at a certain year only has dates from then on, so there a film that's back in cinemas looks new.
+ */
 export async function allDates(films) {
   for (const part of chunk([...films.keys()], 300)) {
-    for (const b of await sparql(`SELECT ?film ?date WHERE { ${values(part)} ?film wdt:P577 ?date }`)) {
-      const date = val(b, 'date')?.slice(0, 10);
-      if (/^\d{4}-/.test(date)) films.get(qid(val(b, 'film'))).dates.add(date);
+    const found = new Map();
+    for (const b of await sparql(`SELECT ?film ?date ?exact WHERE { ${values(part)}
+      ?film p:P577 ?st. ?st a wikibase:BestRank; psv:P577 [ wikibase:timeValue ?date; wikibase:timePrecision ?exact ] }`)) {
+      const date = val(b, 'date'), exact = Number(val(b, 'exact'));
+      if (!/^\d{4}-/.test(date || '') || exact < 9) continue; // a decade says too little
+      const id = qid(val(b, 'film'));
+      if (!found.has(id)) found.set(id, new Set());
+      found.get(id).add(date.slice(0, exact >= 11 ? 10 : exact === 10 ? 7 : 4));
     }
+    for (const [id, dates] of found) films.get(id).dates = dates;
   }
+}
+
+/** When a film first came out: the first day known in its first year, or else the month, or only the year. */
+export function firstDate(dates) {
+  const sorted = [...dates].sort((a, b) => a.slice(0, 4).localeCompare(b.slice(0, 4)) || b.length - a.length || a.localeCompare(b));
+  return sorted[0] || null;
 }
 
 // English label, falling back to the language-neutral "mul" label Wikidata now uses for many names.
@@ -172,7 +187,7 @@ export async function ingestFilmDetails(db, films, { batch = 100, refresh = fals
         const rows = B[id] || [];
         const title = rows.map((b) => val(b, 'label')).find(Boolean)?.replace(/ \((\d{4} )?film( series)?\)$/i, ''); // some labels are article names
         if (!title) continue; // no English/multilingual label: skip rather than show a QID
-        const date = [...f.dates].sort()[0] || null;
+        const date = firstDate(f.dates);
         const rawGenres = [...new Set(rows.map((b) => val(b, 'g')).filter(Boolean).map((g) => genreLabels.get(qid(g))).filter(Boolean))];
         const awardCount = Number(val(A[id]?.[0] || {}, 'n')) || 0;
         const castMap = new Map();

@@ -3,10 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb, upsertTitle, recordSource } from '../server/db.mjs';
 import { buildPeople } from '../server/people.mjs';
-import { statements, UPDATES } from '../scripts/fresh.mjs';
+import { farewells, statements, UPDATES } from '../scripts/fresh.mjs';
 import { eachTitle } from '../scripts/fill-summaries.mjs';
 import { COLUMNS, inserts, rowsOf } from '../scripts/mysql-rows.mjs';
-import { allDates } from '../scripts/ingest/wikidata.mjs';
+import { allDates, firstDate } from '../scripts/ingest/wikidata.mjs';
 
 test('a new film goes in whole, and one that is there already keeps what this one doesn’t have', () => {
   const db = openDb(':memory:');
@@ -25,11 +25,23 @@ test('a new film goes in whole, and one that is there already keeps what this on
 });
 
 test('a film back in cinemas keeps its first release', async (t) => {
-  const row = (date) => ({ film: { value: 'http://www.wikidata.org/entity/Q23781155' }, date: { value: `${date}T00:00:00Z` } });
+  const row = (date, exact = 11) => ({ film: { value: 'http://www.wikidata.org/entity/Q23781155' }, date: { value: `${date}T00:00:00Z` }, exact: { value: String(exact) } });
   t.mock.method(globalThis, 'fetch', async () => Response.json({ results: { bindings: [row('2019-04-24'), row('2026-09-24')] } }));
   const films = new Map([['Q23781155', { dates: new Set(['2026-09-24']) }]]);
   await allDates(films);
-  assert.equal([...films.get('Q23781155').dates].sort()[0], '2019-04-24');
+  assert.equal(firstDate(films.get('Q23781155').dates), '2019-04-24');
+
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ results: { bindings: [row('1982-01-01', 9), row('1982-09-01', 10), row('1982-06-25'), row('1990-01-01')] } }));
+  await allDates(films);
+  assert.equal(firstDate(films.get('Q23781155').dates), '1982-06-25', 'not January 1, which only stands for the year');
+  assert.equal(firstDate(['1982', '1982-09', '1983-01-04']), '1982-09');
+  assert.equal(firstDate(['1982']), '1982');
+  assert.equal(firstDate([]), null);
+});
+
+test('someone who died: their dates and biography, and nobody else’s', () => {
+  assert.deepEqual(farewells([{ qid: 'Q1', died: '2026-12-01', description: null, bio: "Ann O'Dea was an actor." }]),
+    ["UPDATE {P}people SET died = '2026-12-01', description = IFNULL(NULL, description), bio = 'Ann O\\'Dea was an actor.' WHERE qid = 'Q1'"]);
 });
 
 test('a missing summary is filled in, and nothing else in the file changes', () => {
