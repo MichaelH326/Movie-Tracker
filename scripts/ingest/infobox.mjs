@@ -1,4 +1,4 @@
-// From the box beside a film's Wikipedia article: its poster where Wikidata has none, and its running time. Wikidata often
+// From the box beside a film's Wikipedia article: its poster, actors, director and release day where Wikidata has none, and its running time. Wikidata often
 // has the longest cut of a film, or one of a film nobody checked: The Return of the King as 263 minutes instead of 201.
 import { transaction, recordSource } from '../../server/db.mjs';
 import { getJSON, chunk, log } from './http.mjs';
@@ -22,7 +22,41 @@ export function minutesIn(text) {
   return n >= 1 && n <= 900 ? n : 0;
 }
 
-/** Article → { runtime, image } from its infobox. */
+/** Names from "{{Plainlist|\n* [[Ben Kingsley]]\n* [[Sam Rockwell|S. Rockwell]]}}", "{{ubl|A|B}}" or "A<br />B". Anything that doesn't look like a name is left out. */
+export function namesIn(text) {
+  return [...new Set(text.replace(/<ref[^>]*\/>|<ref.*?<\/ref>|<!--.*?-->/gs, '').replace(/&nbsp;/g, ' ')
+    .replace(/\[\[(?:[^\]|]*\|)?([^\]|]*)\]\]/g, '$1')
+    .replace(/\{\{\s*(?:plain ?list|unbulleted ?list|ubl|flat ?list|hlist|nowrap|small|cast listing|indented plainlist)\s*\|/gi, '\n').replace(/\{\{.*?\}\}/g, '').replace(/\}\}/g, '\n')
+    .split(/\n|<br\s*\/?>|\||(?:^|\s)\*+/im).map((n) => n.replace(/<[^>]+>|'''?/g, '').replace(/\s*\([^)]*\)?\s*$/, '').trim())
+    .filter((n) => /^\p{Lu}[\p{L}\p{M}.’' -]{1,40}$/u.test(n) && n.split(' ').length <= 5))];
+}
+
+/** The earliest day in "{{Film date|1982|6|25|United States}}" or "{{Start date|...}}", as 1982-06-25. Empty without one. */
+export function dayIn(text) {
+  const days = [];
+  for (const [, inside] of text.matchAll(/\{\{\s*(?:film|start|release|movie)[ _]?dates?\s*\|([^{}]*(?:\{\{[^{}]*\}\}[^{}]*)*)\}\}/gi)) {
+    const parts = inside.split('|').map((x) => x.trim());
+    parts.forEach((y, i) => {
+      const m = Number(parts[i + 1]), d = Number(parts[i + 2]);
+      if (/^(18|19|20)\d\d$/.test(y) && m >= 1 && m <= 12 && d >= 1 && d <= 31) days.push(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+    });
+  }
+  return days.sort()[0] || '';
+}
+
+/** The year an article gives a film in its first sentence: "My Left Foot is a 1989 biographical film". 0 without one. */
+export const yearSaid = (overview) => Number((overview || '').slice(0, 260).match(/\b(?:is|was) an? (?:upcoming )?((?:18|19|20)\d\d)\b/)?.[1] || 0);
+
+/** When a film came out: { date, year } going by its article, or null if what we have can stay. */
+export function settled({ date, year }, said, released) {
+  const of = (d) => Number(d.slice(0, 4));
+  if (said && said !== year) return { year: said, date: released && of(released) === said ? released : date && of(date) === said ? date : String(said) };
+  // Only a year or a month known: the day. A year right beside ours is the same release, better known.
+  if (!released || !date || date.length > 7 || (said && of(released) !== said)) return null;
+  return released.startsWith(date) || Math.abs(of(released) - of(date)) === 1 ? { year: of(released), date: released } : null;
+}
+
+/** Article → { runtime, image, starring, directors, released } from its infobox. */
 export async function boxesOf(articles) {
   const params = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', redirects: '1', prop: 'revisions', rvprop: 'content', rvslots: 'main', rvsection: '0', titles: articles.join('|') });
   const { query } = await getJSON(`${API}?${params}`, { retries: 6 });
@@ -32,9 +66,10 @@ export async function boxesOf(articles) {
     let name = article;
     for (let i = 0; led.has(name) && i < 3; i++) name = led.get(name);
     const text = texts.get(name) || '', box = text.slice(Math.max(0, text.search(/\{\{\s*Infobox (film|television|short)/i)));
-    if (!/^\{\{\s*Infobox/i.test(box)) return [article, { runtime: 0, image: '' }];
+    if (!/^\{\{\s*Infobox/i.test(box)) return [article, { runtime: 0, image: '', starring: [], directors: [], released: '' }];
     const image = field(box, 'image').replace(/<!--.*?-->/gs, '').replace(/^\[\[|\]\]$/g, '').replace(/^(File|Image):/i, '').split('|')[0].trim();
-    return [article, { runtime: minutesIn(field(box, 'runtime')), image: /\.(jpe?g|png|webp)$/i.test(image) ? image[0].toUpperCase() + image.slice(1).replace(/_/g, ' ') : '' }];
+    return [article, { runtime: minutesIn(field(box, 'runtime')), image: /\.(jpe?g|png|webp)$/i.test(image) ? image[0].toUpperCase() + image.slice(1).replace(/_/g, ' ') : '',
+      starring: namesIn(field(box, 'starring')), directors: namesIn(field(box, 'directors?')), released: dayIn(field(box, 'released')) }];
   }));
 }
 
@@ -50,9 +85,10 @@ const likely = (now, before) => !before || (now / before >= 0.5 && now / before 
 
 /** Posters are the part people may not want (see wikiposters.mjs): `posters: false` leaves them alone. `known`: boxes read before, by id. */
 export async function fillFromInfoboxes(db, { posters: wanted = true, known = {} } = {}) {
-  const films = db.prepare("SELECT id, enwiki, runtime, poster FROM titles WHERE type = 'movie' AND enwiki IS NOT NULL ORDER BY popularity DESC").all();
-  const time = db.prepare('UPDATE titles SET runtime = ? WHERE id = ?'), poster = db.prepare('UPDATE titles SET poster = ?, poster_credit = ? WHERE id = ?');
-  let times = 0, posters = 0;
+  const films = db.prepare("SELECT id, enwiki, overview, year, date, runtime, poster, director, genres, NULLIF(cast_json, '[]') AS cast FROM titles WHERE type = 'movie' AND enwiki IS NOT NULL ORDER BY popularity DESC").all();
+  const time = db.prepare('UPDATE titles SET runtime = ? WHERE id = ?'), poster = db.prepare('UPDATE titles SET poster = ?, poster_credit = ? WHERE id = ?'),
+    cast = db.prepare('UPDATE titles SET cast_json = ? WHERE id = ?'), director = db.prepare('UPDATE titles SET director = ? WHERE id = ?'), day = db.prepare('UPDATE titles SET date = ?, year = ? WHERE id = ?');
+  let times = 0, posters = 0, people = 0, days = 0;
   for (const part of chunk(films, 50)) {
     const ask = part.filter((f) => !known[f.id] || (wanted && !f.poster)).map((f) => f.enwiki);
     const boxes = ask.length ? await boxesOf(ask) : new Map();
@@ -61,8 +97,16 @@ export async function fillFromInfoboxes(db, { posters: wanted = true, known = {}
     const pictures = files.length ? await picturesOf(files) : new Map();
     transaction(db, () => {
       for (const f of part) {
-        const { runtime, image } = boxes.get(f.enwiki), src = pictures.get(image);
+        const { runtime, image, starring = [], directors = [], released = '' } = boxes.get(f.enwiki), src = pictures.get(image);
         if (runtime && runtime !== f.runtime && likely(runtime, f.runtime)) { time.run(runtime, f.id); times++; }
+        const when = settled(f, yearSaid(f.overview), released);
+        if (when) { day.run(when.date, when.year, f.id); days++; }
+        if (!f.cast && starring.length) {
+          const voice = /Animation/.test(f.genres || '');
+          cast.run(JSON.stringify(starring.slice(0, 12).map((name) => ({ name, character: '', ...(voice ? { voice } : {}) }))), f.id);
+          people++;
+        }
+        if (!f.director && directors.length) { director.run(directors.join(', '), f.id); people++; }
         if (!f.poster && src) {
           poster.run(src, /\/wikipedia\/commons\//.test(src) ? 'Via Wikimedia Commons' : '© its copyright holder · via Wikipedia', f.id);
           recordSource(db, f.id, 'wikiposter', image, `https://en.wikipedia.org/wiki/File:${encodeURIComponent(image)}`);
@@ -71,5 +115,5 @@ export async function fillFromInfoboxes(db, { posters: wanted = true, known = {}
       }
     });
   }
-  log(`infoboxes: ${times} running times and ${posters} posters for ${films.length} films`);
+  log(`infoboxes: ${times} running times, ${posters} posters and ${people} casts or directors, ${days} release dates for ${films.length} films`);
 }
