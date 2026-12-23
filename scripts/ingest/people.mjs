@@ -31,13 +31,13 @@ const JOBS = ['P161', 'P57', 'P58', 'P162', 'P86', 'P725', 'P344', 'P1040', 'P14
 /** Step 1: find Wikidata ids for the top people through their most popular films. */
 async function matchIds(db, people) {
   const top = db.prepare(`SELECT t.wikidata_id AS film FROM credits c JOIN titles t ON t.id = c.title_id
-    WHERE c.person_id = ? AND t.wikidata_id IS NOT NULL ORDER BY t.popularity DESC LIMIT 2`);
+    WHERE c.person_id = ? AND t.wikidata_id IS NOT NULL ORDER BY t.popularity DESC LIMIT ?`);
   // Someone with a better known namesake has the number in the id already.
   const found = new Map(people.filter((p) => /-q\d+$/.test(p.id)).map((p) => [p.id, p.id.slice(p.id.lastIndexOf('-') + 1).toUpperCase()]));
   for (const part of chunk(people, 100)) {
     // By name first, which the query service finds at once, and then only those who worked on the film.
     const rows = await robust((some) => `SELECT DISTINCT ?p ?name WHERE { hint:Query hint:optimizer "None".
-      VALUES (?name ?film) { ${some.flatMap((p) => top.all(p.id).flatMap(({ film }) => ['en', 'mul'].map((l) => `(${JSON.stringify(p.name)}@${l} wd:${film})`))).join(' ')} }
+      VALUES (?name ?film) { ${some.flatMap((p) => top.all(p.id, 2).flatMap(({ film }) => ['en', 'mul'].map((l) => `(${JSON.stringify(p.name)}@${l} wd:${film})`))).join(' ')} }
       ?p rdfs:label ?name.
       ?film ${JOBS.map((x) => 'wdt:' + x).join('|')} ?p.
     }`, part, 'ids');
@@ -46,7 +46,7 @@ async function matchIds(db, people) {
   }
   // The rest are written another way there ("Lee Min-ho", "Yuki Kaji"), or presented or created the show: everyone who
   // worked on their best known titles is asked for, and compared as Kinora writes names in addresses.
-  const rest = people.filter((p) => !found.has(p.id)), about = new Map(rest.map((p) => [p.id, top.all(p.id).map((x) => x.film)]));
+  const rest = people.filter((p) => !found.has(p.id)), about = new Map(rest.map((p) => [p.id, top.all(p.id, 5).map((x) => x.film)]));
   for (const part of chunk([...new Set([...about.values()].flat())], 25)) {
     const rows = await robust((some) => `SELECT DISTINCT ?film ?p ?name WHERE { VALUES ?film { ${some.map((q) => `wd:${q}`).join(' ')} }
       ?film ${[...JOBS, 'P170', 'P371'].map((x) => `wdt:${x}`).join('|')} ?p. ?p rdfs:label ?name FILTER(LANG(?name) IN ("en", "mul")) }`, part, 'other spellings');
