@@ -23,8 +23,8 @@ for (const b of [...members, ...parts]) {
 
 // ---------- tidying ----------
 const RENAME = { Q26214973: 'Middle-earth', Q2532722: 'Barbie', Q868683: 'Bourne', Q652599: 'Twilight', Q2111133: 'Batman (all films)', Q18914861: 'Batman (1989–1997)',
-  Q125153227: 'Super Mario', Q136555700: 'DC Universe', Q123436631: 'The Butterfly Effect', Q6807857: 'Meet the Parents' };
-const NOT_A_SERIES = /^list of (?!Barbie)|^production of|\bOur Series\b|feature films?$|Original Movies$|\bPhase (One|Two|Three|Four|Five|Six)\b|\b(Infinity|Multiverse) Saga\b|comedies$|spin-offs?$|westerns with|^Baltimore Films$|\bproductions?$/i;
+  Q125153227: 'Super Mario', Q136555700: 'DC Universe', Q123436631: 'The Butterfly Effect', Q6807857: 'Meet the Parents', Q61045558: 'Godzilla (anime)', Q65996315: 'The Amazing Spider-Man (1977–1981)' };
+const NOT_A_SERIES = /^list of (?!Barbie)|^production of|\bOur Series\b|feature films?$|Original Movies$|\bPhase (One|Two|Three|Four|Five|Six)\b|\b(Infinity|Multiverse) Saga\b|comedies$|spin-offs?$|westerns with|^Baltimore Films$|^Warner Bros\. Animation|\bproductions?$/i;
 const tidy = (name) => (name === 'The Divergent Series' ? 'Divergent' : name).replace(/^(\S.*?) in film$/, '$1').replace(/\s+\(?(film series|film franchise|films|franchise|series)\)?$/i, '').trim();
 
 let list = [...series].map(([id, set]) => ({ id, raw: names.get(id) || '', set }))
