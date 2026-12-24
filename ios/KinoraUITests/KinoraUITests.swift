@@ -103,6 +103,24 @@ final class KinoraUITests: XCTestCase {
         }
     }
 
+    func testLinks() {
+        app.launch()
+        if page.buttons["Continue without an account"].waitForExistence(timeout: 30) { page.buttons["Continue without an account"].tap() }
+        for (n, link) in ["https://www.tiktok.com/@thewatchedlist/video/7403054631699500319", "https://www.tiktok.com/@cinemacouncil/video/7563180251954597138", "https://www.facebook.com/LooperMoviesTV/videos/944834232530884/", "https://www.facebook.com/reel/1195289147628387", "https://www.instagram.com/reel/Chunk8-jurw/", "https://www.instagram.com/p/aye83DjauH/"].enumerated() {
+            tap(page.links["Search"], wait: 20)
+            tap(page.links["From a video"])
+            let field = page.textFields.firstMatch
+            XCTAssert(field.waitForExistence(timeout: 10))
+            field.tap()
+            if let old = field.value as? String, old.hasPrefix("http") { field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
+            field.typeText(link + "\n")
+            sleep(4)
+            _ = page.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Reading' OR label BEGINSWITH 'Looking'")).firstMatch.waitForNonExistence(timeout: 90)
+            sleep(3)
+            picture("link-\(n)")
+        }
+    }
+
     private func openLibrary() {
         tap(page.links["Library"], wait: 30)
         tap(page.descendants(matching: .any)["Watched"])

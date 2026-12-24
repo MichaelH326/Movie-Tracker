@@ -53,6 +53,7 @@ jobs:
         run: |
           mkdir -p build/out/pictures
           xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/out/pictures > /dev/null || true
+          cp /tmp/clip* build/out/pictures/ || true
           cd build/out && zip -qry pictures.zip pictures
           gh release view iphone-app > /dev/null 2>&1 || gh release create iphone-app --draft --title "iPhone app" \
             --notes "The latest build of the app, unsigned, and pictures from its test. Made by .github/workflows/ios.yml. Keep it a draft."

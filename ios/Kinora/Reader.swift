@@ -56,6 +56,7 @@ final class Reader: NSObject, PHPickerViewControllerDelegate {
         let data: LPLinkMetadata
         do { data = try await provider.startFetchingMetadata(for: url) } catch {
             let cause = ((error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError)?.code
+            Bridge.note("preview error \(error)")
             throw cause == NSURLErrorNotConnectedToInternet ? Problem.offline : Problem.unreadable
         }
         var lines: [String] = []
@@ -97,6 +98,8 @@ final class Reader: NSObject, PHPickerViewControllerDelegate {
             try await Task.sleep(nanoseconds: 500_000_000)
             length = (try? await web.callAsyncJavaScript(Self.findVideo, contentWorld: .defaultClient) as? Double) ?? 0
         }
+        Bridge.note("page \(web.url?.absoluteString ?? "-") length \(length) " + ((try? await web.evaluateJavaScript("document.title+' | '+document.querySelectorAll('video').length+' videos '+document.querySelectorAll('iframe').length+' iframes '+[...document.querySelectorAll('video')].map(v=>v.readyState+' '+v.duration+' '+(v.error&&v.error.message)+' '+(v.currentSrc||'').slice(0,60)).join()") as? String) ?? "?"))
+        if let png = try? await web.takeSnapshot(configuration: nil).pngData() { try? png.write(to: URL(fileURLWithPath: "/tmp/clip-\(Int(Date().timeIntervalSince1970)).png")) }
         let caption = (try? await web.evaluateJavaScript("document.body.innerText") as? String) ?? ""
         var lines: [String] = []
         if length > 0 {
