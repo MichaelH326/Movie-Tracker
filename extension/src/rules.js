@@ -2,17 +2,16 @@
 // changed by hand: dates, the activity feed and finishing a show at its last episode all work as they do in Kinora.
 
 export const LONG = 18 * 60;      // seconds: shorter videos are clips, trailers and ads
-export const FEATURE = 40 * 60;   // from here on it's asked about as soon as it has loaded, playing or not
 const ASK_AFTER = 30;             // shorter ones: seconds of real playing before asking
 const ASK_BLIND_AFTER = 75;       // and without a guess: many players show the name only now and then
 /** Where most videos are people's own, and a video called "Paris" is hardly ever the film. */
 export const CLIP_SITES = /(^|\.)(youtube|vimeo|dailymotion|twitch|facebook|instagram|tiktok|x|twitter|reddit)\.com$/;
 const SEEN_ENOUGH = 0.2;          // how much has to have really played before the end counts as finishing
 
-/** Time to find out what this is? */
-export const timeToLook = ({ of, played }) => of >= FEATURE || played >= ASK_AFTER;
+/** Time to find out what this is? From limit on (minutes, in Settings) as soon as it has loaded. */
+export const timeToLook = ({ of, played }, { limit, shorter }) => of >= limit * 60 || (shorter && played >= ASK_AFTER);
 /** And to ask without a guess? heard: how often the page has told about it; the name can come a little after the video. */
-export const timeToAskBlind = ({ host, of, played, heard }) => (of >= FEATURE ? heard > 1 : played >= ASK_BLIND_AFTER && of >= LONG && !CLIP_SITES.test(host));
+export const timeToAskBlind = ({ host, of, played, heard }, { limit }) => (of >= limit * 60 ? heard > 1 : played >= ASK_BLIND_AFTER && of >= LONG && !CLIP_SITES.test(host));
 
 /** Whether this is the end: into the credits when they stop or leave, or nearly at the last second while it plays. */
 export function atTheEnd({ at, of, state }) {
@@ -45,19 +44,19 @@ export function nextEpisode(media, progress) {
  * Writes down where someone is, or that they finished. store: store.js. n: episodeNumber().
  * Status only ever moves forward: a film you've seen stays Watched while you see it again, and counts once more at the end.
  */
-export function applyWatch(store, { media, n = 0, s = 0, e = 0, at = 0, of = 0, finished = false, now = Date.now() }) {
+export function applyWatch(store, { media, n = 0, s = 0, e = 0, at = 0, of = 0, finished = false, link = '', now = Date.now() }) {
   const prev = store.getEntry(media.id);
   const resume = { at: Math.round(at), of: Math.round(of), when: now, ...(e ? { s, e } : {}) };
-  const seen = prev?.status === 'completed';
+  const seen = prev?.status === 'completed', on = link ? { link } : {};
   if (media.type === 'movie') {
-    if (!finished) { if (!seen) store.saveEntry(media, { status: 'watching', resume }); }
+    if (!finished) { if (!seen) store.saveEntry(media, { status: 'watching', resume, ...on }); }
     else if (!seen) store.saveEntry(media, { status: 'completed', resume: undefined });
     else if (prev.finishedAt !== store.today()) store.saveEntry(media, { rewatches: (prev.rewatches || 0) + 1, finishedAt: store.today() });
   } else {
     const done = prev?.progress || 0, total = media.episodes || prev?.media.episodes || 0;
     if (n && n <= done) return prev; // an episode they've already seen
     if (seen && total && done >= total && !(n > total)) return prev;
-    const patch = { status: 'watching', ...(seen ? { finishedAt: '' } : {}) };
+    const patch = { status: 'watching', ...on, ...(seen ? { finishedAt: '' } : {}) };
     // Episodes are watched in order, as on a show's own page: being in the ninth means eight are behind them.
     store.saveEntry(media, finished ? { ...patch, progress: n || done + 1, resume: undefined } : { ...patch, progress: Math.max(done, n - 1), resume });
   }
@@ -83,6 +82,19 @@ export function newEpisodes(before, shows) {
     const isNew = !caught && Boolean(was && ((was.caught && out > was.out) || was.isNew));
     return [id, { out, caught, isNew, told: isNew && Boolean(was.told) && out <= was.out }];
   }));
+}
+
+const DAY = 864e5, REMIND_AGAIN = 7 * DAY, REMIND_MOST = 3;
+/**
+ * What to remind someone to finish, or null. list: [{ id, since }], what they started, latest first, with when they last
+ * watched. before: { [id]: { since, at, n } }, what they were reminded of. Three times at most, a week apart, and from the
+ * start again once they've gone on with it.
+ */
+export function toRemind(list, before, days, now = Date.now()) {
+  return list.find(({ id, since }) => {
+    const was = before[id]?.since === since ? before[id] : null;
+    return now - since >= days * DAY && now - since < 120 * DAY && (!was || (was.n < REMIND_MOST && now - was.at >= REMIND_AGAIN));
+  }) || null;
 }
 
 /** Puts a title back exactly as it was before(), or takes it out if it wasn't there. */

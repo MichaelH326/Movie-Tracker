@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kinora",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Notices the movies and shows you watch, asks what they are, and keeps your Kinora library up to date.",
   "minimum_chrome_version": "116",
   "action": {
@@ -10,8 +10,9 @@
     "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" }
   },
   "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
   "background": { "service_worker": "background.js", "type": "module" },
-  "permissions": ["alarms", "contextMenus", "offscreen", "storage"],
+  "permissions": ["alarms", "contextMenus", "notifications", "offscreen", "storage"],
   "host_permissions": ["https://kinora.xo.je/*"],
   "content_scripts": [
     { "matches": ["http://*/*", "https://*/*"], "exclude_matches": ["https://kinora.xo.je/*"], "js": ["watch.js"], "all_frames": true, "match_origin_as_fallback": true, "run_at": "document_idle" },

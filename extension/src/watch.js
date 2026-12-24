@@ -1,7 +1,8 @@
 // Runs on every page (and in the frames players live in): notices a long video, and tells
 // background.js what the page says about it and how far in it is. Nothing leaves the page until a video of feature length
 // has loaded or a shorter one has played for a while; background.js decides what to do then. It also shows Kinora's card.
-import { LONG, FEATURE } from './rules.js';
+import { LONG } from './rules.js';
+import { DEFAULTS, prefs } from './prefs.js';
 import { videoKey } from './clues.js';
 
 const LOOK = 2000;     // how often to look for a playing video and follow it
@@ -9,6 +10,11 @@ const DIG = 10000;     // how often, at most, to look inside closed-off parts of
 const REPORT = 10000;  // how often to say how far in it is
 const RETELL = 6;      // how often to tell about a video that hasn't started: its name may come after it
 const top = window === window.top;
+
+let set = DEFAULTS;
+const readSettings = () => prefs().then((p) => { set = p; }).catch(() => {});
+readSettings();
+chrome.storage.onChanged.addListener((changes) => { if (Object.keys(changes).some((k) => k in DEFAULTS)) readSettings(); });
 
 // The name as players show it. These change when a site is redesigned; the page's title and data are read as well.
 const PLAYER = {
@@ -108,7 +114,7 @@ const lengthOf = (v) => (v === video && bar.of) || v.duration;
 const long = (v) => Number.isFinite(lengthOf(v)) && lengthOf(v) >= LONG; // a live stream has no end
 const watchable = (v) => long(v) && !(v.muted && v.loop) && area(v) > 200 * 110;
 /** Long enough to ask about before it plays. Not the previews that play under the mouse on YouTube's own lists. */
-const loaded = (v) => long(v) && lengthOf(v) >= FEATURE && (!/(^|\.)youtube\.com$/.test(location.hostname) || /^\/(watch|embed|live)/.test(location.pathname));
+const loaded = (v) => long(v) && lengthOf(v) >= set.limit * 60 && (!/(^|\.)youtube\.com$/.test(location.hostname) || /^\/(watch|embed|live)/.test(location.pathname));
 const barred = (v) => location.hostname.includes('disneyplus.com') && Boolean(document.querySelector('progress-bar')) && area(v) > 200 * 110; // its length is on the bar
 const playing = (v) => !v.paused && !v.ended && v.readyState > 2;
 
@@ -172,7 +178,8 @@ function open() {
   frame.src = url;
   frame.title = 'Kinora';
   frame.popover = 'manual'; // above everything the page has, whatever its layers
-  frame.style.cssText = ['all:initial', 'display:block', 'position:fixed', 'inset:16px 16px auto auto', 'width:360px', 'max-width:calc(100vw - 32px)', 'height:0', 'border:0', 'border-radius:14px',
+  const [down, across] = set.corner.split(' ');
+  frame.style.cssText = ['all:initial', 'display:block', 'position:fixed', `inset:${down === 'top' ? '16px' : 'auto'} ${across === 'right' ? '16px' : 'auto'} ${down === 'top' ? 'auto' : '16px'} ${across === 'right' ? 'auto' : '16px'}`, 'width:360px', 'max-width:calc(100vw - 32px)', 'height:0', 'border:0', 'border-radius:14px',
     'box-shadow:0 12px 40px rgb(0 0 0 / .5)', 'z-index:2147483647', 'color-scheme:normal', 'background:transparent', 'overflow:hidden'].map((x) => `${x}!important`).join(';');
   into.append(frame);
   try { frame.showPopover(); } catch { /* it still shows, in the page's own layers */ }

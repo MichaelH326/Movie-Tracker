@@ -136,3 +136,15 @@ export function isPublic(key) {
   const [, host, rest] = key.match(/^([^/]*)\/(.*)$/s) || [];
   return Boolean(rest) && /^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/i.test(host) && !/\.(local|localhost|lan|home|internal|intranet|corp|test|arpa|ts\.net)$/i.test(host); // so no addresses in numbers and no ports either
 }
+
+const SECRET = /token|auth|session|sig(nature)?$|passw|secret|api_?key|jwt|credential|^sid$/i;
+/** The address to come back to, without what might let someone else in: it's saved in the library, which syncs. '' for none. */
+export function cleanLink(href) {
+  let u;
+  try { u = new URL(href); } catch { return ''; }
+  if (!/^https?:$/.test(u.protocol)) return '';
+  u.username = u.password = '';
+  for (const k of [...u.searchParams.keys()]) if (SECRET.test(k)) u.searchParams.delete(k);
+  if (/[?&]/.test(u.hash)) u.hash = u.hash.replace(/([?&])([^=&]*)=[^&]*/g, (all, mark, k) => (SECRET.test(k) ? mark : all)).replace(/([?&])&+/g, '$1').replace(/[?&]$/, '');
+  return u.href.length <= 1000 ? u.href : '';
+}

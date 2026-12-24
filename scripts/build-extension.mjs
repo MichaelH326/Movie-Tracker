@@ -13,11 +13,11 @@ await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 
 const options = { bundle: true, outdir: out, target: ['chrome116'], legalComments: 'none', logLevel: 'warning', define: { __SITE__: JSON.stringify(site) } };
-await build({ ...options, format: 'esm', entryPoints: ['background', 'card', 'popup'].map((x) => `extension/src/${x}.js`) });
+await build({ ...options, format: 'esm', entryPoints: ['background', 'card', 'popup', 'options'].map((x) => `extension/src/${x}.js`) });
 // Scripts that run in pages, and before a page is ready, can't be modules.
 await build({ ...options, format: 'iife', entryPoints: ['watch', 'bridge', 'imdb', 'frame'].map((x) => `extension/src/${x}.js`), logOverride: { 'empty-import-meta': 'silent' } });
 
-for (const f of ['card.html', 'popup.html', 'frame.html', 'ask.css', 'popup.css', 'imdb.css', 'icons']) await cp(`extension/${f}`, `${out}/${f}`, { recursive: true });
+for (const f of ['card.html', 'popup.html', 'options.html', 'frame.html', 'ask.css', 'popup.css', 'options.css', 'imdb.css', 'icons']) await cp(`extension/${f}`, `${out}/${f}`, { recursive: true });
 await cp('web/css', `${out}/css`, { recursive: true });
 await cp('web/fonts', `${out}/fonts`, { recursive: true });
 const manifest = await readFile('extension/manifest.json', 'utf8');

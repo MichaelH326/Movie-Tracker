@@ -1,6 +1,6 @@
 // The toolbar popup: what's playing in this tab, a search to add things, and what you're in the middle of. It shows the
 // library on kinora.xo.je, the same one as the site.
-import { STATUSES, statusLabel, caughtUp, episodesOut } from '../../web/js/store.js';
+import { STATUSES, statusLabel, caughtUp, episodesOut, isLink } from '../../web/js/store.js';
 import { h, poster, metaLine } from '../../web/js/ui.js';
 import { askView, kinora, clock } from './ask.js';
 
@@ -16,7 +16,7 @@ document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
 const { videos = {} } = await chrome.storage.local.get('videos');
 const pageOf = (id) => Object.values(videos).findLast((v) => v.media?.id === id && /^https?:/.test(v.href || ''))?.href;
 function goOn(e) {
-  const href = e.resume && pageOf(e.id);
+  const href = pageOf(e.id) || (isLink(e.link) && e.link);
   return href && href !== tab?.url && h('button.link', { type: 'button', title: new URL(href).host, onclick: () => { chrome.tabs.create({ url: href }); window.close(); } }, 'Continue');
 }
 
@@ -69,13 +69,7 @@ async function runSearch() {
   } catch (err) { if (t === token) say(err.message); }
 }
 
-/** Two switches, kept in this browser. */
-const kept = await chrome.storage.local.get(['auto', 'share']);
-const option = (key, or, label, desc) => h('label.p-option', h('span', h('strong', label), h('span.muted.small', desc)),
-  h('span.switch', h('input', { type: 'checkbox', role: 'switch', checked: kept[key] ?? or, onchange: (e) => chrome.storage.local.set({ [key]: e.target.checked }) }), h('span.knob')));
-document.getElementById('options').append(
-  option('auto', false, 'Track without asking', 'When the title, the length and the year or episode all match. You can still undo it.'),
-  option('share', true, 'Recognize videos together', 'Uses what others confirmed, and adds what you confirm and watch. Never your name or the address.'));
+document.getElementById('settings').addEventListener('click', () => { chrome.runtime.openOptionsPage(); window.close(); });
 
 let wait;
 q.addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(runSearch, 300); });

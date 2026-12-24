@@ -3,6 +3,7 @@
 // extension never sees a password or a sign-in, and the site's own sync carries what's saved here to other devices.
 import * as store from '../../web/js/store.js';
 import { init, search, details, titles, provider, serverBase } from '../../web/js/api.js';
+import { timeLeft, episodesSeen } from '../../web/js/ui.js';
 import { hostFetch } from '../../web/js/host.js';
 import { pick, lengthFit } from './pick.js';
 import { applyWatch, putBack, episodeNumber, nextEpisode } from './rules.js';
@@ -84,6 +85,18 @@ const does = {
       if (news) change(() => store.refreshMedia(news));
     }
     return shows().map((e) => ({ id: e.id, out: store.episodesOut(e.media), seen: e.progress }));
+  },
+  /** Pages the extension knew before they were kept in the library: { [id]: address }. Oldest first, so their order stays. */
+  links({ links }) {
+    change(() => store.batch(() => store.getEntries().filter((e) => links[e.id] && !e.link && (e.status === 'watching' || e.status === 'paused')).sort((a, b) => a.updatedAt - b.updatedAt)
+      .forEach((e) => store.saveEntry(e.media, { link: links[e.id] }, { quiet: true }))));
+  },
+  /** What they started and haven't touched for some days, latest first. */
+  unfinished({ days }) {
+    store.reload();
+    return store.getEntries().filter((e) => e.status === 'watching' && !store.caughtUp(e))
+      .map((e) => ({ id: e.id, type: e.media.type, title: e.media.title, since: Math.max(e.updatedAt || 0, e.resume?.when || 0), left: timeLeft(e) || (e.media.type === 'tv' ? episodesSeen(e) : ''), link: store.isLink(e.link) ? e.link : '' }))
+      .filter((x) => Date.now() - x.since >= days * 864e5).sort((a, b) => b.since - a.since).slice(0, 50);
   },
   /** first: ids to start with. */
   library({ first = [] }) {

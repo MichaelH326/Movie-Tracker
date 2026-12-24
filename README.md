@@ -268,15 +268,17 @@ npm ci && npm run build:ext    # writes dist/extension/ and dist/kinora-extensio
 
 Then open `chrome://extensions`, turn on Developer mode, click **Load unpacked** and pick `dist/extension/`. For a Kinora on your own computer: `KINORA_SITE=http://localhost:8787 npm run build:ext`.
 
-**What it does.** As soon as a video of 40 minutes or more has loaded in the tab you're looking at, playing or not, or one of 18 to 40 minutes has really played for half a minute, it reads what the page says about it (structured data, the player's labels, media session, page title, address) and looks that up in the catalog; the length and year tell films of the same name apart. With a match it asks "Are you watching this?"; without one, "What are you watching?" with a search. Then:
+**What it does.** As soon as a video of 40 minutes or more (you can change that) has loaded in the tab you're looking at, playing or not, or one of 18 to 40 minutes has really played for half a minute, it reads what the page says about it (structured data, the player's labels, media session, page title, address) and looks that up in the catalog; the length and year tell films of the same name apart. With a match it asks "Are you watching this?"; without one, "What are you watching?" with a search. Then:
 
 - Playing makes a title Watching, and the time is saved every three minutes, on pause and on leaving.
 - The end (96% while playing, 90% when they leave) makes a film Watched, or counts the episode. Only if a fifth of it really played; after a jump to the end it asks instead.
 - A film already watched stays Watched and counts as seen again. Every change offers Undo, and a film that just ended can be rated on the card.
 - Starting in the middle of a show counts the episodes before it, as ticking one on its page does.
-- In the popup, Continue opens the page where you stopped. That address is only kept in the extension.
+- The page you watch on is saved with the title (`link`, without tokens and passwords), so Continue is in the popup, on the title's page and under the film on Home, on every device the library syncs to. It goes when the title is finished.
+- **Reminders:** between 5 and 10 PM, at most one notification a day about something you haven't touched for three days, three times at most, a week apart. Continue on it opens the page.
+- **Settings** (from the popup): the length from which it asks at once, shorter videos, where the card shows, reminders, links, and the sites it never asks on.
 - When a video starts well before the place where you stopped, on the same site or another, the card offers to continue there. That place is kept until ten minutes have been watched from the earlier one, or you press Start over. (No jump button on Netflix, whose player breaks when anything else moves it.)
-- **Track without asking** (Options in the popup, off at first): when the name, the length and the year, or for a show the episode, all agree and no other title fits, it starts by itself after half a minute of playing. The card then only offers Undo.
+- **Track without asking** (in Settings, off at first): when the name, the length and the year, or for a show the episode, all agree and no other title fits, it starts by itself after half a minute of playing. The card then only offers Undo.
 - The toolbar button counts shows with an episode that came out after you had seen them all. It looks every six hours, and opening the popup clears it.
 - **Recognize videos together** (on at first): once you've confirmed a video and watched a fifth of it, Kinora's server learns what it is. After three people on three networks said the same about a video of that length, and no more than one in four something else, the next person gets it as the question. It's never tracked on that alone. See `web/api/watched.php`.
 - Disney+ is followed by the time on its progress bar, because its video's own clock is wrong.

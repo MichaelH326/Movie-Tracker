@@ -1,7 +1,7 @@
 // Home answers one question, "what do I watch next?": your next films to swipe through, then rows of ideas: some picked
 // from what you liked, then what everyone is watching, what's new, what's coming and the best there is.
 import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows, today, isOut, caughtUp, seenDay } from '../store.js';
-import { h, icon, poster, titleHref, shelf, outline, metaLine, episodesSeen, episodeName } from '../ui.js';
+import { h, icon, poster, titleHref, shelf, outline, metaLine, episodesSeen, episodeName, goOn } from '../ui.js';
 import { section, sectionsFor, provider, top, trending, details, person } from '../api.js';
 import { accountsHere } from '../account.js';
 
@@ -161,7 +161,7 @@ function upNext(list) {
     if (focused) items[at].el.focus({ preventScroll: true });
     about.replaceChildren(
       h('h2.title', h('a', { href: titleHref(m) }, m.title)),
-      h('p.facts', m.type === 'tv' && e.status === 'watching' ? whereYouAre(e) : metaLine(m)));
+      h('p.facts', m.type === 'tv' && e.status === 'watching' ? whereYouAre(e) : metaLine(m), goOn(e) && ' ⋅ ', goOn(e, 'link')));
   };
   draw();
   // The middle one is in place from the first frame, and stays there when the window changes size.

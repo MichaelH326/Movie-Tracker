@@ -5,9 +5,10 @@
 //   asking   the card asks what it is, with a guess or without
 //   tracking they said what it is (now, or an earlier time): the library follows along
 //   off      they said it's not a film or show, or not to track it
-import { readClues, isPublic } from './clues.js';
-import { timeToLook, timeToAskBlind, atTheEnd, reallyWatched, stoppedAt, newEpisodes } from './rules.js';
+import { readClues, isPublic, cleanLink } from './clues.js';
+import { timeToLook, timeToAskBlind, atTheEnd, reallyWatched, stoppedAt, newEpisodes, toRemind } from './rules.js';
 import { kinora, kinoraOpened, listen, SITE } from './kinora.js';
+import { prefs } from './prefs.js';
 import { norm } from '../../web/js/match.js';
 
 const MIND_CHANGE = 60 * 1000;  // that long after asking, a better name on the page still changes the guess
@@ -16,6 +17,7 @@ const SETTLED = 5;              // seconds: by then a site has jumped to where i
 const FROM_THE_START = 10 * 60; // after that long from an earlier place, that's where they are now
 const PLAYED = 30;              // seconds of real playing before tracking something without asking
 const NEWS_EVERY = 6 * 60;      // minutes between looks for new episodes
+const EVENING = [17, 22];       // hours in which to remind someone of what they haven't finished
 const REMEMBER = 400;           // videos
 
 listen();
@@ -82,7 +84,8 @@ async function onWatch(tabId, frameId, m) {
   w.at = m.at; w.state = m.state; w.frameId = frameId; w.played += m.played; w.here = (w.here || 0) + m.played; w.heard = (w.heard || 0) + 1; w.heardAt = Date.now();
   if (w.phase === 'tracking' && !w.lookedBack && w.here >= SETTLED && !w.done && await lookBack(w)) await card(tabId, w, 'resume');
   if (w.from && (w.at > w.from || w.here > w.fromHere + FROM_THE_START)) w.from = 0;
-  if (w.phase === 'new' && timeToLook(w)) await ask(tabId, w);
+  const set = await prefs();
+  if (w.phase === 'new' && timeToLook(w, set)) await ask(tabId, w, set);
   else if (w.phase === 'asking' && better && w.clues.names[0].text !== w.asked && (!w.guess || Date.now() - w.askedAt < MIND_CHANGE)) await guessAgain(tabId, w);
   // Not answered while it played (or it filled the screen): once more when they pause or it ends.
   else if (w.phase === 'asking' && m.state !== 'playing' && !w.askedAgain && w.played > 5 * 60) { w.askedAgain = true; await card(tabId, w, 'ask'); }
@@ -126,7 +129,7 @@ async function guess(w) {
 
 /** The video's address, as a hash: the same for everyone, and no way back to the address. '' when that stays private. */
 async function videoHash(w) {
-  if (!isPublic(w.key) || !await local.get('share', true)) return '';
+  if (!isPublic(w.key) || !(await prefs()).share) return '';
   return sha256(`kinora-video:${w.key}`);
 }
 const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -157,7 +160,7 @@ async function guessAgain(tabId, w) {
   if (w.guess && w.guess.id !== old?.id) await card(tabId, w, 'ask');
   else if (old) Object.assign(w, { guess: old, options, s, e, sure, others });
 }
-async function ask(tabId, w) {
+async function ask(tabId, w, set) {
   if (!w.looked || (w.clues.names[0]?.text || '') !== w.asked) {
     w.looked = true;
     w.asked = w.clues.names[0]?.text || '';
@@ -171,11 +174,11 @@ async function ask(tabId, w) {
     }
   }
   // Nothing to ask, if they'd rather not be. But a page they only look at isn't something they watch.
-  if (w.guess && w.sure && await local.get('auto', false)) {
+  if (w.guess && w.sure && set.auto) {
     if (w.played >= PLAYED) await answers.yes(tabId, w, { media: w.guess, s: w.guess.type === 'tv' ? w.s : 0, e: w.guess.type === 'tv' ? w.e : 0, auto: true });
     return;
   }
-  if (!w.guess && !timeToAskBlind(w)) return;
+  if (!w.guess && !timeToAskBlind(w, set)) return;
   w.phase = 'asking';
   w.askedAt = Date.now();
   await card(tabId, w, 'ask');
@@ -192,7 +195,7 @@ async function progress(tabId, w) {
     const ending = atTheEnd(w);
     const settled = w.state !== 'playing' && w.state !== w.savedState;
     if (ending && reallyWatched(w)) {
-      const res = await save(where(w, true));
+      const res = await save(where(w, true), w.href);
       w.done = true;
       w.undo = undoOf(w, res);
       askRating(w, res);
@@ -202,7 +205,7 @@ async function progress(tabId, w) {
       w.finishAsked = true;
       await card(tabId, w, 'finish');
     } else if ((w.at > 60 || w.played > 60) && (!w.savedAt || Date.now() - w.savedAt > SAVE_EVERY || (settled && Date.now() - w.savedAt > 20000))) {
-      await save(where(w, false));
+      await save(where(w, false), w.href);
       w.savedAt = Date.now();
       w.savedState = w.state;
     }
@@ -226,8 +229,8 @@ async function takeBack({ id, before, waiting }) {
 function askRating(w, res) { w.rate = res?.entry?.status === 'completed' && !res.entry.score ? res.scores : ''; }
 
 /** Into the library. What can't be saved now (no connection, say) waits for the next time something can. */
-async function save(watched) {
-  const now = { ...watched, now: Date.now() };
+async function save(watched, href) {
+  const now = { ...watched, link: (await prefs()).links ? cleanLink(href) : '', now: Date.now() };
   try {
     await flush(); // what's older goes first
     return await kinora('track', now);
@@ -277,7 +280,7 @@ const answers = {
     Object.assign(w, { phase: 'tracking', media, s, e, auto, said: !auto, guess: null, done: false, finishAsked: false, savedAt: undefined });
     if (media.type === 'tv' && w.clues.names[0]) await remember('shows', showKey(w), media);
     await lookBack(w);
-    const res = await save(where(w, false));
+    const res = await save(where(w, false), w.href);
     w.savedAt = Date.now();
     w.undo = { ...undoOf(w, res), start: true };
     w.waits = !res;
@@ -312,7 +315,7 @@ const answers = {
     Object.assign(w, { phase: 'asking', guess: null, card: 'ask', done: false, said: false });
   },
   async finished(tabId, w) {
-    const res = await save(where(w, true));
+    const res = await save(where(w, true), w.href);
     w.done = true;
     w.undo = undoOf(w, res);
     askRating(w, res);
@@ -372,6 +375,7 @@ chrome.tabs.onRemoved.addListener((tabId) => inLine(tabId, async () => {
 
 /** Counts them on the toolbar button, until the popup has been open. refresh: with news from the catalog. */
 async function lookForNews(refresh = false) {
+  await handOver().catch(() => {});
   const shows = await kinora('news', { refresh }, { quiet: true });
   await update('news', {}, (before) => newEpisodes(before, shows));
   await countNews();
@@ -381,6 +385,13 @@ async function countNews() {
   await chrome.action.setBadgeBackgroundColor({ color: '#ef476f' });
   await chrome.action.setBadgeText({ text: n ? String(n) : '' });
   await chrome.action.setTitle({ title: n ? `Kinora: ${n === 1 ? 'a show you watch has a new episode' : `${n} shows you watch have new episodes`}` : 'Kinora' });
+}
+/** Once, after the update that keeps links in the library: the ones known from before. */
+async function handOver() {
+  if (await local.get('handedOver', false) || !(await prefs()).links) return;
+  const known = Object.values(await local.get('videos', {})).filter((v) => v.media && v.href).map((v) => [v.media.id, cleanLink(v.href)]).filter(([, href]) => href);
+  if (known.length) await kinora('links', { links: Object.fromEntries(known) }, { quiet: true });
+  await local.set('handedOver', true);
 }
 /** For the popup: their library, with shows that have a new episode first. Looking at it is being told. */
 async function library(args) {
@@ -392,8 +403,36 @@ async function library(args) {
   const fresh = Object.entries(await local.get('news', {})).filter(([, x]) => x.isNew).map(([id]) => id);
   return { ...await kinora('library', { ...args, first: fresh }), fresh };
 }
-const keepLooking = () => chrome.alarms.create('news', { delayInMinutes: 1, periodInMinutes: NEWS_EVERY });
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'news') lookForNews(true).catch((err) => console.warn('Kinora:', err)); });
+
+// ---------- a reminder to finish something ----------
+
+/** At most one a day, in the evening, when there's time to watch. */
+async function remind(now = new Date()) {
+  const set = await prefs();
+  const day = now.toDateString();
+  if (!set.remind || now.getHours() < EVENING[0] || now.getHours() >= EVENING[1] || await local.get('remindedOn', '') === day) return;
+  const list = await kinora('unfinished', { days: set.remindDays }, { quiet: true });
+  await local.set('remindedOn', day); // looked, so that's it for today
+  const one = toRemind(list, await local.get('reminded', {}), set.remindDays, now.getTime());
+  if (!one) return;
+  await update('reminded', {}, (all) => ({ ...all, [one.id]: { since: one.since, at: now.getTime(), n: (all[one.id]?.since === one.since ? all[one.id].n : 0) + 1 } }));
+  await local.set('reminder', one);
+  await chrome.notifications.create('finish', { type: 'basic', iconUrl: 'icons/icon-128.png', title: `Finish ${one.title}?`, message: one.left || 'You started it and haven’t finished yet.', buttons: [{ title: 'Continue' }, { title: 'Not now' }] });
+}
+async function goOn() {
+  chrome.notifications.clear('finish');
+  const one = await local.get('reminder', null);
+  if (one?.link) chrome.tabs.create({ url: one.link }); else if (one) openSite(`/title/${one.id}`);
+}
+chrome.notifications.onClicked.addListener((id) => { if (id === 'finish') goOn(); });
+chrome.notifications.onButtonClicked.addListener((id, button) => { if (id === 'finish') { if (button === 0) goOn(); else chrome.notifications.clear(id); } });
+
+const failed = (err) => console.warn('Kinora:', err);
+const keepLooking = () => {
+  chrome.alarms.create('news', { delayInMinutes: 1, periodInMinutes: NEWS_EVERY });
+  chrome.alarms.create('remind', { delayInMinutes: 5, periodInMinutes: 30 });
+};
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'news') lookForNews(true).catch(failed); else if (a.name === 'remind') remind().catch(failed); });
 chrome.runtime.onStartup.addListener(() => { keepLooking(); countNews(); });
 
 // ---------- opening Kinora ----------

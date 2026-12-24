@@ -7,9 +7,10 @@ globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) 
 globalThis.window = { addEventListener() {} };
 
 const store = await import('../web/js/store.js');
-const { isPublic, parseTitle, readClues, videoKey } = await import('../extension/src/clues.js');
+const { DEFAULTS } = await import('../extension/src/prefs.js');
+const { isPublic, cleanLink, parseTitle, readClues, videoKey } = await import('../extension/src/clues.js');
 const { pick } = await import('../extension/src/pick.js');
-const { stoppedAt, applyWatch, putBack, episodeNumber, nextEpisode, atTheEnd, reallyWatched, newEpisodes, timeToLook, timeToAskBlind } = await import('../extension/src/rules.js');
+const { stoppedAt, applyWatch, putBack, episodeNumber, nextEpisode, atTheEnd, reallyWatched, newEpisodes, toRemind, timeToLook, timeToAskBlind } = await import('../extension/src/rules.js');
 const { searchDocs, titleDoc } = await import('../web/js/match.js');
 
 const parsed = (t) => { const { title, year, s, e } = parseTitle(t); return [title, year, s, e]; };
@@ -98,13 +99,15 @@ test('no guess rather than a bad one', async () => {
 });
 
 test('when to ask, and when it is over', () => {
-  assert.equal(timeToLook({ of: 25 * 60, played: 0 }), false);
-  assert.equal(timeToLook({ of: 25 * 60, played: 31 }), true);
-  assert.equal(timeToLook({ of: 40 * 60, played: 0 }), true); // loaded is enough
-  assert.equal(timeToAskBlind({ host: 'www.youtube.com', of: 25 * 60, played: 80 }), false);
-  assert.equal(timeToAskBlind({ host: 'www.netflix.com', of: 25 * 60, played: 80 }), true);
-  assert.equal(timeToAskBlind({ host: 'www.youtube.com', of: 41 * 60, played: 0, heard: 1 }), false); // its name may still come
-  assert.equal(timeToAskBlind({ host: 'www.youtube.com', of: 41 * 60, played: 0, heard: 2 }), true);
+  assert.equal(timeToLook({ of: 25 * 60, played: 0 }, DEFAULTS), false);
+  assert.equal(timeToLook({ of: 25 * 60, played: 31 }, DEFAULTS), true);
+  assert.equal(timeToLook({ of: 40 * 60, played: 0 }, DEFAULTS), true); // loaded is enough
+  assert.equal(timeToLook({ of: 45 * 60, played: 0 }, { ...DEFAULTS, limit: 60 }), false);
+  assert.equal(timeToLook({ of: 25 * 60, played: 99 }, { ...DEFAULTS, shorter: false }), false);
+  assert.equal(timeToAskBlind({ host: 'www.youtube.com', of: 25 * 60, played: 80 }, DEFAULTS), false);
+  assert.equal(timeToAskBlind({ host: 'www.netflix.com', of: 25 * 60, played: 80 }, DEFAULTS), true);
+  assert.equal(timeToAskBlind({ host: 'www.youtube.com', of: 41 * 60, played: 0, heard: 1 }, DEFAULTS), false); // its name may still come
+  assert.equal(timeToAskBlind({ host: 'www.youtube.com', of: 41 * 60, played: 0, heard: 2 }, DEFAULTS), true);
   assert.equal(atTheEnd({ at: 5500, of: 6000, state: 'playing' }), false);
   assert.equal(atTheEnd({ at: 5500, of: 6000, state: 'left' }), true);
   assert.equal(atTheEnd({ at: 5800, of: 6000, state: 'playing' }), true);
@@ -174,6 +177,42 @@ test('a new episode counts once they had seen them all, until they have looked o
 test('only addresses anyone can open are shared, and no front pages', () => {
   for (const url of ['https://www.netflix.com/watch/81234567?trackId=1', 'https://a.example.co.uk/film/x', 'https://www.youtube.com/watch?v=abc']) assert.equal(isPublic(videoKey(url)), true, url);
   for (const url of ['http://localhost/film', 'http://192.168.1.4/film', 'http://media.example.com:8096/web/#/details?id=1', 'http://nas/film', 'http://nas.local/film', 'http://[::1]/film', 'https://example.com/', 'http://tv.lan/x']) assert.equal(isPublic(videoKey(url)), false, url);
+});
+test('the page comes along with the title, and goes when it is finished', () => {
+  const film = { id: 'movie:Q9', type: 'movie', title: 'Linked', year: 2000 }, link = 'https://tv.example.com/watch/9';
+  applyWatch(store, { media: film, at: 600, of: 6000, link });
+  assert.equal(store.getEntry(film.id).link, link);
+  applyWatch(store, { media: film, at: 900, of: 6000 }); // switched off since
+  assert.equal(store.getEntry(film.id).link, link);
+  applyWatch(store, { media: film, finished: true, link });
+  assert.equal(store.getEntry(film.id).link, undefined);
+  const tv = { id: 'tv:tvm9', type: 'tv', title: 'Linked show', episodes: 3 };
+  applyWatch(store, { media: tv, n: 1, s: 1, e: 1, finished: true, link });
+  assert.equal(store.getEntry(tv.id).link, link); // on to the next episode from there
+  applyWatch(store, { media: tv, n: 3, s: 1, e: 3, finished: true, link });
+  assert.equal(store.getEntry(tv.id).link, undefined);
+  for (const id of [film.id, tv.id]) store.removeEntry(id);
+});
+test('a link from a file or another device is a web page or nothing', () => {
+  const e = (link) => ({ id: 'movie:Q1', status: 'watching', score: 0, media: { id: 'movie:Q1', title: 'A' }, link });
+  const kept = (link) => store.usableEntries({ 'movie:Q1': e(link) })['movie:Q1'].link;
+  assert.equal(kept('https://a.example/x'), 'https://a.example/x');
+  for (const bad of ['javascript:alert(1)', ' javascript:alert(1)', 'data:text/html,x', 7, {}, `https://a.example/${'x'.repeat(1000)}`]) assert.equal(kept(bad), undefined);
+});
+test('saved links leave out what would let someone else in', () => {
+  assert.equal(cleanLink('https://me:pw@tv.example.com/w/1?ep=2&token=abc&X-Plex-Token=x&api_key=1#t=5'), 'https://tv.example.com/w/1?ep=2#t=5');
+  assert.equal(cleanLink('http://10.0.0.2:8096/web/#/details?id=4&api_key=secret'), 'http://10.0.0.2:8096/web/#/details?id=4');
+  assert.equal(cleanLink('http://10.0.0.2:8096/web/#/details?api_key=secret&id=4'), 'http://10.0.0.2:8096/web/#/details?id=4');
+  assert.equal(cleanLink('file:///home/me/film.mkv'), '');
+});
+test('reminders: after some days, a week apart, three times, and anew once they went on', () => {
+  const day = 864e5, now = 1000 * day, a = { id: 'a', since: now - 4 * day };
+  assert.equal(toRemind([{ id: 'x', since: now - day }], {}, 3, now), null);
+  assert.equal(toRemind([{ id: 'x', since: now - day }, a], {}, 3, now), a);
+  assert.equal(toRemind([a], { a: { since: a.since, at: now - day, n: 1 } }, 3, now), null);
+  assert.equal(toRemind([a], { a: { since: a.since, at: now - 8 * day, n: 1 } }, 3, now), a);
+  assert.equal(toRemind([a], { a: { since: a.since, at: now - 8 * day, n: 3 } }, 3, now), null);
+  assert.equal(toRemind([a], { a: { since: a.since - 9 * day, at: now - 5 * day, n: 3 } }, 3, now), a);
 });
 test('undo puts a title back as it was', () => {
   store.saveEntry(movie, { status: 'planning', notes: 'from Ana' });

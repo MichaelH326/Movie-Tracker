@@ -2,7 +2,7 @@
 
 import {
   STATUS_ORDER, statusLabel, getEntry, saveEntry, removeEntry, getSettings,
-  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today, episodeAt, caughtUp, goesOn, episodesOut, nextEpisodeOn,
+  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today, episodeAt, caughtUp, goesOn, episodesOut, nextEpisodeOn, isLink,
 } from './store.js';
 import { attachCover } from './covers.js';
 import { pullToClose } from './pull.js';
@@ -271,6 +271,13 @@ export function timeLeft(entry) {
   const r = entry?.resume;
   if (!r?.of || r.at < 60) return '';
   return `${r.e ? `S${r.s} E${r.e}, ` : ''}${runtime(Math.max(1, Math.round((r.of - r.at) / 60)))} left`;
+}
+
+/** Back to the page where they were watching it, or null when that isn't known. */
+export function goOn(entry, cls = 'btn', then) {
+  if (!isLink(entry?.link) || (entry.status !== 'watching' && entry.status !== 'paused')) return null;
+  const host = new URL(entry.link).host.replace(/^www\./, '');
+  return h(`a.${cls}`, { href: entry.link, target: '_blank', rel: 'noopener noreferrer', title: `On ${host}`, 'aria-label': `Continue ${entry.media.title} on ${host}`, onclick: then }, cls === 'btn' && icon('play'), 'Continue');
 }
 
 export const runtime = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`);
@@ -621,9 +628,9 @@ export const allSeen = (media) => (goesOn(media) ? 'caught up' : statusLabel('co
 const episodeSaid = (media, n) => episodeName(media, n).replace(/^S(\d+) E(\d+)$/, 'season $1 episode $2');
 
 /** Marks the next episode watched, and says which one that is. */
-export function plusOne(entry) {
+export function plusOne(entry, cls = 'btn') {
   const next = Math.min(entry.progress + 1, episodesOut(entry.media) || Infinity);
-  return h('button.btn', {
+  return h(`button.${cls}`, {
     type: 'button', title: `Mark ${episodeName(entry.media, next)} watched`, 'aria-label': `Mark ${episodeSaid(entry.media, next)} of ${entry.media.title} watched`,
     onclick: (e) => { e.preventDefault(); e.stopPropagation();
       const episodes = episodesOut(entry.media), n = entry.progress + 1;
