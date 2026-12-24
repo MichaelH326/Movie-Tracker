@@ -19,6 +19,7 @@ const PLAYED = 30;              // seconds of real playing before tracking somet
 const NEWS_EVERY = 6 * 60;      // minutes between looks for new episodes
 const EVENING = [17, 22];       // hours in which to remind someone of what they haven't finished
 const REMEMBER = 400;           // videos
+const CALM = ['done', 'finish']; // cards that wait until they leave full screen
 
 listen();
 
@@ -27,6 +28,7 @@ listen();
 const session = { get: async (k) => (await chrome.storage.session.get(k))[k], set: (k, v) => chrome.storage.session.set({ [k]: v }), del: (k) => chrome.storage.session.remove(k) };
 const local = { get: async (k, or) => (await chrome.storage.local.get(k))[k] ?? or, set: (k, v) => chrome.storage.local.set({ [k]: v }) };
 const tabKey = (id) => `tab:${id}`;
+const heldKey = (id) => `held:${id}`; // a video that's over, whose card is still to be seen; see hold()
 /** Changes something kept, one change at a time: two tabs doing so at once would undo each other's. */
 let changing = Promise.resolve();
 function update(k, or, fn) {
@@ -66,17 +68,25 @@ async function readAround(tabId, frameId, page) {
 async function onWatch(tabId, frameId, m) {
   let w = await session.get(tabKey(tabId));
   // Leaving: the page around a player may already be gone, so there's nothing left to read.
-  if (m.state === 'left' && w?.frameId === frameId && w.phase) { await progress(tabId, { ...w, at: m.at, played: w.played + m.played, state: 'left' }); return; }
+  // And Chrome may already count the page itself as another frame.
+  if (m.state === 'left' && w?.phase && (w.frameId === frameId || (w.key === m.page.key && close(w.of, m.of)))) {
+    await hold(tabId, w);
+    await progress(tabId, { ...w, at: m.at, played: w.played + m.played, state: 'left' });
+    await showHeld(tabId);
+    return;
+  }
   const page = await readAround(tabId, frameId, m.page);
   const clues = readClues(page);
   if (!same(w, m, page, clues)) {
     // One that has only loaded doesn't take over from one that's playing elsewhere on the page.
     if (m.state === 'loaded' && w?.state === 'playing' && w.frameId !== frameId && Date.now() - w.heardAt < 25000) return;
+    if (w) await hold(tabId, w);
     if (w) await progress(tabId, { ...w, state: 'left' });
     if (m.state !== 'playing' && m.state !== 'loaded') return;
     const before = w?.phase === 'tracking' ? { media: w.media, s: w.s, e: w.e, host: w.host, of: w.of } : w?.before;
     w = { key: page.key, href: page.href, host: page.host, frameId, of: m.of, played: 0, phase: 'new', clues, before };
     await chrome.tabs.sendMessage(tabId, { type: 'close-card' }).catch(() => {});
+    await showHeld(tabId);
     await recognize(w);
   }
   const better = clues.names[0]?.text && clues.names[0].text !== w.clues.names[0]?.text;
@@ -256,15 +266,57 @@ async function sendWaiting() {
 
 async function card(tabId, w, kind) {
   w.card = kind;
-  await session.set(tabKey(tabId), w);
-  await show(tabId, w);
+  if (CALM.includes(kind) && !w.out) await letGo(tabId); // this one is newer
+  await session.set(w.out ? heldKey(tabId) : tabKey(tabId), w); // the card asks for it as soon as it opens
+  if (await show(tabId, w) === 'later') { w.late = true; await session.set(tabKey(tabId), w); }
   chrome.runtime.sendMessage({ type: 'card-changed', tabId }).catch(() => {}); // it was open already, or the popup is
 }
-/** On the page, or inside the player's own frame when that fills the screen. */
+/** On the page, or inside the player's own frame when that fills the screen. 'later': it waits until nothing does. */
 async function show(tabId, w) {
   for (const frameId of new Set([0, w.frameId])) {
-    if (await chrome.tabs.sendMessage(tabId, { type: 'open-card' }, { frameId }).catch(() => false)) return;
+    const shown = await chrome.tabs.sendMessage(tabId, { type: 'open-card', calm: CALM.includes(w.card) }, { frameId }).catch(() => false);
+    if (shown) return shown;
   }
+  return false;
+}
+/**
+ * What's said at the end waits until they leave full screen. By then the next episode may be playing, or the video gone
+ * with its page, so what the card is about is kept apart until it has been seen.
+ */
+async function hold(tabId, w) {
+  if (!w.late || !CALM.includes(w.card)) return;
+  await session.set(heldKey(tabId), { ...w, clues: undefined });
+  await local.set('held', Date.now()); // for a page that opens in its place
+}
+async function letGo(tabId) {
+  if (!await session.get(heldKey(tabId))) return;
+  await session.del(heldKey(tabId));
+  await local.set('held', 0);
+}
+/** out: it's on screen now, so what's pressed on the card is about this one. */
+async function showHeld(tabId) {
+  const held = await session.get(heldKey(tabId));
+  if (!held) return false;
+  held.out = true; // first, since the card asks what it's about as soon as it opens
+  await session.set(heldKey(tabId), held);
+  if (await show(tabId, held) === true) {
+    chrome.runtime.sendMessage({ type: 'card-changed', tabId }).catch(() => {});
+    return true;
+  }
+  held.out = false;
+  await session.set(heldKey(tabId), held);
+  return false;
+}
+/** They went into full screen or left it, or opened another page: the card that belongs there. */
+async function onScreen(tabId) {
+  if (await showHeld(tabId)) return;
+  const w = await session.get(tabKey(tabId));
+  if (w?.card && await show(tabId, w) === 'later' && !w.late) { w.late = true; await session.set(tabKey(tabId), w); }
+}
+/** What the card on the page is about. The popup is always about what's playing. */
+async function subject(tabId, onPage) {
+  const held = onPage && await session.get(heldKey(tabId));
+  return held?.out ? held : session.get(tabKey(tabId));
 }
 async function badge(tabId, w) {
   const text = w?.phase === 'asking' ? '?' : w?.phase === 'tracking' ? '●' : null; // null: back to the count of new episodes
@@ -339,24 +391,32 @@ const fromUs = (sender) => sender.id === chrome.runtime.id && sender.url?.starts
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   const answer = (promise) => { Promise.resolve(promise).then((out) => reply({ out }), (err) => reply({ error: err.message })); return true; };
   if (m.type === 'watch' && sender.tab) { inLine(sender.tab.id, () => onWatch(sender.tab.id, sender.frameId, m)); return false; }
-  if (m.type === 'screen' && sender.tab) { inLine(sender.tab.id, async () => { const w = await session.get(tabKey(sender.tab.id)); if (w?.card) await show(sender.tab.id, w); }); return false; }
+  if (m.type === 'screen' && sender.tab) { inLine(sender.tab.id, () => onScreen(sender.tab.id)); return false; }
   if (m.type === 'kinora-open' && sender.tab) { kinoraOpened(sender.tab.id); flushSoon(); return false; }
   if (m.type === 'open' && typeof m.path === 'string' && m.path.startsWith('/')) { openSite(m.path, sender.tab); return false; }
   if (!fromUs(sender)) return false;
   const tabId = m.tabId ?? sender.tab?.id;
-  if (m.type === 'state') return answer(session.get(tabKey(tabId)).then(view));
+  if (m.type === 'state') return answer(subject(tabId, !m.tabId).then(view));
   if (m.type === 'kinora') return answer(m.does === 'library' ? library(m.args) : kinora(m.does, m.args));
   if (m.type === 'answer' && Object.hasOwn(answers, m.answer)) {
     let failed = null;
+    const onPage = !m.tabId; // the popup says which tab it means
     return answer(inLine(tabId, async () => {
-      const w = await session.get(tabKey(tabId));
+      const w = await subject(tabId, onPage);
       if (!w) return;
       try { await answers[m.answer](tabId, w, m); } catch (err) { failed = err; }
+      if (w.out) {
+        if (w.card) { await session.set(heldKey(tabId), w); return; }
+        await letGo(tabId);
+        const now = await session.get(tabKey(tabId));
+        if (now?.card) await show(tabId, now); // a question about the next one had to wait for this
+        return;
+      }
       await session.set(tabKey(tabId), w);
       await badge(tabId, w);
     }).then(async () => {
       if (failed) throw failed;
-      const w = await session.get(tabKey(tabId));
+      const w = await subject(tabId, onPage);
       if (!w?.card) await chrome.tabs.sendMessage(tabId, { type: 'close-card' }).catch(() => {});
       return view(w);
     }));
@@ -368,6 +428,7 @@ const flushSoon = () => flush().catch(() => {});
 // A closed tab can't say goodbye, or not always: what it last told us counts.
 chrome.tabs.onRemoved.addListener((tabId) => inLine(tabId, async () => {
   const w = await session.get(tabKey(tabId));
+  await letGo(tabId);
   if (w) await progress(tabId, { ...w, state: 'left' });
 }));
 
@@ -433,7 +494,7 @@ const keepLooking = () => {
   chrome.alarms.create('remind', { delayInMinutes: 5, periodInMinutes: 30 });
 };
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'news') lookForNews(true).catch(failed); else if (a.name === 'remind') remind().catch(failed); });
-chrome.runtime.onStartup.addListener(() => { keepLooking(); countNews(); });
+chrome.runtime.onStartup.addListener(() => { local.set('held', 0); keepLooking(); countNews(); });
 
 // ---------- opening Kinora ----------
 
