@@ -42,16 +42,9 @@ function sync_api(): void {
     $blob = gzencode($data, 6);
   }
 
-  db()->query('CREATE TABLE IF NOT EXISTS sync_libraries (
-    id CHAR(64) CHARACTER SET ascii NOT NULL PRIMARY KEY, line CHAR(8) CHARACTER SET ascii NOT NULL, n INT UNSIGNED NOT NULL,
-    data MEDIUMBLOB NULL, size INT UNSIGNED NOT NULL, created DATETIME NOT NULL, updated DATETIME NOT NULL
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+  sync_table($blob !== null);
   $now = gmdate('Y-m-d H:i:s');
   $mine = $account ? 1 : 0;
-  // Tables from before accounts had their own space.
-  if ($blob !== null && !q("SHOW COLUMNS FROM sync_libraries LIKE 'account'")) {
-    try { db()->query('ALTER TABLE sync_libraries ADD COLUMN account TINYINT NOT NULL DEFAULT 0'); } catch (mysqli_sql_exception $e) { /* another request just did */ }
-  }
   $fits = function (int $more) use ($mine): bool {
     $use = q1('SELECT IFNULL(SUM(size), 0) AS total, IFNULL(SUM(IF(account = 0, size, 0)), 0) AS codes FROM sync_libraries');
     return (int)$use['total'] + $more <= SYNC_MAX_TOTAL && ($mine || (int)$use['codes'] + $more <= SYNC_MAX_CODES);
@@ -100,6 +93,17 @@ function sync_api(): void {
   }
 
   send(400, ['error' => 'bad']);
+}
+
+/** Makes the table if it isn't there. Before a write, also gives tables from before accounts their own space. */
+function sync_table(bool $writing = true): void {
+  db()->query('CREATE TABLE IF NOT EXISTS sync_libraries (
+    id CHAR(64) CHARACTER SET ascii NOT NULL PRIMARY KEY, line CHAR(8) CHARACTER SET ascii NOT NULL, n INT UNSIGNED NOT NULL,
+    data MEDIUMBLOB NULL, size INT UNSIGNED NOT NULL, created DATETIME NOT NULL, updated DATETIME NOT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+  if ($writing && !q("SHOW COLUMNS FROM sync_libraries LIKE 'account'")) {
+    try { db()->query('ALTER TABLE sync_libraries ADD COLUMN account TINYINT NOT NULL DEFAULT 0'); } catch (mysqli_sql_exception $e) { /* another request just did */ }
+  }
 }
 
 /** Run a write and say how many rows it changed. */

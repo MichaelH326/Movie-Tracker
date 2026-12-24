@@ -1,0 +1,50 @@
+# Saves an encrypted copy of the libraries people keep on kinora.xo.je, every day (scripts/backup.mjs). The host keeps no
+# backups. Those of the last 30 days are on the draft release "Library backups" of this repository. GitHub emails when a run fails.
+#
+# Uses the MYSQL_PASSWORD secret of the deploy workflow. Optional secret BACKUP_PASSWORD: a password of your own to encrypt
+# with. Keep it somewhere else too: a secret can't be read back, and without the password a backup can't be opened.
+#
+# To put lost libraries back: Actions → Back up libraries → Run workflow (README, "Backups").
+name: Back up libraries
+
+on:
+  schedule: # GitHub runs schedules from the default branch, often hours late; before the daily deploy at 05:17
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+    inputs:
+      restore:
+        description: 'Empty: make a backup now. To put missing libraries back: "latest", or the name of a backup'
+        default: ''
+      lost:
+        description: 'Restoring after the whole database was lost: also replace libraries started since the backup'
+        type: boolean
+        default: false
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+permissions:
+  contents: write # for the draft release
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i --no-save --no-audit --no-fund playwright@1.49.1 >/dev/null && npx playwright install --with-deps chromium >/dev/null
+      - name: Back up, or restore
+        env:
+          SITE: https://kinora.xo.je
+          MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD }}
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+          GITHUB_TOKEN: ${{ github.token }}
+          RESTORE: ${{ inputs.restore }}
+          LOST: ${{ inputs.lost }}
+        run: node scripts/backup.mjs

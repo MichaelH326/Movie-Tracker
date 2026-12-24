@@ -88,6 +88,7 @@ Disallow: /api/poll
 Disallow: /api/watched
 Disallow: /api/calendar/
 Disallow: /api/install.php
+Disallow: /api/backup.php
 ${home && process.env.KINORA_API === '1' ? `\nSitemap: ${home}/sitemap.xml\n` : ''}`);
 // Without the PHP catalog API (KINORA_API=1 when the deploy has database credentials), tell the app there's no
 // server beside it, so it goes straight to the bundled catalog.
