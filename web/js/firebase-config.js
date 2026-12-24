@@ -13,6 +13,9 @@ export const firebaseConfig = {
 // addresses listed under this client's authorized redirect URIs, such as https://kinora.xo.je/ (the slash counts).
 export const googleClient = '938354475077-l50jnmg3j9kpbp3m5ijsl7mq4j8m0ut2.apps.googleusercontent.com';
 
+// The iPhone app's own client there (ios/README.md). While it's empty, the app offers email and sync codes, not Google.
+export const googleAppClient = '';
+
 // false: only browsers that have opened Kinora with ?accounts=on see accounts. true: everyone does.
 export const accountsOpen = true;
 

@@ -1,6 +1,7 @@
 // What Kinora keeps, where, and how to get rid of it, in plain words. Change it together with whatever it describes:
 // store.js and sync.js (the library), account.js (sign-in), polls.js (polls), api.js (pictures and the catalog).
 import { h } from '../ui.js';
+import { inApp } from '../native.js';
 import { accountsHere } from '../account.js';
 
 export const CONTACT = 'contact.kinoraapp@gmail.com';
@@ -10,7 +11,7 @@ export default async function privacy() {
   const accounts = accountsHere();
   return h('div.page.prose', h('header.page-head', h('h1', 'Privacy')),
     h('p', 'Kinora is for keeping track of films. It has no ads, no visitor tracking and nothing for sale, and you can use it without an account.'),
-    part('Your library', 'The films you add, with your ratings, dates and notes, are saved in your browser on your own device. Without an account or a sync code, they stay there.'),
+    part('Your library', `The films you add, with your ratings, dates and notes, are saved ${inApp ? 'in the app' : 'in your browser'} on your own device. Without an account or a sync code, they stay there.`),
     accounts && part('With an account', 'Signing in uses Google’s Firebase, which keeps your email address, and your name if you continue with Google. Your password never reaches Kinora’s own server.',
       'A copy of your library is then saved on Kinora’s server, so your other devices can show it. It’s stored under a code made from your account, without your name or email. It isn’t encrypted there, so keep anything truly secret out of your notes.'),
     part('With a sync code', 'The same copy is saved under your code instead. Anyone who has the code can open and change that library.'),
@@ -26,7 +27,7 @@ export default async function privacy() {
       h('p', 'Most posters belong to the studios and networks that made them. Kinora shows them so you can recognize a title, and says under Details where each one comes from. Many photos of people are under a free license, with the photographer named on the person’s page.'),
       h('p', 'If a picture is yours and you want it credited differently or taken down, write to ', h('a.link', { href: `mailto:${CONTACT}?subject=${encodeURIComponent('A picture on Kinora')}` }, CONTACT), ' with a link to the page it’s on.')),
     h('section', h('h2', 'Deleting everything'),
-      h('p', accounts ? 'Manage account, in Settings, deletes your account and the library saved with it. Backups made before that are deleted within 30 days. ' : '', 'Clear library, under Backup in Settings, empties this browser. ', 'Before that, you can download everything as one file.'),
+      h('p', accounts ? 'Manage account, in Settings, deletes your account and the library saved with it. Backups made before that are deleted within 30 days. ' : '', `Clear library, under Backup in Settings, empties this ${inApp ? 'app' : 'browser'}. `, 'Before that, you can download everything as one file.'),
       h('p', h('a.btn-ghost', { href: '#/settings' }, 'Open Settings'))),
     h('section', h('h2', 'Questions'), h('p', 'Write to ', h('a.link', { href: `mailto:${CONTACT}` }, CONTACT), '.')));
 }

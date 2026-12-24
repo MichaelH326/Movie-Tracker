@@ -1,6 +1,7 @@
 // Links to send to someone: a film, a list of films or a party poll. They open without an account. The server answers
 // them with a name and a poster for the message's preview, and then opens the app (web/api/open.php, server/open.mjs).
 import { h, toast, openDialog } from './ui.js';
+import { inApp, call, publicOrigin } from './native.js';
 import { provider, serverBase } from './api.js';
 
 export const MOST = 100; // films in one shared list: the whole list is in its link
@@ -10,8 +11,8 @@ const long = (s) => (s[0] === 't' ? `tv:tvm${s.slice(1)}` : `movie:Q${s}`);
 export const shareable = (id) => Boolean(short(id));
 
 // Without Kinora's server behind this address there are no previews, and the link goes straight to the app.
-const pretty = () => provider() === 'kinora' && serverBase() === '' && new URL('.', location.href).pathname === '/';
-const link = (path, hash) => (pretty() ? `${location.origin}/${path}` : `${new URL('.', location.href).href}#/${hash}`);
+const pretty = () => provider() === 'kinora' && serverBase() === '' && (inApp || new URL('.', location.href).pathname === '/');
+const link = (path, hash) => (pretty() ? `${publicOrigin()}/${path}` : `${inApp ? `${publicOrigin()}/` : new URL('.', location.href).href}#/${hash}`);
 export const filmLink = (id) => link(`film/${id.split(':')[1]}`, `title/${id}`);
 export const pollLink = (code) => link(`poll/${code}`, `poll/${code}`);
 export function listLink(name, ids) {
@@ -44,6 +45,7 @@ export const readList = ({ n = '', f = '' }) => ({
 
 /** Opens the phone's share sheet. `text` goes in the message with the link. On a computer the link is copied, ready to paste. */
 export async function shareLink(title, url, text = '') {
+  if (inApp) { await call('share', { title, url, text }).catch(() => showLink(title, url)); return; }
   if (navigator.share && matchMedia('(hover: none)').matches) {
     try { await navigator.share(text ? { text: `${text}\n${url}` } : { title, url }); return; } catch (err) { if (err.name === 'AbortError') return; }
   }

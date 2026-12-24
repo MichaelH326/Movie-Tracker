@@ -3,7 +3,8 @@
 import { getSync, getDevice, librarySize } from '../store.js';
 import { h, toast } from '../ui.js';
 import { joinAccount, lookUpAccount, syncStatus } from '../sync.js';
-import { loadFirebase, withGoogle, backFromGoogle, leftForGoogle, forgetGoogle, withEmail, resetPassword, signOutHere, homeScreenApp } from '../account.js';
+import { loadFirebase, withGoogle, backFromGoogle, leftForGoogle, forgetGoogle, withEmail, resetPassword, signOutHere, homeScreenApp, googleHere } from '../account.js';
+import { HERE } from '../native.js';
 import { forgetsAfterAWeek } from '../install.js';
 import { titles } from './sync.js';
 import { action, explain, messageLine } from './account.js';
@@ -69,7 +70,7 @@ function signIn(draw, leave, from) {
   // One way in at a time. Google's page may not find its way back to a home screen app, so there email comes first.
   // The same after a trip to Google that brought no answer.
   const failed = !backFromGoogle('signin') && leftForGoogle();
-  const byEmail = create || step === 'email' || (step !== 'google' && (homeScreenApp() || failed));
+  const byEmail = create || !googleHere || step === 'email' || (step !== 'google' && (homeScreenApp() || failed));
   // A head start on what checking an email or Google's answer needs. The way to Google itself does without it.
   if (byEmail || backFromGoogle('signin')) loadFirebase().catch(() => {});
   return [
@@ -77,16 +78,17 @@ function signIn(draw, leave, from) {
     h('p.muted', failed && byEmail ? (create ? 'Google didn’t work? Choose a password here instead.' : 'Google didn’t work? Use your email and a password instead. If you’re new, create an account below.') : again ? `Sign in as ${again} to carry on syncing.` : create ? 'It keeps your library safe and the same everywhere.' : 'Sign in to keep your library safe and the same everywhere.'),
     byEmail ? form : google,
     homeScreenApp() && !byEmail && h('p.small.muted', 'If Google doesn’t come back to Kinora, use your email. Signed up with Google? Open Kinora in Safari first and add a password in Settings, under Manage account.'),
+    !googleHere && !create && h('p.small.muted', 'Signed up with Google? Open kinora.xo.je first and add a password in Settings, under Manage account.'),
     message,
     h('div.login-links',
       byEmail ? [
         h('button.btn-text', { type: 'button', onclick: go(create ? 'email' : 'new') }, create ? 'I already have an account' : 'Create an account'),
         !create && h('button.btn-text', { type: 'button', onclick: go('reset') }, 'Forgot password?'),
-        h('button.btn-text', { type: 'button', onclick: go('google') }, 'Use Google instead')]
+        googleHere && h('button.btn-text', { type: 'button', onclick: go('google') }, 'Use Google instead')]
         : h('button.btn-text', { type: 'button', onclick: go('email') }, 'Use email instead')),
     h('div.login-skip',
       h('button.btn-text', { type: 'button', onclick: leave }, 'Continue without an account'),
-      h('p.small.muted', here ? `Your ${titles(here)} stay on this device either way.` : forgetsAfterAWeek() ? 'Your library is then saved only in this browser, and Safari deletes it if you don’t open Kinora for a week.' : 'Your library is then saved only in this browser.'),
+      h('p.small.muted', here ? `Your ${titles(here)} stay on this device either way.` : forgetsAfterAWeek() ? `Your library is then saved only ${HERE}, and Safari deletes it if you don’t open Kinora for a week.` : `Your library is then saved only ${HERE}.`),
       h('a.btn-text.small', { href: '#/privacy' }, 'Privacy')),
   ];
 }

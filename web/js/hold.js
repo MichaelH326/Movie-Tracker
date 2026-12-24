@@ -2,6 +2,7 @@
 // same menu behind its … button.
 import { getEntry } from './store.js';
 import { drawnBefore, statusPicker } from './ui.js';
+import { tick } from './native.js';
 import { shareLink, filmLink, shareable } from './share.js';
 
 const HOLD = 450;    // ms, as phones do
@@ -24,7 +25,7 @@ document.addEventListener('touchstart', (e) => {
   from = e.touches[0];
   timer = setTimeout(() => {
     held = true;
-    navigator.vibrate?.(10); // a small tick, on phones that have it
+    tick();
     statusPicker(media, link, { onShare: shareable(media.id) && (() => shareLink(media.title, filmLink(media.id))) });
   }, HOLD);
 }, { passive: true });

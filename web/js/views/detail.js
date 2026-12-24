@@ -3,6 +3,7 @@
 import { getEntry, getSettings, updateSettings, saveEntry, refreshMedia, statusLabel, caughtUp, episodesOut, today } from '../store.js';
 import { h, icon, sideways, poster, pictureCredit, fold, runtime, shelf, personCard, plusOne, episodesSeen, episodeName, allSeen, timeLeft, goOn, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, byHand, formatScore, drawnBefore, restOutline, textOutline, outline, emptyState } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
+import { inApp, call, publicOrigin } from '../native.js';
 import { isFresh } from '../motion.js';
 import { seriesOf } from '../series.js';
 import { storyOf } from '../story.js';
@@ -141,7 +142,7 @@ const planned = (media) => h('button.btn-ghost', { type: 'button', 'aria-haspopu
 function calendarLink(m) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(m.date)) return null; // only a month or year is known
   const next = new Date(Date.parse(`${m.date}T00:00:00Z`) + 864e5).toISOString().slice(0, 10); // an all-day event ends the day after
-  const q = new URLSearchParams({ action: 'TEMPLATE', text: `${m.title} is out`, dates: `${m.date}/${next}`.replaceAll('-', ''), details: `${location.origin}${location.pathname}#/title/${m.id}` });
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: `${m.title} is out`, dates: `${m.date}/${next}`.replaceAll('-', ''), details: `${publicOrigin()}${location.pathname}#/title/${m.id}` });
   return h('a.btn-ghost', { href: `https://calendar.google.com/calendar/render?${q}`, target: '_blank', rel: 'noopener', 'aria-label': `Add the release of ${m.title} to Google Calendar` }, icon('calendar'), 'Add to Calendar');
 }
 
@@ -345,6 +346,8 @@ const ytEmbed = (id) => `https://www.youtube-nocookie.com/embed/${encodeURICompo
 
 function openTrailer(media) {
   const id = media.extra.trailer;
+  // YouTube only plays inside pages with a web address, which the app's aren't.
+  if (inApp) { call('open', { url: `https://www.youtube.com/watch?v=${encodeURIComponent(id)}` }).catch(() => {}); return; }
   openDialog({ label: `${media.title} trailer`, cls: '.trailer-modal', head: h('div', h('h2', media.title), h('div.muted.small', 'Trailer')) },
     h('div.trailer', h('iframe', { src: ytEmbed(id), title: `${media.title} trailer`, allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowFullscreen: true, referrerPolicy: 'strict-origin-when-cross-origin' })));
 }

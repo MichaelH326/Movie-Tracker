@@ -7,6 +7,7 @@
 // merges again and retries. A failed sync changes nothing here and is tried again.
 import { subscribe, getSync, setSync, syncedLibrary, applySynced, reload, updateDevice, usableEntries, clearAll } from './store.js';
 import { serverBase } from './api.js';
+import { inApp, publicOrigin } from './native.js';
 import { tokenFor, signOutHere } from './account.js';
 import { merge, baseOf, matches, sameLibrary, fingerprint } from './merge.js';
 
@@ -26,7 +27,7 @@ export function readCode(text) {
   return s.length === 20 && [...s].every((c) => ALPHABET.includes(c)) ? s : '';
 }
 /** The code goes in the query, not after #: the live host's visitor check reloads a first visit and drops the latter. */
-export const joinLink = (code) => (location.protocol.startsWith('http') ? `${location.origin}${location.pathname}?sync=${code}` : '');
+export const joinLink = (code) => (inApp || location.protocol.startsWith('http') ? `${publicOrigin()}${location.pathname}?sync=${code}` : '');
 
 // ---------- status, for Settings ----------
 

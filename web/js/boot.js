@@ -17,7 +17,7 @@
   window.kinoraEarly = {};
   if (brought) window.kinoraEarly[brought.dataset.url] = Promise.resolve(new Response(brought.textContent, { headers: { 'content-type': 'application/json' } }));
 
-  const hosted = location.protocol.startsWith('http') && !document.querySelector('meta[name="kinora-static"]');
+  const hosted = /^(http|kinora:)/.test(location.protocol) && !document.querySelector('meta[name="kinora-static"]');
   if (hosted && !read('kinora:catalog-meta')) {
     const urls = ['/api/meta'];
     if (!page && /^#?\/?$/.test(location.hash)) urls.push('/api/section/movie/recent?page=1', '/api/section/movie/upcoming?page=1', '/api/section/movie/acclaimed?page=1', '/api/top/movie?by=rated&page=1');

@@ -6,6 +6,7 @@ import './hold.js';
 import './install.js';
 import { findByImdb, provider, titles, init as initCatalog } from './api.js';
 import { arriveOnHttps, leaveHttp } from './move.js';
+import { inApp, call } from './native.js';
 import { startSync, readCode, setInvitation, syncStatus, onSyncStatus } from './sync.js';
 import { initial } from './views/account.js';
 import home from './views/home.js';
@@ -231,6 +232,7 @@ function applySettings() {
   const theme = themeNow();
   document.documentElement.dataset.theme = theme;
   document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#ffffff' : '#0e0e10'; // the bars around the page
+  if (inApp) call('theme', { color: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(), dark: theme !== 'light' }).catch(() => {}); // around the page
   try { localStorage.setItem('kinora:theme', s.theme); } catch { /* boot.js then starts dark */ }
   document.documentElement.dataset.shows = s.showsEnabled ? 'on' : 'off';
   searchInput.placeholder = matchMedia('(max-width: 520px)').matches ? 'Search' : s.showsEnabled ? 'Search titles and people' : 'Search movies and people';
@@ -510,7 +512,7 @@ document.addEventListener('touchstart', () => {}, { passive: true });
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', applySettings); // the device went dark or light
 
 // Nothing is lost without a word: the browser refused to save, or what it had saved can't be read.
-window.addEventListener('kinora:unsaved', () => setTimeout(() => toast('This browser is out of space, so your last change will be gone when you close Kinora.', { action: 'Download backup', onAction: downloadBackup, about: 'unsaved', stay: 20000 }))); // after the change's own message, which clears the others
+window.addEventListener('kinora:unsaved', () => setTimeout(() => toast(`${inApp ? 'This device' : 'This browser'} is out of space, so your last change will be gone when you close Kinora.`, { action: inApp ? 'Save backup' : 'Download backup', onAction: downloadBackup, about: 'unsaved', stay: 20000 }))); // after the change's own message, which clears the others
 if (libraryDamaged() && damagedCopy()) toast('Your saved library couldn’t be read, so Kinora started a new one. The old one is kept.', { action: 'Download it', onAction: () => saveFile('kinora-unreadable.json', damagedCopy()), about: 'damaged', stay: 30000 });
 
 window.addEventListener('kinora:search', openSearch); // “Add a movie” on Home

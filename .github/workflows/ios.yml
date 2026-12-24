@@ -1,0 +1,51 @@
+# Builds the iPhone app and uses it in a simulator, when the app itself changes. Not for every change to the pages: on a
+# private repository a minute on a Mac counts as ten.
+name: iPhone app
+
+on:
+  pull_request:
+    paths: ['ios/**', 'scripts/build-ios.mjs', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run build:ios
+      # The app for real devices, without a signature: whoever installs it signs it with their own Apple account.
+      - name: Build for iPhone
+        working-directory: ios
+        run: |
+          xcodebuild -project Kinora.xcodeproj -scheme Kinora -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO -quiet build
+          mkdir -p build/out/Payload
+          cp -R build/device/Build/Products/Release-iphoneos/Kinora.app build/out/Payload/
+          cd build/out && zip -qry Kinora-unsigned.ipa Payload && rm -r Payload
+      - name: Use it in a simulator
+        working-directory: ios
+        run: |
+          phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r, l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if 'iPhone' in d['name']][-1])")
+          xcodebuild -project Kinora.xcodeproj -scheme Kinora -destination "id=$phone" -derivedDataPath build/simulator \
+            -resultBundlePath build/result.xcresult -quiet test
+      - name: Collect the pictures
+        if: always()
+        working-directory: ios
+        run: xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/out/pictures || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kinora-ios
+          path: ios/build/out
+          retention-days: 30
