@@ -1,7 +1,7 @@
 // Genres: their names, and a page for each with its most popular, highest rated and newest titles.
 import { getSettings, getEntries } from '../store.js';
-import { h, shelf, fold, emptyState } from '../ui.js';
-import { genres, discover, provider } from '../api.js';
+import { h, icon, shelf, fold, emptyState } from '../ui.js';
+import { genres, discover, provider, sectionsFor } from '../api.js';
 import { typeSwitch } from './browse.js';
 
 const genreHref = (name, type) => `#/genre/${encodeURIComponent(name)}${type === 'tv' ? '?type=tv' : ''}`;
@@ -20,8 +20,11 @@ export default async function genresView({ query }) {
     names(broad),
     subs.length ? fold('subgenres', 'More genres', names(subs)) : null,
     spoken.length ? fold('languages', 'By language', names(spoken)) : null,
-    provider() !== 'tmdb' ? fold('decades', 'By decade', h('div.name-list', DECADES.map((d) => h('a', { href: `#/browse?${type === 'tv' ? 'type=tv&' : ''}decade=${d}` }, `${d}s`)))) : null);
+    provider() !== 'tmdb' ? fold('decades', 'By decade', h('div.name-list', DECADES.map((d) => h('a', { href: `#/browse?${type === 'tv' ? 'type=tv&' : ''}decade=${d}` }, `${d}s`)))) : null,
+    sectionsFor(type).some((s) => s.key === 'classics') && link(`#/browse?${type === 'tv' ? 'type=tv&' : ''}section=classics`, 'Classics'),
+    link(`#/browse${type === 'tv' ? '?type=tv' : ''}`, type === 'tv' ? 'All shows' : 'All movies'));
 }
+const link = (href, label) => h('a.fold-link', { href }, label, icon('chevron'));
 
 export async function genreView({ params: [raw], query }) {
   let name = raw;

@@ -29,9 +29,9 @@ Shows are **off by default**. Until you turn on **Settings → Track TV shows**,
 - **Follow people**: follow a director or actor, and their new and upcoming films show on Home as the catalog gets them.
 - **Series**: film series in order, with how far you are, and one button to plan the rest (`#/series`).
 - **Sharing**: a film from its "…" menu, or a list from the library's filter button. The links open without an account, and show a poster in messaging apps that the host lets through.
-- **Your year**: your year in film as a few cards and one picture to share. It's under Stats, and on Home in December and January.
-- **Stats**: time watched, mean score, score distribution, top genres with average score, release decades, titles finished per month, highest rated and favourites.
-- **Search**: one search box, then shortcuts to genres, Top 100, people, new releases, coming soon, award winners and classics, all from Kinora's own catalog. It also understands kinds of film: "horror movies", "90s comedies", "best films of 1994", "Korean horror". And questions: "movies with Tom Hanks", "movies like Inception", "dinosaur movies" and "films set in Paris", "documentaries about space", which go by the descriptions (`web/js/kinds.js`).
+- **Your year**: your year in film as a few cards and one picture to share. It's under Stats, and on Search in December and January.
+- **Stats** (from the top of Library): time watched, mean score, score distribution, top genres with average score, release decades, titles finished per month, highest rated and favourites.
+- **Search**: one search box, then shortcuts to Pick for me, genres, Top 100, checklists, series, people and the daily puzzle. Classics and all movies are at the end of Genres. It also understands kinds of film: "horror movies", "90s comedies", "best films of 1994", "Korean horror". And questions: "movies with Tom Hanks", "movies like Inception", "dinosaur movies" and "films set in Paris", "documentaries about space", which go by the descriptions (`web/js/kinds.js`).
 - **Your data**: everything is stored in your browser, and no account is needed. Each device has its own library unless you sign in or turn on **sync** (see below). Settings has a backup you can download and restore, here or on another device; a dot on Settings says when a backup is due.
 
 ## When something goes wrong

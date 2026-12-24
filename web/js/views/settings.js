@@ -88,7 +88,6 @@ export default async function settings({ query }) {
         h('select.quiet', { onchange: (e) => updateSettings({ theme: e.target.value }) },
           [['auto', 'Same as device'], ['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => h('option', { value: v, selected: v === s.theme }, l))))),
 
-    h('a.fold-link', { href: '#/stats' }, 'Your stats', icon('chevron')),
     h('a.fold-link', { href: '#/start' }, 'Add films you’ve seen', icon('chevron')),
     fold('import', 'Import from Letterboxd or IMDb',
       h('p.muted', 'Bring in what you’ve watched, your ratings, reviews and watchlist. Your files are read here in your browser.'),

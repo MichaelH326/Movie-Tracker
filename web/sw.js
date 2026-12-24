@@ -5,7 +5,7 @@ const CACHE = 'kinora-v4';
 // The build (scripts/build-site.mjs) points this at the bundled script, and fails if a module is missing from the list.
 const SHELL = [
   './', 'css/app.css', 'manifest.webmanifest', 'fonts/archivo-latin.woff2', 'icons/icon.svg', 'icons/app-192.png', 'icons/apple-touch-icon.png',
-  'js/boot.js', 'js/main.js', 'js/store.js', 'js/api.js', 'js/saved.js', 'js/host.js', 'js/match.js', 'js/numbers.js', 'js/kinds.js', 'js/similar.js', 'js/seed.js', 'js/ui.js', 'js/covers.js', 'js/pull.js', 'js/hold.js', 'js/install.js', 'js/backup.js', 'js/importer.js',
+  'js/boot.js', 'js/main.js', 'js/store.js', 'js/api.js', 'js/saved.js', 'js/host.js', 'js/match.js', 'js/numbers.js', 'js/kinds.js', 'js/similar.js', 'js/seed.js', 'js/story.js', 'js/ui.js', 'js/covers.js', 'js/pull.js', 'js/hold.js', 'js/install.js', 'js/backup.js', 'js/importer.js',
   'js/sync.js', 'js/account.js', 'js/drive.js', 'js/firebase-config.js', 'js/merge.js', 'js/move.js', 'js/qr.js', 'js/series.js', 'js/share.js', 'js/polls.js', 'js/views/sync.js', 'js/views/account.js', 'js/views/login.js',
   'js/views/home.js', 'js/views/browse.js', 'js/views/genres.js', 'js/views/search.js', 'js/views/detail.js', 'js/views/library.js',
   'js/views/stats.js', 'js/views/settings.js', 'js/views/top.js', 'js/views/people.js', 'js/views/person.js',
@@ -13,6 +13,7 @@ const SHELL = [
   'js/views/start.js', 'js/views/checklists.js', 'js/views/puzzle.js', 'js/views/match.js', 'js/views/privacy.js', 'js/views/rate.js',
   'data/checklists.json', 'data/series.json',
 ];
+const IMAGES = CACHE + '-pictures'; // '-img', the name before, can hold refusals (see picture)
 const MAX_IMAGES = 400;
 const IMAGE_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org', 'static.tvmaze.com', 'image.tmdb.org'];
 
@@ -42,7 +43,7 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== CACHE + '-img').map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== IMAGES).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 /**
@@ -70,6 +71,13 @@ async function appFile(e, url) {
   return hit;
 }
 
+/**
+ * Asked for so that the answer can be read. For an ordinary picture request it can't, and then a refusal (Wikimedia
+ * sends one when there were many requests) looks like any other answer: it was kept as if it were the poster, and that
+ * poster stayed missing on every visit. A host that doesn't allow reading is asked the ordinary way, and nothing is kept.
+ */
+const picture = (request) => fetch(request.url, { mode: 'cors', credentials: 'omit' }).catch(() => fetch(request));
+
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
@@ -82,11 +90,11 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(appFile(e, url));
   } else if (IMAGE_HOSTS.includes(url.hostname)) {
     // Posters and photos rarely change: cache-first.
-    e.respondWith(caches.open(CACHE + '-img').then(async (c) => {
+    e.respondWith(caches.open(IMAGES).then(async (c) => {
       const hit = await c.match(e.request);
       if (hit) return hit;
-      const res = await fetch(e.request);
-      if (res.ok || res.type === 'opaque') {
+      const res = await picture(e.request);
+      if (res.ok) {
         c.put(e.request, res.clone())
           .then(() => c.keys())
           .then((keys) => Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_IMAGES)).map((k) => c.delete(k)))) // oldest first

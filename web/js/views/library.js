@@ -147,7 +147,7 @@ export default async function library({ query }) {
   const shareName = () => (chips.length === 1 && !genre ? chips[0][1] : genre ? `${genre} films` : status === 'planning' ? 'Films to watch' : status === 'completed' ? 'Films I’ve watched' : 'My films');
   const rateThem = unrated && pool.length > 1 && h('div.row.rate-them', h('a.btn-ghost', { href: '#/rate' }, 'Rate them one by one'));
   const root = h('div.page.library',
-    h('header.page-head', h('h1', 'Library'), find,
+    h('header.page-head', h('h1', 'Library'), h('a.btn-text', { href: '#/stats' }, 'Stats'), find,
       h('button.icon-btn', { type: 'button', 'aria-haspopup': 'dialog', 'aria-label': 'Order and filter', onclick: () => openFilters({ share: () => shareList(shareName(), shown), all, status, sort, view, genre, query, settings, labelType, href }) }, icon('filter'))),
     h('nav.tabs', { 'aria-label': 'Lists' }, tabs.map((s) =>
       h(`a${status === s ? '.on' : ''}`, { href: tabHref(s), dataset: { list: s }, 'aria-current': status === s ? 'page' : null }, s === 'all' ? 'Everything' : statusLabel(s, labelType)))),
@@ -191,7 +191,7 @@ function openFilters({ share, all, status, sort, view, genre, query, settings, l
       if (viewSel.value !== view) updateSettings({ libraryView: viewSel.value });
       location.hash = to;
     } }, sortField, listField, onlyField, settings.showsEnabled && typeField, genreField, viewField,
-    h('button.btn', { type: 'submit' }, 'Show'), h('div.row.sheet-links', h('button.btn-text', { type: 'button', onclick: () => { close(); share(); } }, 'Share this list'), h('a.btn-text', { href: '#/stats', onclick: () => close() }, 'See your stats'))));
+    h('button.btn', { type: 'submit' }, 'Show'), h('div.row.sheet-links', h('button.btn-text', { type: 'button', onclick: () => { close(); share(); } }, 'Share this list'))));
 }
 
 /** "3 of 62", under a show you're partway through. */
