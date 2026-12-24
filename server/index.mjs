@@ -11,6 +11,7 @@
 //   /api/title/:id                              full record + recommendations + attribution
 //   /api/find/imdb/:tt
 //   /api/sync                                   POST: synced libraries (server/sync.mjs)
+//   /api/watched                                POST: what videos are, from the browser extension (server/watched.mjs)
 //   /api/poll                                   POST: party polls (server/polls.mjs)
 //   /api/match                                  POST: many titles looked up at once (server/find.mjs)
 //   /api/calendar/:code                         a poll's party as a calendar file
@@ -25,6 +26,7 @@ import { coversEnabled, lookupCovers, storeCovers, pendingCoverRows } from './co
 import { PEOPLE_SCHEMA, personId, popularPeople, personCard, personDetail } from './people.mjs';
 import { openSync, MAX_BODY } from './sync.mjs';
 import { openPolls, MAX_POLL_BODY } from './polls.mjs';
+import { openWatched, MAX_WATCHED_BODY } from './watched.mjs';
 import { openFind, MAX_FIND_BODY } from './find.mjs';
 import { openPage, SHARED_LINK } from './open.mjs';
 import { LANGUAGES, SUBGENRE_NAMES } from '../scripts/ingest/genres.mjs';
@@ -49,6 +51,7 @@ db.function('mentions', { deterministic: true }, (text, words) => {
 db.exec(PEOPLE_SCHEMA);
 const sync = openSync();
 const polls = openPolls();
+const watched = openWatched();
 const find = openFind(db, toMedia);
 const hasPeople = () => Boolean(db.prepare('SELECT 1 FROM people LIMIT 1').get());
 const photoStmt = db.prepare('SELECT photo FROM people WHERE id = ?');
@@ -312,17 +315,20 @@ function send(res, status, body, headers = {}) {
   res.end(body);
 }
 
+/** The address of whoever asks. Behind a proxy on the same machine, that proxy knows. */
+const whose = (req) => (/^(::1|(::ffff:)?127\.0\.0\.1)$/.test(req.socket.remoteAddress || '') && req.headers['x-forwarded-for']?.split(',')[0].trim()) || req.socket.remoteAddress || '';
+
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (req.method === 'OPTIONS') return send(res, 204, '', { 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type' });
-  const posted = { '/api/sync': [sync, MAX_BODY], '/api/poll': [polls.handle, MAX_POLL_BODY], '/api/match': [find, MAX_FIND_BODY] }[url.pathname];
+  const posted = { '/api/sync': [sync, MAX_BODY], '/api/poll': [polls.handle, MAX_POLL_BODY], '/api/match': [find, MAX_FIND_BODY], '/api/watched': [watched, MAX_WATCHED_BODY] }[url.pathname];
   if (posted && req.method === 'POST') {
     const [handle, most] = posted;
     const parts = [];
     let size = 0;
     for await (const part of req) { if ((size += part.length) <= most) parts.push(part); }
     let out;
-    try { out = size > most ? [413, { error: 'big' }] : await handle(Buffer.concat(parts).toString()); }
+    try { out = size > most ? [413, { error: 'big' }] : await handle(Buffer.concat(parts).toString(), whose(req)); }
     catch (err) { console.error(err); out = [500, { error: 'Server error' }]; }
     return send(res, out[0], JSON.stringify(out[1]), { 'content-type': 'application/json', 'cache-control': 'no-store' });
   }
