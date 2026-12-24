@@ -112,7 +112,8 @@ Every actor, director, creator and credited crew member has a page. It shows the
   - **Bios** come from the intro of the person's English Wikipedia article (CC BY-SA).
   - Show actors also get their TVmaze photos.
   - `node scripts/people-photos.mjs FOUND.json` puts photos straight into `catalog/mysql/` for people who have none, without a
-    full export. On 2026-12-24 it added about 28,000; its first lines say where they came from.
+    full export. On 2026-12-24 it added about 28,000; its first lines say where they came from. A few photos cut out of free group photos
+    are in `web/people/`.
     Copyrighted portraits shown by a Wikipedia were left out.
 
 ### Trailers and where to watch
