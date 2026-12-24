@@ -233,10 +233,7 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 /* ============================== home ============================== */
 .home { padding-top: var(--s2); }
 /* Every other row has a slightly lighter ground, from edge to edge. */
-.home .shelf-head h2 { font-size: 1.375rem; font-weight: 650; }
 .home .band { --ground: color-mix(in srgb, var(--surface-2) 55%, var(--bg)); padding-block: var(--s4) var(--s5); background: var(--ground); box-shadow: 0 0 0 100vmax var(--ground); clip-path: inset(0 -100vmax); }
-.place { color: var(--heading); }
-.one-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .film-head { display: grid; justify-items: center; gap: var(--s5); text-align: center; }
 .next { --next-w: min(58vw, 236px, 36vh); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); margin-bottom: var(--section); text-align: center; }
 .next-stage { position: relative; margin: 0 calc(-1 * var(--gutter)); }
@@ -751,7 +748,6 @@ button.pill { border: 0; cursor: pointer; }
 @media (min-width: 900px) {
   :root { --gutter: max(40px, var(--notch)); --topbar: 76px; --card-w: 152px; --rail-gap: 16px; --t-xl: 1.25rem; --t-2xl: 2.375rem; --t-3xl: 2.125rem; --section: 64px; }
   .main { padding-bottom: var(--s7); }
-  .home .shelf-head h2 { font-size: 1.5rem; }
   :is(.toasts, .rate-prompt) { bottom: 24px; }
   .tabbar, .search-cancel, body.searching .search-cancel, .nav-back, body.deep .nav-back { display: none !important; }
   .topbar { gap: var(--s6); padding: 0 max(var(--gutter), calc((100% - var(--page)) / 2 + var(--gutter))); } /* the bar lines up with the page under it */

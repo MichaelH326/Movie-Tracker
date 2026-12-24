@@ -380,9 +380,9 @@ export function showMore({ page, totalPages, load, add, hrefFor, label = () => '
   return nav;
 }
 
-export function shelf(title, items, moreHref, draw = (m) => card(m)) {
+export function shelf(title, items, moreHref) {
   if (!items.length) return document.createDocumentFragment(); // empty shelves are just noise
-  const track = h('div.rail-track', items.slice(0, 20).map((m, i) => draw(m, i)));
+  const track = h('div.rail-track', items.slice(0, 20).map((m) => card(m)));
   return h('section.shelf.rail',
     h('header.shelf-head', h('h2', title), moreHref && h('a.more', { href: moreHref }, 'View all', icon('chevron'))),
     sideways(title, track));

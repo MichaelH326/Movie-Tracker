@@ -1,7 +1,7 @@
 // Home answers one question, "what do I watch next?": your next films to swipe through, then rows of ideas: some picked
 // from what you liked, then what everyone is watching, what's new, what's coming and the best there is.
 import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows, today, isOut, caughtUp, seenDay } from '../store.js';
-import { h, icon, poster, titleHref, card, shelf, outline, metaLine, episodesSeen, episodeName } from '../ui.js';
+import { h, icon, poster, titleHref, shelf, outline, metaLine, episodesSeen, episodeName } from '../ui.js';
 import { section, sectionsFor, provider, top, trending, details, person } from '../api.js';
 import { accountsHere } from '../account.js';
 
@@ -58,41 +58,27 @@ async function rows(entries, demo, showsEnabled) {
   const ideas = new Map();
   for (let i = 0; ideas.size < 20 && similar.some((l) => l[i]); i++) for (const l of similar) if (l[i]?.poster && !known(l[i])) ideas.set(l[i].id, l[i]); // in turn, so they mix
 
-  // The two charts keep their places, so the numbers are true. What's in them isn't in another row as well.
-  const charts = hot ? hot.slice(0, 10) : [], ranked = best.slice(0, 15), now = today();
-  const shown = new Set([...charts, ...ranked].map((m) => m.id)); // a film is in one row only
   const out = [];
-  for (const [title, items, href, draw = shelf] of [
+  const shown = new Set(); // a film is in one row only
+  for (const [title, items, href] of [
     ['From people you follow', fromPeople, '#/people'],
-    ['For you', [...ideas.values()], ''],
-    hot ? ['Trending', charts, '', placed] : ['Popular', popular, '#/browse?section=popular'],
-    ['New releases', recent, '#/browse?section=recent', named],
-    ['Coming soon', upcoming.filter((m) => m.date > now).slice(0, 20).sort((a, b) => a.date.localeCompare(b.date)), '#/browse?section=upcoming', dated],
+    ['For you', [...ideas.values()]],
+    hot ? ['Trending', hot] : ['Popular', popular, '#/browse?section=popular'],
+    ['New releases', recent, '#/browse?section=recent'],
+    ['Coming soon', upcoming, '#/browse?section=upcoming'],
     ['Popular shows', shows, '#/browse?type=tv'],
-    ['Top rated', ranked, '#/top', placed],
+    ['Top rated', best, '#/top'],
     ['Award winners', acclaimed, '#/browse?section=acclaimed'],
   ]) {
-    const whole = items === charts || items === ranked;
-    const row = whole ? items : items.filter((m) => m.poster && !shown.has(m.id)).slice(0, 20);
+    const row = items.filter((m) => m.poster && !shown.has(m.id)).slice(0, 20);
     if (row.length < (items === fromPeople ? 1 : 4)) continue;
     for (const m of row) shown.add(m.id);
-    const el = draw(title, row, href);
-    if (out.length % 2) el.classList.add('band');
+    const el = shelf(title, row, href);
+    if (out.length % 2) el.classList.add('band'); // a slightly lighter ground, so you see where a row ends
     out.push(el);
   }
   return out;
 }
-
-// The rows share one layout. A quiet line under the posters says what a row is about, and every other row has a slightly
-// lighter ground, so that you can see where one ends and the next begins.
-const captioned = (caption) => (title, items, href) => shelf(title, items, href, (m, i) => card(m, { caption: caption(m, i), ticked: true }));
-const placed = captioned((m, i) => h('b.place', i + 1));
-const named = captioned((m) => h('span.one-line', m.title));
-const dated = captioned((m) => {
-  const [year, month, day] = m.date.split('-').map(Number);
-  return !day || (month === 1 && day === 1) ? String(year) // a film with only a year is saved as January 1
-    : new Date(year, month - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-});
 
 /** What the people you follow have coming, soonest first, and then what came out in the last year. */
 async function followedFilms(showsEnabled) {
