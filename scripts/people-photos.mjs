@@ -8,6 +8,9 @@
 //      Wikimedia Commons only, with their author and license. No graves, plaques, statues or logos.
 //   2. TVmaze's photo, if the birthday is the same as on Wikidata, or they worked on the same show.
 //   3. The photo in their own article, in one of 15 Wikipedias, if it's under a free license.
+//   4. Files on Commons that say they show the person, or are in the person's category. Each one was looked at.
+// A few are cut out of a free group photo or stamp whose caption says who is who. Those are ours to serve: web/people/,
+// with "people/name.png" as the photo. PNG, because the host shrinks pictures and upload-site.sh allows for that in PNGs.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
@@ -15,6 +18,12 @@ import { pathToFileURL } from 'node:url';
 import { BETWEEN, COLUMNS, esc, img, unesc, valuesIn } from './mysql-rows.mjs';
 
 const at = Object.fromEntries(COLUMNS.people.map((c, i) => [c, i]));
+
+/**
+ * A photo's credit as a page shows it. "none" was the ingest's note that it had looked. Commons writes "Unknown author"
+ * twice, once hidden.
+ */
+export const credit = (c) => (c === 'none' ? '' : c || '').replace(/^(Unknown author) ?(?=Unknown author)/i, '');
 
 /** The statements of a chunk with the photos in them. Whoever has a photo keeps it. `added` collects the ids that got one. */
 export function withPhotos(sql, found, added = []) {
@@ -25,10 +34,9 @@ export function withPhotos(sql, found, added = []) {
       const values = valuesIn(line), text = (c) => unesc(line.slice(...values[at[c]]));
       const id = text('id'), got = !text('photo') && Object.hasOwn(found, id) ? found[id] : null;
       if (got) added.push(id);
-      else if (text('photo_credit') !== 'none') return line;
-      // "none" was the ingest's note that it had looked; a page would show it as the photo's credit.
+      else if (credit(text('photo_credit')) === text('photo_credit')) return line;
       const photo = got ? esc(img(got[0])) : line.slice(...values[at.photo]);
-      return line.slice(0, values[at.photo][0]) + `${photo},${esc(got?.[1] || null)}` + line.slice(values[at.photo_credit][1]);
+      return line.slice(0, values[at.photo][0]) + `${photo},${esc(credit(got ? got[1] : text('photo_credit')) || null)}` + line.slice(values[at.photo_credit][1]);
     }).join('\n');
   }).join(BETWEEN);
 }
@@ -49,7 +57,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 
   const snapshot = JSON.parse(readFileSync(SNAPSHOT, 'utf8'));
   for (const p of snapshot.people) {
-    if (p.photoCredit === 'none') delete p.photoCredit;
+    if (p.photoCredit) p.photoCredit = credit(p.photoCredit) || undefined;
     if (!p.photo && Object.hasOwn(found, p.id)) Object.assign(p, { photo: img(found[p.id][0]), photoCredit: found[p.id][1] || undefined });
   }
   writeFileSync(SNAPSHOT, JSON.stringify(snapshot));
