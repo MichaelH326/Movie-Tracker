@@ -288,6 +288,7 @@ Then open `chrome://extensions`, turn on Developer mode, click **Load unpacked**
 - Playing makes a title Watching, and the time is saved every three minutes, on pause and on leaving.
 - The end (96% while playing, 90% when they leave) makes a film Watched, or counts the episode. Only if a fifth of it really played; after a jump to the end it asks instead.
 - A film already watched stays Watched and counts as seen again. Every change offers Undo, and a film that just ended can be rated on the card.
+- While a video fills the screen, nothing about the end covers it: "Marked as watched", the rating and "Did you finish it?" wait until full screen is left, also when the next episode is playing by then or the page has changed.
 - Starting in the middle of a show counts the episodes before it, as ticking one on its page does.
 - The page you watch on is saved with the title (`link`, without tokens and passwords), so Continue is in the popup, on the title's page and under the film on Home, on every device the library syncs to. It goes when the title is finished.
 - **Reminders:** between 5 and 10 PM, at most one notification a day about something you haven't touched for three days, three times at most, a week apart. Continue on it opens the page.

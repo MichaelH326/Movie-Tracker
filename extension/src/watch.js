@@ -14,7 +14,10 @@ const top = window === window.top;
 let set = DEFAULTS;
 const readSettings = () => prefs().then((p) => { set = p; }).catch(() => {});
 readSettings();
-chrome.storage.onChanged.addListener((changes) => { if (Object.keys(changes).some((k) => k in DEFAULTS)) readSettings(); });
+chrome.storage.onChanged.addListener((changes) => {
+  if (Object.keys(changes).some((k) => k in DEFAULTS)) readSettings();
+  if (changes.held?.newValue && !document.hidden) askForCard();
+});
 
 // The name as players show it. These change when a site is redesigned; the page's title and data are read as well.
 const PLAYER = {
@@ -168,8 +171,12 @@ function place() {
   return top ? document.documentElement : null;
 }
 function close() { frame?.remove(); frame = null; }
-/** Returns whether the card is on screen from here. The page can't read what's in it. */
-function open() {
+/**
+ * Returns whether the card is on screen from here, or 'later'. The page can't read what's in it.
+ * calm: one that isn't worth covering a film for, so it waits until they leave full screen.
+ */
+function open(calm) {
+  if (calm && document.fullscreenElement) { close(); return 'later'; }
   const into = place();
   if (!into) { close(); return false; }
   if (frame?.isConnected && frame.parentNode === into) return true;
@@ -191,13 +198,16 @@ addEventListener('message', (e) => {
   if (!(e.data?.kinoraCard >= 0)) return;
   frame.style.setProperty('height', `${Math.min(e.data.kinoraCard, innerHeight - 32)}px`, 'important');
 });
+const askForCard = () => { if (top) chrome.runtime.sendMessage({ type: 'screen' }).catch(() => {}); }; // background.js knows whether there's a card to put back
 document.addEventListener('fullscreenchange', () => {
   if (!place()) close();
-  if (top) chrome.runtime.sendMessage({ type: 'screen' }).catch(() => {}); // background.js knows whether there's a card to put back
+  askForCard();
 });
+// Leaving the player often means leaving its page as well: the card that was waiting then comes on the next one.
+if (top) chrome.storage.local.get('held').then(({ held }) => { if (held) askForCard(); }).catch(() => {});
 chrome.runtime.onMessage.addListener((m, _sender, reply) => {
   if (m.type === 'read-page') reply(readPage());
-  else if (m.type === 'open-card') reply(open());
+  else if (m.type === 'open-card') reply(open(m.calm));
   else if (m.type === 'close-card') close();
   else if (m.type === 'seek' && video && Math.abs(lengthOf(video) - m.of) < 5) { video.currentTime = m.to - bar.off; video.play().catch(() => {}); } // not in an ad
 });
