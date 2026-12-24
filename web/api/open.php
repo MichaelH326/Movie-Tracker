@@ -181,6 +181,12 @@ function genre_links(array $names): string { return implode(', ', array_map(fn($
 function facts_table(array $rows): string {
   return '<dl class="spec">' . implode('', array_map(fn($r) => '<div class="spec-row"><dt>' . esc($r[0]) . '</dt><dd>' . $r[1] . '</dd></div>', array_values(array_filter($rows, fn($r) => $r[1] !== '')))) . '</dl>';
 }
+/** Where a picture comes from, linked to its page at Wikimedia, which has its author and license. As pictureCredit() in web/js/ui.js. */
+function picture_credit(string $url, string $credit): string {
+  if ($url === '') return '';
+  if (!preg_match('#^https://upload\.wikimedia\.org/wikipedia/(\w+)/(?:thumb/)?\w/\w\w/([^/?]+)#', $url, $m)) return esc($credit ?: (str_starts_with($url, 'https://static.tvmaze.com/') ? 'Via TVmaze' : ''));
+  return '<a href="' . esc('https://' . ($m[1] === 'commons' ? 'commons.wikimedia' : "$m[1].wikipedia") . ".org/wiki/File:$m[2]") . '" rel="noopener">' . esc($credit ?: 'Via Wikimedia') . '</a>';
+}
 function long_date(string $d): string {
   $t = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d) ? strtotime($d) : false;
   return $t === false ? $d : gmdate('F j, Y', $t);
@@ -216,6 +222,7 @@ function film_page(string $id): ?array {
       . '<section class="shelf"><header class="shelf-head"><h2>Details</h2></header>' . facts_table([
         ['Genres', genre_links([...$m['genres'], ...array_diff($m['subgenres'], $m['genres'])])], ['Release date', esc(long_date($m['date']))],
         ['Studios', esc(implode(', ', (array)($x['studios'] ?? [])))], ['Country', esc(implode(', ', (array)($x['countries'] ?? [])))],
+        ['Poster', picture_credit($m['poster'], $m['posterCredit'])],
         ['Source', implode(', ', array_map(fn($s) => '<a href="' . esc($s['sourceUrl'] ?: ($s['url'] ?? '')) . '" rel="noopener">' . esc($s['name']) . '</a>' . (isset($s['license']) ? ' (' . esc($s['license']) . ')' : ''), $m['sources']))],
       ]) . '</section>',
   ];
@@ -238,7 +245,7 @@ function person_page(string $id): ?array {
       . film_row('Known for', $films)
       . ($credits ? '<section class="shelf"><header class="shelf-head"><h2>Filmography</h2></header><ul class="credit-list">' . implode('', array_map(fn($c) => '<li><a href="/film/' . esc(substr($c['media']['id'], 6)) . '">' . esc($c['media']['title']) . '</a> <span class="muted">' . esc(implode(' · ', array_filter([(string)$c['media']['year'], $c['character'] ?: $c['role']]))) . '</span></li>', array_slice(array_values($credits), 0, 100))) . '</ul></section>' : '')
       . '<section class="shelf"><header class="shelf-head"><h2>Details</h2></header>' . facts_table([
-        ['Born', esc(implode(', ', array_filter([long_date($p['born']), $p['birthplace']])))], ['Died', esc(long_date($p['died']))], ['Photo', esc($p['photoCredit'])],
+        ['Born', esc(implode(', ', array_filter([long_date($p['born']), $p['birthplace']])))], ['Died', esc(long_date($p['died']))], ['Photo', picture_credit($p['photo'], $p['photoCredit'])],
         ['Source', $p['links']['wikipedia'] ? '<a href="' . esc($p['links']['wikipedia']) . '" rel="noopener">Wikipedia</a> (CC BY-SA 4.0)' : ''],
       ]) . '</section>',
   ];
