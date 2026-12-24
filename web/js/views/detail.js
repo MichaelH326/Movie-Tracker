@@ -1,7 +1,7 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
 import { getEntry, getSettings, updateSettings, saveEntry, refreshMedia, statusLabel, caughtUp, episodesOut, today } from '../store.js';
-import { h, icon, sideways, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, episodeName, allSeen, timeLeft, goOn, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, byHand, formatScore, drawnBefore, restOutline, textOutline, outline, emptyState } from '../ui.js';
+import { h, icon, sideways, poster, pictureCredit, fold, runtime, shelf, personCard, plusOne, episodesSeen, episodeName, allSeen, timeLeft, goOn, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, byHand, formatScore, drawnBefore, restOutline, textOutline, outline, emptyState } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
 import { isFresh } from '../motion.js';
 import { seriesOf } from '../series.js';
@@ -185,6 +185,7 @@ function specRows(media, staff) {
     ['Box office', x.boxOffice ? money(x.boxOffice) : ''],
     ['Awards', media.awards ? `${media.awards} won${x.nominations > media.awards ? `, ${x.nominations} nominations` : ''}` : ''],
     ['Original title', media.originalTitle && media.originalTitle !== media.title ? media.originalTitle : ''],
+    ['Poster', pictureCredit(media.poster, media.posterCredit)],
   ].filter((r) => r && r[1] !== '' && r[1] != null && r[1] !== 0);
 }
 

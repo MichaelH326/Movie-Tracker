@@ -166,7 +166,7 @@ function to_media(array $r, bool $full = false): array {
   $cast = jdec($r['cast_json']) ?? [];
   $crew = jdec($r['crew_json'] ?? null) ?? [];
   $ph = photos(array_merge(array_column($cast, 'personId'), array_column($crew, 'personId')));
-  foreach ($cast as &$c) $c['photo'] = ($c['photo'] ?? '') !== '' ? $c['photo'] : ($ph[$c['personId'] ?? ''] ?? '');
+  foreach ($cast as &$c) $c['photo'] = ($ph[$c['personId'] ?? ''] ?? '') ?: ($c['photo'] ?? ''); // their own first: it's more often under a free license than TVmaze's
   unset($c);
   foreach ($crew as &$c) $c['photo'] = $ph[$c['personId']] ?? '';
   unset($c);
