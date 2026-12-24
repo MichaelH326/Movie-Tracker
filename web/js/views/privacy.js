@@ -3,7 +3,7 @@
 import { h } from '../ui.js';
 import { accountsHere } from '../account.js';
 
-const CONTACT = 'contact.kinoraapp@gmail.com';
+export const CONTACT = 'contact.kinoraapp@gmail.com';
 const part = (title, ...text) => h('section', h('h2', title), text.filter(Boolean).map((t) => h('p', t)));
 
 export default async function privacy() {
