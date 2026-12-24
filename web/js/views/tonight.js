@@ -1,7 +1,7 @@
 // "Pick for me": one film to watch now, from your own list, by how long you have and what you're in the mood for.
 // When nothing on the list fits, a well-rated one from the catalog that you haven't seen.
 import { getEntries, getEntry, today, isOut } from '../store.js';
-import { h, icon, poster, titleHref, runtime, loading } from '../ui.js';
+import { h, icon, poster, titleHref, runtime, headOutline } from '../ui.js';
 import { discover, hasServer } from '../api.js';
 import { myPolls } from '../polls.js';
 
@@ -54,7 +54,7 @@ export default async function tonight() {
     list = shuffled(mine().filter(fits));
     own = list.length > 0;
     if (!own) {
-      box.replaceChildren(loading());
+      box.replaceChildren(headOutline());
       const found = shuffled(await others());
       if (turn !== asked) return; // another choice was made meanwhile
       list = found;

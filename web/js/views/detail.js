@@ -1,8 +1,9 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
 import { getEntry, getSettings, updateSettings, saveEntry, refreshMedia, statusLabel, caughtUp, episodesOut, today } from '../store.js';
-import { h, icon, sideways, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, episodeName, allSeen, timeLeft, goOn, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, formatScore, drawnBefore, loading, emptyState } from '../ui.js';
+import { h, icon, sideways, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, episodeName, allSeen, timeLeft, goOn, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, byHand, formatScore, drawnBefore, restOutline, textOutline, outline, emptyState } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
+import { isFresh } from '../motion.js';
 import { seriesOf } from '../series.js';
 import { storyOf } from '../story.js';
 import { details, titles, episodeNames, showCast, coverSource, personSlug, peopleAvailable } from '../api.js';
@@ -51,7 +52,7 @@ const known = (id) => { const m = getEntry(id)?.media || drawnBefore(id); return
 detail.preview = ({ params: [id], query }) => {
   const media = known(id);
   if (!media || query.tab || (media.type === 'tv' && !getSettings().showsEnabled)) return null;
-  return h('div.page.film', head(media, (media.director || '').split(', ').filter(Boolean)), loading());
+  return h('div.page.film', head(media, (media.director || '').split(', ').filter(Boolean), true), restOutline());
 };
 /** Without an answer, a title we know still opens, so it can be rated on a plane. */
 function partly(id, err) {
@@ -60,7 +61,7 @@ function partly(id, err) {
   return { ...media, missing: err };
 }
 
-function head(media, directors) {
+function head(media, directors, early = false) {
   const isTv = media.type === 'tv';
   return h('section.film-head',
       h('div.film-art', poster(media, 'lg')),
@@ -68,9 +69,10 @@ function head(media, directors) {
         h('h1.title', media.title),
         h('p.facts', [isTv ? yearSpan(media) : media.year, isTv ? media.seasons && `${media.seasons} season${media.seasons > 1 ? 's' : ''}` : media.runtime && runtime(media.runtime)].filter(Boolean).join(' · '),
           directors.length ? h('span.by', names(directors.slice(0, 2), media.extra?.who)) : null),
+        early && !directors.length && textOutline('o-by'),
         entryBar(media),
-        description(media.overview || media.description || ''),
-        watchLine(media)));
+        description(media.overview || media.description || '') || (early && textOutline('o-story', 3)),
+        watchLine(media) || (early && textOutline('o-watch'))));
 }
 
 const genreLink = (g, type) => `#/genre/${encodeURIComponent(g)}${type === 'tv' ? '?type=tv' : ''}`;
@@ -127,7 +129,7 @@ function entryBar(media) {
   else steps = [planned(media)];
   steps = steps.filter(Boolean);
   steps[0].dataset.focusKey = 'entry-step'; // a change redraws the page, and the keyboard stays where it was
-  return h('div.entry-bar',
+  return h(`div.entry-bar${isFresh(media.id) ? '.fresh' : ''}`,
     h('div.actions', steps,
       h('button.icon-btn.ring', { type: 'button', dataset: { focusKey: 'entry-more' }, 'aria-haspopup': 'menu', 'aria-label': `More for ${media.title}`, onclick: (e) => statusPicker(media, e.currentTarget, { onShare: shareable(media.id) && (() => shareLink(media.title, filmLink(media.id))) }) }, icon('dots'))),
     entry && isTv && entry.status !== 'planning' && h('a.muted.small', { href: `#/title/${media.id}?tab=episodes` }, episodesSeen(entry)),
@@ -254,22 +256,22 @@ function body(media, staff, series) {
   return [
     isTv && (media.episodeList?.length || media.seasonList?.length) && h('a.fold-link', { href: `#/title/${media.id}?tab=episodes` }, 'Episodes', icon('chevron')),
     cast.length && section('Cast', sideways('Cast', h('div.people-grid.row-scroll', cast.map((c) => personOf(c, role(c))))), media.cast.length > 12 && `#/title/${media.id}?tab=cast`),
-    isTv && !cast.length && later(showCast(media.id).then((found) => found.length && section('Cast', sideways('Cast', h('div.people-grid.row-scroll', found.map((c) => personCard(c, role(c)))))))), // not all of them have a page here
+    isTv && !cast.length && later(showCast(media.id).then((found) => found.length && section('Cast', sideways('Cast', h('div.people-grid.row-scroll', found.map((c) => personCard(c, role(c))))))), 'Cast'), // not all of them have a page here
     own && seriesShelf(own, media.id),
     similar.length && shelf('More like this', similar),
     details,
   ].filter(Boolean);
 }
-/** A part of the page that fills in when it's there, so the rest doesn't wait for it. */
-function later(coming) {
-  const box = h('div');
+/** A part of the page that fills in when it's there, so the rest doesn't wait for it. Its name and outlines hold its place. */
+function later(coming, title) {
+  const box = h('section.shelf.rail.later', h('header.shelf-head', h('h2', title)), outline('rail'));
   coming.then((part) => (part ? box.replaceWith(part) : box.remove())).catch(() => box.remove());
   return box;
 }
 /** The rest of a film's series, in order. */
 function seriesShelf(s, id) {
   const at = s.films.indexOf(id), from = Math.max(0, Math.min(at - 2, s.films.length - 20)); // a long series starts near this film
-  return later(titles(s.films.slice(from, from + 20)).then((films) => films.length > 1 && shelf(s.name, films, `#/series/${s.id}`)));
+  return later(titles(s.films.slice(from, from + 20)).then((films) => films.length > 1 && shelf(s.name, films, `#/series/${s.id}`)), s.name);
 }
 /** Presenters play nobody: "Jeremy Clarkson as Jeremy Clarkson". */
 const partOf = (c) => (c.character === c.name ? 'Self' : c.character || '');
@@ -299,6 +301,7 @@ function episodes(media, names) {
     change(media, () => saveEntry(media, { progress: n, status, ...(reopened ? { finishedAt: '' } : {}) }),
       done || `${media.title}: ${reopened ? statusLabel('watching', 'tv') : n === out ? allSeen(media) : episodeName(media, n)}`);
   };
+  const fresh = isFresh(media.id);
   let index = 0;
   const seasons = [...bySeason].map(([s, eps]) => { const from = index; index += eps.length; return { s, eps, from, to: index }; });
   // One season is open: the one you're in. Any you open or close yourself stay that way while the page is up.
@@ -309,7 +312,7 @@ function episodes(media, names) {
     const isOpen = openSeasons.set.get(s) ?? s === current;
     const there = Math.min(to, out); // the last one of the season that can be watched today
     return h('details.season', { id: `s${s}`, open: isOpen },
-      h('summary', { onclick: (e) => openSeasons.set.set(s, !e.currentTarget.parentElement.open) },
+      h('summary', { onclick: (e) => { byHand(e); openSeasons.set.set(s, !e.currentTarget.parentElement.open); } },
         icon('chevron'), h('span.season-name', `Season ${s}`), h('span.count', seen ? `${seen} of ${eps.length}` : `${eps.length} episodes`)),
       from + seen < there && h('button.btn-ghost.small.season-all', { type: 'button', onclick: () => {
         openSeasons.set.set(s, true); // stays put under the finger
@@ -318,7 +321,7 @@ function episodes(media, names) {
       h('ol.ep-list', eps.map((ep, i) => {
         const n = from + i + 1;
         const watched = n <= progress;
-        return h(`li.ep${watched ? '.watched' : n > out ? '.ahead' : ''}`,
+        return h(`li.ep${fresh && n === progress ? '.fresh' : ''}${watched ? '.watched' : n > out ? '.ahead' : ''}`,
           n > out ? h('span') : h('button.ep-check', {
             type: 'button', dataset: { focusKey: `ep-${n}` }, 'aria-pressed': String(watched), 'aria-label': `Mark season ${s} episode ${ep.e} ${watched ? 'unwatched' : 'watched'}`,
             onclick: () => { openSeasons.set.set(s, true); setProgress(watched ? n - 1 : n); },

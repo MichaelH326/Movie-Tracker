@@ -37,9 +37,9 @@ function formatMean(score100) {
 function columns(rows, { main = false } = {}) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   return h(`div.cols${main ? '.cols-main' : ''}`, { role: 'group' },
-    rows.map((r) => h(`${r.value ? 'a' : 'div'}.col${r.current ? '.current' : ''}${r.value ? '' : '.none'}`, { title: `${r.name || r.label}: ${r.value}`, ...(r.value ? { href: r.href, 'aria-label': `${r.name || r.label}: ${r.value}` } : {}) },
+    rows.map((r, i) => h(`${r.value ? 'a' : 'div'}.col${r.current ? '.current' : ''}${r.value ? '' : '.none'}`, { title: `${r.name || r.label}: ${r.value}`, ...(r.value ? { href: r.href, 'aria-label': `${r.name || r.label}: ${r.value}` } : {}) },
       h('span.col-value', r.value || ''),
-      h('span.col-bar', { style: { '--v': r.value / max } }),
+      h('span.col-bar', { style: { '--v': r.value / max, '--i': i } }),
       h('span.col-label', r.prefix && h('span.col-prefix', r.prefix), r.label))));
 }
 

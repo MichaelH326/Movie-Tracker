@@ -26,7 +26,8 @@ export default async function puzzle() {
   let state = saved.n === n ? saved : { n, tries: [], won: false, run: saved.won && saved.n === n - 1 ? saved.run || 1 : 0 };
 
   const img = h('img', { alt: 'Today’s film poster, blurred', src: film.poster, draggable: false });
-  const art = h('div.puzzle-art', img);
+  const art = h('div.puzzle-art.asking', img);
+  img.addEventListener('load', () => art.classList.remove('asking'), { once: true });
   onImageFail(img, () => art.replaceChildren(h('p.muted', 'The poster didn’t load. The hints still work.')));
   const lead = film.cast?.find((c) => c.name)?.name;
   const hints = [['Year', film.year], ['Genre', film.genres?.slice(0, 2).join(', ')], ['Director', film.director], ['With', lead], ['Starts with', film.title.replace(/^(the|an?) /i, '')[0]?.toUpperCase()]].filter(([, v]) => v);
@@ -40,6 +41,7 @@ export default async function puzzle() {
     state = { ...state, tries: [...state.tries, m ? m.title : ''], won, run: won ? state.run + 1 : state.run };
     save(state);
     draw();
+    if (over()) art.classList.add('solved');
     box.querySelector('input')?.focus({ preventScroll: true });
   }
 
