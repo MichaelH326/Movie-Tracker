@@ -42,7 +42,8 @@ main = swap(main, '../data/', '../../../data/', 'the data path in api.js');
 main = swap(main, '../vendor/firebase.js', './firebase.js', 'the Firebase path in account.js');
 // The styles go inside index.html: a phone then shows the page without waiting for a second file. They name the fonts from
 // the site root, and api/open.php puts a / in front for pages a level down.
-css = swap(css, '../fonts/', 'fonts/', 'the font path in app.css').trim();
+css = swap(css, '../fonts/', 'fonts/', 'the font path in app.css');
+css = swap(css, '../icons/', 'icons/', 'the poster wall in app.css').trim();
 if (/<\/style|<!--/i.test(css)) throw new Error('build-site: app.css would end its place in index.html early');
 await rm('dist/site/vendor', { recursive: true, force: true }); // a local copy for running from web/
 for (const d of ['js', 'css']) await rm(`dist/site/${d}`, { recursive: true });

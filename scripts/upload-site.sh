@@ -23,7 +23,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 STAGED=api/staged
-EXTRAS='\.(png|svg|woff2?)$'
+EXTRAS='\.(png|svg|webp|woff2?)$'
 LAST='^(index\.html|sw\.js)$'
 (cd "$BUILT" && find . -type f | sed 's|^\./||' | sort) > "$WORK/all"
 grep -E '^assets/[^/]+/' "$WORK/all" > "$WORK/build"
