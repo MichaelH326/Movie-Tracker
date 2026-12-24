@@ -81,6 +81,28 @@ final class KinoraUITests: XCTestCase {
         XCTAssert(unknown.waitForExistence(timeout: 30), "the server knows no such code")
     }
 
+    /// The simulator's photos hold TestMedia/video.mp4, which shows three film names one after another.
+    func testFilmsFromAVideo() {
+        app.launch()
+        if page.buttons["Continue without an account"].waitForExistence(timeout: 30) { page.buttons["Continue without an account"].tap() }
+        tap(page.links["Search"], wait: 20)
+        tap(page.links["From a video"])
+        tap(page.buttons["Use a screenshot or saved video"])
+        let video = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Video'")).firstMatch
+        XCTAssert(video.waitForExistence(timeout: 20), "the photo picker has the video")
+        sleep(1)
+        picture("7-picker")
+        video.tap()
+        tap(app.buttons["Add"])
+        XCTAssert(page.buttons["Plan to watch 3 films"].waitForExistence(timeout: 60), "all three films were read")
+        sleep(3)
+        picture("8-films")
+        page.buttons["Plan to watch 3 films"].tap()
+        for name in ["Whiplash", "Nightcrawler", "The Prestige"] {
+            XCTAssert(page.links.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch.waitForExistence(timeout: 10), "\(name) is planned")
+        }
+    }
+
     private func openLibrary() {
         tap(page.links["Library"], wait: 30)
         tap(page.descendants(matching: .any)["Watched"])

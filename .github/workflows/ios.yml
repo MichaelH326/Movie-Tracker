@@ -37,6 +37,9 @@ jobs:
         working-directory: ios
         run: |
           phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r, l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if 'iPhone' in d['name']][-1])")
+          xcrun simctl boot "$phone" || true
+          xcrun simctl bootstatus "$phone" > /dev/null
+          xcrun simctl addmedia "$phone" TestMedia/screenshot.png TestMedia/video.mp4
           xcodebuild -project Kinora.xcodeproj -scheme Kinora -destination "id=$phone" -derivedDataPath build/simulator \
             -resultBundlePath build/result.xcresult test > build/test.log 2>&1 || { grep -E "error:|Failing|^\s+t = .*(Tap|Wait)" build/test.log; exit 1; }
       # The app and the pictures go to the draft release "iPhone app", which only people who can write to the repository see.

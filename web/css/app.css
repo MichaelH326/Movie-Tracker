@@ -577,6 +577,11 @@ a.col:hover .col-bar { filter: brightness(1.3); }
 .setting-label { color: var(--heading); font-weight: 600; }
 .key-row { display: flex; gap: var(--s2); margin: 6px 0; }
 .key-row input { flex: 1; }
+.clip-row input { min-width: 0; min-height: 48px; }
+.clip-other { margin: 0 0 var(--s3); }
+.clip-other .btn-text { padding-left: 0; }
+.clip [role='status'] p { text-align: center; }
+.clip .shelf { margin-top: var(--s5); }
 .catalog-status { display: flex; align-items: center; gap: var(--s2); margin: 6px 0 10px; color: var(--heading); font-weight: 600; }
 .catalog-status::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--muted)); }
 .advanced-group { margin-top: var(--s4); padding-top: var(--s4); border-top: 1px solid var(--line); }

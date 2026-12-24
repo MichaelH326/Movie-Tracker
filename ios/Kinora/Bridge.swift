@@ -6,6 +6,7 @@ import WebKit
 final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private weak var screen: WebScreen?
     private let google = GoogleSignIn()
+    private let reader = Reader()
 
     init(screen: WebScreen) {
         self.screen = screen
@@ -45,6 +46,12 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let file = folder.appendingPathComponent((text("name") as NSString).lastPathComponent)
             try data.write(to: file)
             return await screen.share([file])
+        case "clip":
+            return try await reader.read(link: text("url"))
+        case "watch":
+            return try await reader.watch(link: text("url"), in: screen.view)
+        case "pick":
+            return try await reader.choose(over: screen)
         case "google":
             return try await google.signIn(client: text("client"), scope: text("scope"), nonce: text("nonce"), email: text("email"), over: screen.view.window)
         default:
@@ -53,9 +60,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 }
 
-/// The words web/js/account.js knows.
+/// The words web/js/account.js and web/js/views/clip.js know.
 enum Problem: String, Error {
-    case cancelled, offline, failed
+    case cancelled, offline, unreadable, failed
 }
 
 extension UIColor {

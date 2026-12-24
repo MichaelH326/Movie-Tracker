@@ -31,6 +31,7 @@ import { checklists, checklistView } from './views/checklists.js';
 import puzzle from './views/puzzle.js';
 import match from './views/match.js';
 import rateView from './views/rate.js';
+import clip from './views/clip.js';
 import privacy, { CONTACT } from './views/privacy.js';
 import genresView, { genreView } from './views/genres.js';
 
@@ -64,6 +65,7 @@ const routes = [
   [/^\/settings$/, settings, 'settings'],
   [/^\/rate$/, rateView, 'list'],
   [/^\/privacy$/, privacy, 'settings'],
+  ...(inApp ? [[/^\/clip$/, clip, 'search']] : []), // only the app can read other sites' pages
   [/^\/signin$/, login, ''],
   [/^\/imdb\/(tt\d+)$/, async ({ params: [imdb] }) => {
     const media = await findByImdb(imdb);

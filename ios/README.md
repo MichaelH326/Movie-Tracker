@@ -28,6 +28,7 @@ GitHub builds and tests the app when a pull request changes it (`.github/workflo
 | `Kinora/Site.swift` | Asks the server, and gets past its host's browser check the way a browser does |
 | `Kinora/KeptCopy.swift` | A second copy of the library, for when iOS clears a web view's storage |
 | `Kinora/Bridge.swift` | What the pages can ask for; the other side is `web/js/native.js` |
+| `Kinora/Reader.swift` | Reads the caption of an Instagram, TikTok or Facebook link, and the words shown in the video, in a screenshot or in a saved video |
 | `Kinora/GoogleSignIn.swift` | Google's sign-in page, in the sheet iOS has for it |
 
 Never change `kinora://app`: iOS keeps people's libraries under that address. Changes to the website reach the app with its next version.
