@@ -127,7 +127,15 @@ button, a, select, summary, label { touch-action: manipulation; } /* quick taps 
 .outline .rail { padding-top: 52px; } /* the row's name */
 .outline .rail-track { overflow: hidden; }
 .name-outline { width: min(45%, 220px); height: 32px; border-radius: var(--r-2); background: var(--surface-2); }
-.spinner { width: 18px; height: 18px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
+.text-outline { display: grid; align-content: start; gap: var(--s2); width: 100%; max-width: 62ch; height: 118px; }
+.text-outline div { height: 16px; border-radius: 4px; background: var(--surface-2); }
+.text-outline div:last-child { width: 60%; }
+.rest-outline .rail { padding-top: var(--s3); }
+.spinner { display: inline-flex; gap: 4px; }
+.spinner i { width: 8px; height: 12px; border-radius: 2px; background: currentColor; animation: rise 1s ease-in-out infinite; }
+.spinner i:nth-child(2) { animation-delay: 0.13s; }
+.spinner i:nth-child(3) { animation-delay: 0.26s; }
+.loading .spinner i { width: 14px; height: 21px; border-radius: 3px; }
 .empty { padding: var(--s3) 0; color: var(--muted); }
 .empty-state { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s4); padding: var(--s2) 0 var(--s5); color: var(--muted); }
 .empty-state p { max-width: 56ch; margin: 0; }
@@ -187,8 +195,8 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 
 /* ============================== posters & cards ============================== */
 .poster { position: relative; aspect-ratio: 2 / 3; overflow: hidden; border-radius: var(--r-2); background: var(--surface-2); container-type: inline-size; }
-.poster img { width: 100%; height: 100%; object-fit: cover; transition: opacity 0.35s ease; }
-.poster img.loading { opacity: 0; }
+.poster img { width: 100%; height: 100%; object-fit: cover; transition: opacity 0.4s ease, transform 0.6s var(--glide); }
+:is(.poster, .person-face) img.loading { opacity: 0; transform: scale(1.06); }
 .poster.wide { background: #000; }
 .poster.wide img { object-fit: contain; }
 .poster-name { position: absolute; inset: 0; padding: 10cqw; color: var(--muted); font-size: clamp(12px, 9cqw, 17px); font-weight: 500; line-height: 1.2; overflow-wrap: anywhere; opacity: 0; animation: poster-name 0.3s 0.4s forwards; } /* only when the picture is slow */
@@ -397,7 +405,7 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .person-card:active { transform: scale(0.97); }
 .person-face { position: relative; display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden; border-radius: var(--r-2); background: var(--surface-2); }
 .person-face span { color: var(--muted); font-weight: 600; font-size: var(--t-2xl); }
-.person-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.person-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 0.4s ease, transform 0.6s var(--glide); }
 .person-name { color: var(--heading); font-size: var(--t-s); font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .person-sub { margin-top: -4px; color: var(--muted); font-size: var(--t-xs); }
 .person .film-art { width: min(40vw, 168px); }
@@ -738,7 +746,12 @@ button.pill { border: 0; cursor: pointer; }
 /* One way of moving for the whole app: what arrives glides in over a few pixels, what leaves goes the way it came and
    faster, and what you tap answers with a small spring. js/motion.js decides when. Nothing on the first page starts out
    invisible: browsers don't count that as painted (speed tests then fail). */
-@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes rise { 0%, 60%, 100% { opacity: 0.3; transform: none; } 30% { opacity: 1; transform: translateY(-35%); } }
+@keyframes light { to { transform: translateX(100%); } }
+@keyframes settle { from { transform: translateX(28px); } }
+@keyframes slide-back { from { opacity: 0; transform: translateX(-28px); } }
+@keyframes page-in { from { opacity: 0; transform: translateX(var(--from)); } }
+@keyframes page-out { to { opacity: 0; transform: translateX(var(--to)); } }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes poster-name { to { opacity: 1; } }
@@ -754,11 +767,22 @@ button.pill { border: 0; cursor: pointer; }
 @keyframes grow-across { from { transform: scaleX(0); } }
 
 /* a page and its parts, one just after the other */
-.view-enter > * { animation: view-in 0.36s var(--glide) backwards; }
-.view-enter > :nth-child(2) { animation-delay: 0.04s; }
-.view-enter > :nth-child(3) { animation-delay: 0.08s; }
-.view-enter > :nth-child(n + 4) { animation-delay: 0.12s; }
+.view-enter:not(.whole) > * { animation: view-in 0.36s var(--glide) backwards; }
+.view-enter:not(.whole) > :nth-child(2) { animation-delay: 0.04s; }
+.view-enter:not(.whole) > :nth-child(3) { animation-delay: 0.08s; }
+.view-enter:not(.whole) > :nth-child(n + 4) { animation-delay: 0.12s; }
 .view-enter.same > :is(.page-head, .tabs, .find) { animation: none; }
+.view-enter.same.from-right > .lib-list { animation-name: slide-in; }
+.view-enter.same.from-left > .lib-list { animation-name: slide-back; }
+.whole .film-copy > *, .filled > :not(.film-head) { animation: view-in 0.4s var(--glide) backwards; }
+.whole .film-copy > :nth-child(2) { animation-delay: 0.05s; }
+.whole .film-copy > :nth-child(3) { animation-delay: 0.1s; }
+.whole .film-copy > :nth-child(n + 4) { animation-delay: 0.15s; }
+.late .rail-track > * { animation: settle 0.5s var(--glide) backwards; } /* on the first page, so never invisible */
+
+/* on its way: a soft light passes over the outlines, and over a picture that's being fetched */
+:is(.outline .poster, .name-outline, .text-outline div, .asking) { position: relative; overflow: hidden; }
+:is(.outline .poster, .name-outline, .text-outline div, .asking)::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--heading) 9%, transparent) 50%, transparent 80%); animation: light 1.4s 0.2s ease-in-out infinite; }
 
 /* rows further down, as you get to them */
 .arrive:is(.shelf, .m-section) > header { animation: view-in 0.4s var(--glide) backwards; }
@@ -778,6 +802,12 @@ button.pill { border: 0; cursor: pointer; }
 ::view-transition-group(*) { animation-duration: 0.38s; animation-timing-function: var(--glide); }
 ::view-transition-old(root) { animation-duration: 0.16s; }
 ::view-transition-new(root) { animation-duration: 0.38s; }
+/* without a poster to follow, pages slide the way you're going */
+html { --step: 22vw; }
+html:is([data-way='ahead'], [data-way='next']) { --from: var(--step); --to: calc(-0.5 * var(--step)); }
+html:is([data-way='back'], [data-way='prev']) { --from: calc(-1 * var(--step)); --to: calc(0.5 * var(--step)); }
+html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='prev'])::view-transition-old(root) { animation: page-out 0.12s ease-in both; }
+html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='prev'])::view-transition-new(root) { animation: page-in 0.4s 0.08s var(--glide) both; }
 
 /* an answer to a tap */
 .fresh:is(.seen, .add) .icon, .entry-bar.fresh .actions > :first-child .icon, .ep.fresh .ep-check .icon { animation: tick 0.4s var(--glide); }
@@ -875,6 +905,51 @@ button.pill { border: 0; cursor: pointer; }
 /* ============================== wide: 1200px and up ============================== */
 @media (min-width: 1200px) {
   .grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
+}
+
+/* ============================== motion with a mouse ============================== */
+.nav-line { display: none; }
+@media (min-width: 900px) {
+  html { --step: 64px; }
+  .nav { position: relative; }
+  .nav a { transition: color 0.2s; }
+  .nav-line { display: block; position: absolute; left: 0; bottom: 2px; width: 100px; height: 2px; border-radius: 1px; background: var(--heading); transform-origin: left; opacity: 0; transition: transform 0.4s var(--glide), opacity 0.2s; }
+  .nav-line.on { opacity: 1; }
+  /* the bar is the same on every page, so its line keeps moving while the pages change */
+  ::view-transition-old(topbar) { display: none; }
+  ::view-transition-new(topbar) { animation: none; }
+  .topbar .search { transition: flex-basis 0.35s var(--glide), box-shadow 0.2s; }
+  .topbar .search:focus-within { flex-basis: 420px; }
+}
+@media (hover: hover) and (min-width: 900px) {
+  /* the poster under the pointer comes forward, and its neighbours step back */
+  .card-art, .person-card { transition: transform 0.3s var(--glide), opacity 0.3s; }
+  .card-art .poster { transition: box-shadow 0.3s; }
+  .card:hover .card-art { transform: translateY(-5px) scale(1.035); }
+  .card:hover .poster { box-shadow: 0 14px 28px rgb(0 0 0 / 0.45); }
+  .card:active .card-art { transform: scale(0.98); }
+  :is(.rail-track, .grid):has(> .card:hover) > .card:not(:hover) .card-art { opacity: 0.6; }
+  .rail-track:not(.y-track) { margin-block: -12px -20px; padding-block: 16px 28px; } /* room for that, in the same place */
+  .rail-body:has(> .rail-track:not(.y-track)) { display: flow-root; }
+  .person-face img { transition: opacity 0.4s, transform 0.5s var(--glide); }
+  .person-card:hover .person-face img { transform: scale(1.06); }
+  .next-art:not(.on):hover .poster { opacity: 0.8; transform: scale(0.93); }
+  .next-art.on .poster { transition: opacity 0.3s, transform 0.3s var(--glide), box-shadow 0.3s; }
+  .next-art.on:hover .poster { transform: scale(1.02); }
+  .next-arrow { transition: background 0.15s, transform 0.25s var(--spring); }
+  .next-arrow:hover { transform: scale(1.1); }
+  .next-arrow:active { transform: scale(0.94); }
+  /* what leads somewhere leans that way */
+  :is(.more, .fold-link, .on-this-day) .icon { transition: transform 0.25s var(--glide); }
+  :is(.more, .fold-link, .on-this-day):hover .icon { transform: translateX(4px) rotate(-90deg); }
+  .rail-btn .icon { transition: transform 0.25s var(--glide); }
+  .rail-btn.back:hover .icon { transform: translateX(-4px) rotate(90deg); }
+  .rail-btn.ahead:hover .icon { transform: translateX(4px) rotate(-90deg); }
+  .nav-gear .icon { transition: transform 0.5s var(--glide); }
+  .nav-gear:hover .icon { transform: rotate(60deg); }
+  :is(.btn, .btn-ghost, .pill) { transition: background 0.15s, transform 0.25s var(--spring); }
+  :is(.btn, .btn-ghost, .pill):not(:disabled):hover { transform: translateY(-2px); }
+  :is(.btn, .btn-ghost, .pill):not(:disabled):active { transform: scale(0.96); }
 }
 
 /* a phone held sideways: short screen, so the tab bar is one line */

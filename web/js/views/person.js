@@ -1,7 +1,7 @@
 // Person page, laid out as a film's: who they are, what they're known for, everything they've been in, and the rest
 // of what we know folded away.
 import { getSettings, getEntry, follow, unfollow, isFollowed } from '../store.js';
-import { h, icon, jobName, sideways, poster, titleHref, personCard, shelf, fold, onImageFail, emptyState, toast, loading, personBefore } from '../ui.js';
+import { h, icon, jobName, sideways, poster, titleHref, personCard, shelf, fold, onImageFail, emptyState, toast, restOutline, personBefore } from '../ui.js';
 import { person } from '../api.js';
 
 const GROUP_ORDER = ['Acting', 'Voice', 'Directing', 'Creating', 'Writing', 'Production', 'Music', 'Camera', 'Editing', 'Crew'];
@@ -103,7 +103,7 @@ function face(p) {
 /** The face and name from the page you came from, while the rest is on its way. */
 personView.preview = ({ params: [id] }) => {
   const p = personBefore(id);
-  return p ? h('div.page.film.person', h('section.film-head', h('div.film-art', face(p)), h('div.film-copy', h('h1.title', p.name))), loading()) : null;
+  return p ? h('div.page.film.person', h('section.film-head', h('div.film-art', face(p)), h('div.film-copy', h('h1.title', p.name))), restOutline()) : null;
 };
 
 /** Following someone puts their new films on Home. */

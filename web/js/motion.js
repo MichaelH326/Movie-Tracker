@@ -29,26 +29,48 @@ const onScreen = (el) => {
 const name = (el) => { if (el) { el.style.viewTransitionName = 'picture'; named.push(el); } };
 const unname = () => { for (const el of named) el.style.viewTransitionName = ''; named = []; };
 
-/** What to call with the function that swaps the pages, or null when no picture goes from one to the other. It returns a promise for when the picture has landed. */
-export function flight(main, from, to, back) {
+/**
+ * What to call with the function that swaps the pages. The tapped picture goes from one to the other, and without one the
+ * pages slide the way you're going: `way` is ahead, back, or next and prev between tabs. It returns a promise for when
+ * everything has landed. Null where the browser can't, or shouldn't: the new page then comes in by itself.
+ */
+export function flight(main, from, to, back, way) {
   const { el: start } = tapped?.path === to ? tapped : {};
   tapped = null;
   if (!document.startViewTransition || calm() || document.hidden || (back && swiped)) return null;
+  const root = document.documentElement;
   const own = () => main.querySelector('.film-art > *');
   const forward = start?.isConnected && onScreen(start);
-  const leaving = forward ? start : back && /^\/(title|person)\//.test(from) ? own() : null;
-  if (!leaving || !onScreen(leaving)) return null;
+  const found = forward ? start : back && /^\/(title|person)\//.test(from) ? own() : null;
+  const leaving = found && onScreen(found) ? found : null;
   return (swap) => {
     unname();
     name(leaving);
     const move = current = document.startViewTransition(() => {
       unname();
       swap();
-      name(forward ? own() : [...main.querySelectorAll('a')].filter((a) => a.hash === `#${from}`).map((a) => a.querySelector(PICTURE)).find((el) => el && onScreen(el)));
+      const landing = !leaving ? null : forward ? own() : [...main.querySelectorAll('a')].filter((a) => a.hash === `#${from}`).map((a) => a.querySelector(PICTURE)).find((el) => el && onScreen(el));
+      name(landing);
+      root.dataset.way = landing ? 'picture' : way;
     });
     move.ready.catch(() => {}); // skipped, by the next one or a window that changed size: the page is there all the same
-    return move.finished.catch(() => {}).then(() => { if (current === move) unname(); });
+    return move.finished.catch(() => {}).then(() => { if (current === move) { unname(); delete root.dataset.way; } });
   };
+}
+
+/** The line under the current tab in the top bar moves along to the next one. */
+export function navLine(nav) {
+  const line = document.createElement('span');
+  line.className = 'nav-line';
+  nav.append(line);
+  const place = () => {
+    const on = nav.querySelector('.active');
+    line.classList.toggle('on', Boolean(on));
+    if (!on?.offsetWidth) return;
+    line.style.transform = `translateX(${on.offsetLeft}px) scaleX(${on.offsetWidth / 100})`;
+  };
+  new ResizeObserver(place).observe(nav); // also once the font has arrived
+  return place;
 }
 
 // ---------- on the way out ----------

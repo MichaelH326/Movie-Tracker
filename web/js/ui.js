@@ -189,6 +189,7 @@ function loadWaiting() {
     const timer = setTimeout(done, SLOW);
     img.addEventListener('load', done, { once: true });
     img.addEventListener('error', done, { once: true });
+    img.parentElement?.classList.add('asking'); // a soft light passes over it while it's on its way
     img.src = img.dataset.src;
   }
 }
@@ -233,11 +234,13 @@ export function poster(media, size = '') {
       // An announced film often has only its logo, as wide as a screen: cut to a poster's shape, "Avengers" reads "ENG".
       wrap.classList.toggle('wide', img.naturalWidth > img.naturalHeight * 1.15);
       img.classList.remove('loading');
+      wrap.classList.remove('asking');
     }, { once: true });
     loadNearby(img, media.poster);
     if (img.src && img.complete) img.classList.remove('loading');
     // A dead or blocked image falls back to generated art instead of a broken-image icon.
     onImageFail(img, () => {
+      wrap.classList.remove('asking');
       wrap.replaceChildren();
       posterArt(media, wrap);
       if (media.id && wrap.isConnected) window.dispatchEvent(new CustomEvent('kinora:no-poster', { detail: media.id }));
@@ -360,7 +363,7 @@ export function showMore({ page, totalPages, load, add, hrefFor, label = () => '
   const button = h('button.btn-ghost', { type: 'button', onclick: async () => {
     const here = location.hash;
     button.disabled = true;
-    button.textContent = 'Loading…';
+    button.replaceChildren(spinner(), 'Loading');
     if (near) near.disconnect();
     try {
       const { items } = await load(page + 1);
@@ -399,9 +402,14 @@ export function fold(id, title, ...body) {
     h('summary', { onclick: byHand }, h('h2', title), icon('chevron')), h('div.fold-body', body));
 }
 
+/** Three small posters that rise in turn. */
+const spinner = () => h('span.spinner', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
 export function loading() {
-  return h('div.loading', { role: 'status' }, h('span.spinner'), 'Loading');
+  return h('div.loading', { role: 'status' }, spinner(), h('span.sr-only', 'Loading'));
 }
+export const nameOutline = () => h('div.name-outline');
+/** Under a film or a person whose head is already up: where the rows will be. */
+export const restOutline = () => h('div.rest-outline', nameOutline(), outline('rail'));
 /** For a page or a row of posters: their outlines, so what arrives takes its place instead of pushing things around. */
 export function outline(kind = 'grid') {
   const art = Array.from({ length: kind === 'rail' ? 8 : 15 }, () => h('div.poster'));
@@ -785,10 +793,12 @@ export function personCard(p, sub) {
   const initials = p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
   const face = h('div.person-face', h('span', initials));
   if (p.photo) {
-    const img = h('img', { alt: '', decoding: 'async' });
-    loadNearby(img, p.photo);
-    onImageFail(img, () => img.remove());
+    const img = h('img.loading', { alt: '', decoding: 'async' });
+    img.addEventListener('load', () => { img.classList.remove('loading'); face.classList.remove('asking'); });
     face.append(img);
+    loadNearby(img, p.photo);
+    if (img.src && img.complete) img.classList.remove('loading');
+    onImageFail(img, () => { face.classList.remove('asking'); img.remove(); });
   }
   return h(p.id ? 'a.person-card' : 'div.person-card', p.id ? { href: `#/person/${p.id}` } : null, face,
     h('div.person-name', p.name),

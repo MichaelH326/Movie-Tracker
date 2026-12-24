@@ -29,7 +29,7 @@ export default async function home() {
   // Your own films are on the device, so they never wait for the rows, which come from the server.
   const box = h('div', outline('rail'), outline('rail'));
   page.append(box);
-  const filled = rows(entries, demo, showsEnabled).then((all) => box.replaceChildren(...(all.length ? all : [h('p.muted.no-ideas', navigator.onLine === false ? 'You’re offline. Ideas for more films come back with your connection.' : 'Couldn’t load ideas right now.')])));
+  const filled = rows(entries, demo, showsEnabled).then((all) => { if (box.isConnected) box.classList.add('late'); box.replaceChildren(...(all.length ? all : [h('p.muted.no-ideas', navigator.onLine === false ? 'You’re offline. Ideas for more films come back with your connection.' : 'Couldn’t load ideas right now.')])); });
   await Promise.race([filled, new Promise((done) => { setTimeout(done, 800); })]); // usually in time, so nothing moves
   filled.then(() => { if (page.isConnected) revealRows(page); }); // they came after the page
   return page;

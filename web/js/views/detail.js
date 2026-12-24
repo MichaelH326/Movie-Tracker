@@ -1,7 +1,7 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
 import { getEntry, getSettings, updateSettings, saveEntry, refreshMedia, statusLabel, caughtUp, episodesOut, today } from '../store.js';
-import { h, icon, sideways, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, episodeName, allSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, byHand, formatScore, drawnBefore, loading, emptyState } from '../ui.js';
+import { h, icon, sideways, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, episodeName, allSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, byHand, formatScore, drawnBefore, restOutline, emptyState } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
 import { isFresh } from '../motion.js';
 import { seriesOf } from '../series.js';
@@ -52,7 +52,7 @@ const known = (id) => { const m = getEntry(id)?.media || drawnBefore(id); return
 detail.preview = ({ params: [id], query }) => {
   const media = known(id);
   if (!media || query.tab || (media.type === 'tv' && !getSettings().showsEnabled)) return null;
-  return h('div.page.film', head(media, (media.director || '').split(', ').filter(Boolean)), loading());
+  return h('div.page.film', head(media, (media.director || '').split(', ').filter(Boolean), true), restOutline());
 };
 /** Without an answer, a title we know still opens, so it can be rated on a plane. */
 function partly(id, err) {
@@ -61,7 +61,7 @@ function partly(id, err) {
   return { ...media, missing: err };
 }
 
-function head(media, directors) {
+function head(media, directors, early = false) {
   const isTv = media.type === 'tv';
   return h('section.film-head',
       h('div.film-art', poster(media, 'lg')),
@@ -70,7 +70,7 @@ function head(media, directors) {
         h('p.facts', [isTv ? yearSpan(media) : media.year, isTv ? media.seasons && `${media.seasons} season${media.seasons > 1 ? 's' : ''}` : media.runtime && runtime(media.runtime)].filter(Boolean).join(' · '),
           directors.length ? h('span.by', names(directors.slice(0, 2), media.extra?.who)) : null),
         entryBar(media),
-        description(media.overview || media.description || ''),
+        description(media.overview || media.description || '') || (early && h('div.text-outline', h('div'), h('div'), h('div'))),
         watchLine(media)));
 }
 

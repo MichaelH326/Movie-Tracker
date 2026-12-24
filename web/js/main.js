@@ -1,7 +1,7 @@
 import { subscribe, batch, getSettings, getEntries, refreshMedia, getSync, getDevice, librarySize, updateDevice, backupDue, themeNow, libraryDamaged, damagedCopy, today } from './store.js';
-import { h, icon, loading, outline, errorBox, emptyState, toast } from './ui.js';
+import { h, icon, loading, outline, nameOutline, errorBox, emptyState, toast } from './ui.js';
 import { downloadBackup, saveFile } from './backup.js';
-import { calm, flight, revealRows, watchTaps } from './motion.js';
+import { calm, flight, navLine, revealRows, watchTaps } from './motion.js';
 import './hold.js';
 import './install.js';
 import { findByImdb, provider, titles, init as initCatalog } from './api.js';
@@ -44,7 +44,7 @@ const routes = [
   [/^\/top$/, topView, 'search', 'Top 100'],
   [/^\/people$/, peopleView, 'search', 'People', 'grid'],
   [/^\/person\/(person:[a-z0-9-]+)$/, personView, 'search'],
-  [/^\/search$/, search, 'search'],
+  [/^\/search$/, search, 'search', '', 'grid'],
   [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, ''],
   [/^\/series$/, seriesList, 'search', 'Series'],
   [/^\/series\/(Q\d+)$/, seriesView, 'search', '', 'grid'],
@@ -96,7 +96,7 @@ function parseHash() {
 }
 
 const app = document.getElementById('app');
-let main, footer, navEls = {}, searchInput, renderToken = 0;
+let main, footer, navEls = {}, placeLine, searchInput, renderToken = 0;
 
 function shell() {
   searchInput = h('input', {
@@ -122,6 +122,7 @@ function shell() {
   }
 
   const nav = h('nav.nav', { 'aria-label': 'Main', onclick: scrollTopOnActiveTab }, NAV.map(([key, href, label]) => (navEls[key] = h('a', { href }, label))));
+  placeLine = navLine(nav);
   main = h('main.main', { id: 'main', tabIndex: -1 });
   // It waits for the page above it, so nothing jumps down while that loads.
   footer = h('footer.footer', { hidden: true }, h('div.container',
@@ -267,6 +268,20 @@ async function notFound() {
 }
 
 let litTab = ''; // the tab last shown as current
+/** Which way a page lies from the one you're on. The tabs are in a row, and everything else is deeper in. */
+const TABS = ['/', '/search', '/list', '/settings'];
+function wayTo(from, to, back) {
+  const [a, b] = [from, to].map((p) => TABS.indexOf(p));
+  if (a >= 0 && b >= 0) return b > a ? 'next' : 'prev';
+  return back || b >= 0 ? 'back' : 'ahead';
+}
+
+/** Between two lists in Library, what's under the tabs comes from the side its tab is on. */
+function listWay(node) {
+  const [was, now] = [main, node].map((el) => [...el.querySelectorAll('.tabs > a')].findIndex((a) => a.classList.contains('on')));
+  return was < 0 || now < 0 || was === now ? [] : [now > was ? 'from-right' : 'from-left'];
+}
+
 let landing = null; // while a poster is on its way to its page (motion.js), a promise for when it's there
 let shownPath = '', arriving = null; // arriving: where to scroll on the page that's still on its way
 async function render({ keepScroll = false, restore = null } = {}) {
@@ -290,6 +305,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
   const mark = (a, on) => { a.classList.toggle('active', on); a.toggleAttribute('aria-current', on); if (on) a.setAttribute('aria-current', 'page'); };
   for (const [k, el] of Object.entries(navEls)) mark(el, k === navKey);
   document.querySelectorAll('.tabbar a').forEach((a) => mark(a, a.dataset.key === navKey));
+  placeLine();
   // Never rewrite the box while someone is typing in it: live search renders with the trimmed query, and
   // writing that back would eat a space the moment it's typed.
   if (document.activeElement !== searchInput) searchInput.value = path === '/search' ? query.q || '' : '';
@@ -302,27 +318,26 @@ async function render({ keepScroll = false, restore = null } = {}) {
   // Pages fade in as you move around, but the first one is simply there. Browsers don't count what starts out invisible as
   // painted, so with a fade the page had no "largest contentful paint" and speed tests answered with errors (NO_LCP).
   const opening = !shownPath;
-  const fly = opening || keepScroll || samePage || landed ? null : flight(main, shownPath, path, Boolean(restore));
-  let arrived = false;
+  const fly = opening || keepScroll || landed || path === shownPath ? null : flight(main, shownPath, path, Boolean(restore), wayTo(shownPath, path, Boolean(restore)));
+  let arrived = false, stood = false; // stood: something was shown in the meantime
   const spin = setTimeout(() => {
     if (token !== renderToken || keepScroll || landed) return;
-    footer.hidden = true;
     const early = samePage ? null : view.preview?.({ params, query });
-    if (early && !restore) {
-      previewed = true;
-      const show = () => {
-        if (arrived || token !== renderToken) return;
-        main.replaceChildren(early);
-        frame(path);
-        window.scrollTo({ top: 0, behavior: 'instant' });
-      };
-      if (fly) { landing = fly(show); return; }
-      if (!opening) early.classList.add('view-enter');
+    const meanwhile = early || (title || posters ? h('div.page', h('header.page-head', title ? h('h1', title) : nameOutline()), posters === 'rail' ? [outline('rail'), outline('rail')] : posters ? outline() : loading()) : loading());
+    stood = true;
+    previewed = Boolean(early) && !restore;
+    const show = () => {
+      if (arrived || token !== renderToken) return;
+      footer.hidden = true;
+      main.replaceChildren(meanwhile);
+      frame(path); // with the way back in place, a slow page can be left again
+      if (!restore && !samePage) window.scrollTo({ top: 0, behavior: 'instant' });
+    };
+    if (fly) landing = fly(show);
+    else {
+      if (previewed && !opening) early.classList.add('view-enter');
       show();
-      return;
     }
-    main.replaceChildren(early || (title || posters ? h('div.page', h('header.page-head', title ? h('h1', title) : h('div.name-outline')), posters === 'rail' ? [outline('rail'), outline('rail')] : posters ? outline() : loading()) : loading()));
-    frame(path); // with the way back in place, a slow page can be left again
   }, 150);
   let node;
   try {
@@ -333,16 +348,24 @@ async function render({ keepScroll = false, restore = null } = {}) {
   }
   clearTimeout(spin);
   if (token !== renderToken) return;
-  const enters = !opening && !keepScroll && !restore && !samePage && !landed && !previewed && node instanceof Element;
-  if (fly && !previewed) { landing = fly(() => { if (token === renderToken) put(); }); return; }
-  // Another list, or another search, on the page you're on: its heading stays and what's under it changes.
-  if (enters) node.classList.add('view-enter', ...(path === shownPath ? ['same'] : []));
+  if (!opening && !keepScroll && !samePage && !landed && node instanceof Element) {
+    if (fly && !stood) {
+      node.classList.add('view-enter', 'whole'); // it comes in as one, with the page before it going out
+      landing = fly(() => { if (token === renderToken) put(); });
+      return;
+    }
+    // What was already up stays, and the rest joins it. A place you come back to is simply there.
+    if (previewed) node.classList.add('filled');
+    else if (!restore) node.classList.add('view-enter');
+    // Another list, or another search, on the page you're on: its heading stays and what's under it changes.
+    if (path === shownPath && !restore) node.classList.add('same', ...listWay(node));
+  }
   put();
 
   function put() {
     arrived = true;
     // The picture that's on its way to this page, or already there, is the one that stays.
-    if (previewed) {
+    if (stood) {
       const [was, now] = [main, node].map((el) => el.querySelector?.('.film-art > *'));
       if (was && now && was.querySelector('img')?.src === now.querySelector('img')?.src) now.replaceWith(was);
     }
