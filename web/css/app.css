@@ -64,16 +64,24 @@ body[data-wall] .topbar { box-shadow: 0 1px 0 var(--line); }
   :root { --tile: 1050px; }
   body[data-wall]::after { background: linear-gradient(0deg, color-mix(in srgb, var(--bg) 60%, transparent), transparent 26%), linear-gradient(100deg, var(--solid) 36%, color-mix(in srgb, var(--thin), var(--solid)) 64%, var(--thin)); }
 }
-/* Home: the carousel and every other row have a calm ground from edge to edge, and the posters come up between them. */
-body[data-wall]:has(.home)::after { background: var(--thin); }
-body[data-wall] .home :is(.next, .none-next, .welcome, .band) { position: relative; z-index: 0; }
-body[data-wall] .home :is(.next, .none-next, .welcome, .band)::before {
-  content: ''; position: absolute; top: calc(-1 * var(--topbar) - var(--s6)); bottom: calc(-0.75 * var(--section)); left: 50%; z-index: -1; width: 100vw; translate: -50%;
-  background: linear-gradient(var(--bg) calc(100% - 200px), transparent); pointer-events: none;
+/* Home: the carousel has a calm ground, and under it the posters are clear, with each row on a panel of frosted glass. */
+body[data-wall]:has(.home)::after { background: color-mix(in srgb, var(--bg) 26%, transparent); }
+[data-theme='light'] body[data-wall]:has(.home)::after { background: color-mix(in srgb, var(--bg) 34%, transparent); }
+body[data-wall] .home { --edge: -12px; --inner: 11px; } /* what's on a panel lines up with the bar above */
+@media (min-width: 900px) { body[data-wall] .home { --edge: -20px; --inner: 19px; } }
+body[data-wall] .home > :is(.next, .none-next, .welcome) { position: relative; z-index: 0; }
+body[data-wall] .home > :is(.next, .none-next, .welcome)::before {
+  content: ''; position: absolute; top: calc(-1 * var(--topbar) - var(--s6)); bottom: calc(-1 * var(--section) - 48px); left: 50%; z-index: -1; width: 100vw; translate: -50%;
+  background: linear-gradient(var(--bg) calc(100% - 190px), transparent); pointer-events: none;
 }
-body[data-wall] .home .more { color: var(--heading); }
-body[data-wall] .home .band { background: none; box-shadow: none; clip-path: none; }
-body[data-wall] .home .band::before { top: -28px; bottom: -28px; --ground: color-mix(in srgb, var(--surface-2) 84%, transparent); background: linear-gradient(transparent, var(--ground) 72px calc(100% - 72px), transparent); }
+body[data-wall] .home .shelf {
+  margin: 0 var(--edge) 20px; padding: 20px var(--inner) 24px; overflow: clip; border: 1px solid var(--line); border-radius: 24px;
+  background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: blur(20px) saturate(1.4); box-shadow: 0 12px 40px rgb(0 0 0 / 0.22);
+}
+body[data-wall] .home .shelf > * { --gutter: var(--inner); }
+body[data-wall] .home .rail-btn { width: 52px; }
+body[data-wall]:has(.home) .footer { background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 88%, transparent) 48px); }
+body[data-wall]:has(.home) .footer .container::before { visibility: hidden; }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   body[data-wall]:is(*, .signing-in)::before { display: none; }
   body[data-wall] { --glass: var(--bg); }
@@ -302,8 +310,6 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 
 /* ============================== home ============================== */
 .home { padding-top: var(--s4); }
-/* Every other row has a slightly lighter ground, from edge to edge. */
-.home .band { --ground: color-mix(in srgb, var(--surface-2) 55%, transparent); padding-block: var(--s4) var(--s5); background: var(--ground); box-shadow: 0 0 0 100vmax var(--ground); clip-path: inset(0 -100vmax); }
 .film-head { display: grid; justify-items: center; gap: var(--s5); text-align: center; }
 .next { --next-w: min(58vw, 236px, 36vh); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); margin-bottom: var(--section); text-align: center; }
 .next-stage { position: relative; margin: 0 calc(-1 * var(--gutter)); }

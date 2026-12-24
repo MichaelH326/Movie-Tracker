@@ -75,9 +75,7 @@ async function rows(entries, demo, showsEnabled) {
     const row = items.filter((m) => m.poster && !shown.has(m.id)).slice(0, 20);
     if (row.length < (items === fromPeople ? 1 : 4)) continue;
     for (const m of row) shown.add(m.id);
-    const el = shelf(title, row, href);
-    if (out.length % 2) el.classList.add('band'); // a slightly lighter ground, so you see where a row ends
-    out.push(el);
+    out.push(shelf(title, row, href));
   }
   return out;
 }
