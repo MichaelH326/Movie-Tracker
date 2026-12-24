@@ -1,6 +1,6 @@
 /* Kinora — mobile-first stylesheet.
    The base rules are the phone design; tablets and desktops add to them at 600px, 900px and 1200px.
-   The page is plain, black or white, and the posters are the only color on it (two rows on Home have their own ground). One filled button per screen for the
+   The page is plain, black or white, and the posters are the only color on it (on Home, every other row has a slightly lighter ground). One filled button per screen for the
    one thing to do there; everything else is an outline, a quiet word or behind a menu. No panels, dividers only
    where rows would run together. One spacing scale (4 · 8 · 12 · 16 · 24 · 32 · 48), one family (Archivo, normal width). */
 
@@ -232,30 +232,11 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 
 /* ============================== home ============================== */
 .home { padding-top: var(--s2); }
-/* Each row below the carousel has its own look (home.js), and two of them their own ground, from edge to edge. */
-.home .shelf-head h2 { font-size: var(--t-2xl); font-weight: 650; letter-spacing: -0.02em; }
-.shelf-large, .home .outline:first-child { --card-w: 156px; }
-.band { padding-block: var(--s5) var(--s6); background: var(--ground); box-shadow: 0 0 0 100vmax var(--ground); clip-path: inset(0 -100vmax); --ground: var(--surface-2); }
-.gold { --ground: #2a2008; }
-.gold h2 { color: var(--star); }
-[data-theme='light'] .gold { --ground: #fbf0d3; }
-[data-theme='light'] .gold h2 { color: #7a5400; }
-.numbered .rail-track { grid-auto-columns: auto; gap: var(--s3); }
-.place { display: flex; align-items: flex-end; }
-.place .card { position: relative; width: var(--card-w); }
-.place-number { margin-right: 0.01em; color: var(--heading); font-size: calc(var(--card-w) * 1.05); font-weight: 800; line-height: 0.74; letter-spacing: -0.07em; }
-.dated .rail-track { grid-auto-columns: min(74vw, 290px); }
-.date-card { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: var(--s3); overflow: hidden; border-radius: var(--r-3); background: var(--surface-2); }
-.date-card .poster { border-radius: 0; }
-.date-words { display: flex; flex-direction: column; min-width: 0; padding: var(--s4) 0 var(--s4) var(--s4); }
-.date-day { color: var(--heading); font-size: 1.75rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
-.date-words .t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: auto; color: var(--heading); font-weight: 500; line-height: 1.3; }
-.chart .rail-track { grid-template-rows: repeat(3, auto); grid-auto-columns: min(80vw, 340px); gap: var(--s3) var(--s5); }
-.chart-row { display: grid; grid-template-columns: 1.7em 56px minmax(0, 1fr) auto; align-items: center; gap: var(--s3); }
-.chart-row > .icon { color: var(--muted); }
-.named .card-caption { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.chart-place { color: var(--heading); font-size: 1.5rem; font-weight: 700; text-align: center; }
-.home .rail-btn { height: 100%; }
+/* Every other row has a slightly lighter ground, from edge to edge. */
+.home .shelf-head h2 { font-size: 1.375rem; font-weight: 650; }
+.home .band { --ground: color-mix(in srgb, var(--surface-2) 55%, var(--bg)); padding-block: var(--s4) var(--s5); background: var(--ground); box-shadow: 0 0 0 100vmax var(--ground); clip-path: inset(0 -100vmax); }
+.place { color: var(--heading); }
+.one-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .film-head { display: grid; justify-items: center; gap: var(--s5); text-align: center; }
 .next { --next-w: min(58vw, 236px, 36vh); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); margin-bottom: var(--section); text-align: center; }
 .next-stage { position: relative; margin: 0 calc(-1 * var(--gutter)); }
@@ -770,10 +751,7 @@ button.pill { border: 0; cursor: pointer; }
 @media (min-width: 900px) {
   :root { --gutter: max(40px, var(--notch)); --topbar: 76px; --card-w: 152px; --rail-gap: 16px; --t-xl: 1.25rem; --t-2xl: 2.375rem; --t-3xl: 2.125rem; --section: 64px; }
   .main { padding-bottom: var(--s7); }
-  .shelf-large, .home .outline:first-child { --card-w: 204px; }
-  .home .shelf-head h2 { font-size: 1.75rem; }
-  .date-card { grid-template-columns: minmax(0, 1fr) 112px; }
-  .dated .rail-track { grid-auto-columns: 320px; }
+  .home .shelf-head h2 { font-size: 1.5rem; }
   :is(.toasts, .rate-prompt) { bottom: 24px; }
   .tabbar, .search-cancel, body.searching .search-cancel, .nav-back, body.deep .nav-back { display: none !important; }
   .topbar { gap: var(--s6); padding: 0 max(var(--gutter), calc((100% - var(--page)) / 2 + var(--gutter))); } /* the bar lines up with the page under it */

@@ -64,47 +64,35 @@ async function rows(entries, demo, showsEnabled) {
   const out = [];
   for (const [title, items, href, draw = shelf] of [
     ['From people you follow', fromPeople, '#/people'],
-    ['For you', [...ideas.values()], '', large],
-    hot ? ['Trending', charts, '', numbered] : ['Popular', popular, '#/browse?section=popular', large],
+    ['For you', [...ideas.values()], ''],
+    hot ? ['Trending', charts, '', placed] : ['Popular', popular, '#/browse?section=popular'],
     ['New releases', recent, '#/browse?section=recent', named],
-    ['Coming soon', upcoming.filter((m) => m.date > now), '#/browse?section=upcoming', dated],
+    ['Coming soon', upcoming.filter((m) => m.date > now).slice(0, 20).sort((a, b) => a.date.localeCompare(b.date)), '#/browse?section=upcoming', dated],
     ['Popular shows', shows, '#/browse?type=tv'],
-    ['Top rated', ranked, '#/top', chart],
-    ['Award winners', acclaimed, '#/browse?section=acclaimed', golden],
+    ['Top rated', ranked, '#/top', placed],
+    ['Award winners', acclaimed, '#/browse?section=acclaimed'],
   ]) {
     const whole = items === charts || items === ranked;
     const row = whole ? items : items.filter((m) => m.poster && !shown.has(m.id)).slice(0, 20);
     if (row.length < (items === fromPeople ? 1 : 4)) continue;
     for (const m of row) shown.add(m.id);
-    out.push(draw(title, row, href));
+    const el = draw(title, row, href);
+    if (out.length % 2) el.classList.add('band');
+    out.push(el);
   }
   return out;
 }
 
-// Every row on Home has a look that says what it is, so they can be told apart without reading their names.
-const looks = (cls, row) => { row.classList?.add(...cls.split(' ')); return row; };
-/** Picked for you: the largest posters. */
-const large = (title, items, href) => looks('shelf-large', shelf(title, items, href));
-/** On gold. */
-const golden = (title, items, href) => looks('band gold', shelf(title, items, href));
-/** What's new is what you may not know yet, so with its name. */
-const named = (title, items, href) => looks('named', shelf(title, items, href, (m) => card(m, { caption: m.title, ticked: true })));
-/** The ten most looked up, each beside its place. */
-const numbered = (title, items, href) => looks('band numbered', shelf(title, items, href, (m, i) => h('div.place', h('span.place-number', { 'aria-hidden': 'true' }, i + 1), card(m))));
-/** Soonest first, led by the day. */
-const dated = (title, items, href) => looks('dated', shelf(title, [...items].sort((a, b) => a.date.localeCompare(b.date)), href, (m) => {
-  const [year, month, day] = m.date.split('-').map(Number), exact = day && !(month === 1 && day === 1); // a film with only a year is saved as January 1
-  return h('a.date-card', { href: titleHref(m) },
-    h('span.date-words',
-      h('span.date-day', exact ? new Date(year, month - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : year),
-      exact && h('span.muted.small', year), h('span.t', m.title)),
-    poster(m));
-}));
-/** The best there is, as a list. */
-const chart = (title, items, href) => looks('chart', shelf(title, items, href, (m, i) => h('a.chart-row', { href: titleHref(m) },
-  h('span.chart-place', i + 1), poster(m, 'sm'),
-  h('span.cell-title', h('span.t', m.title), h('span.muted.small', [m.year, m.director?.split(', ')[0]].filter(Boolean).join(' ⋅ '))),
-  getEntry(m.id)?.status === 'completed' && h('span.sr-only', 'Watched'), getEntry(m.id)?.status === 'completed' && icon('check'))));
+// The rows share one layout. A quiet line under the posters says what a row is about, and every other row has a slightly
+// lighter ground, so that you can see where one ends and the next begins.
+const captioned = (caption) => (title, items, href) => shelf(title, items, href, (m, i) => card(m, { caption: caption(m, i), ticked: true }));
+const placed = captioned((m, i) => h('b.place', i + 1));
+const named = captioned((m) => h('span.one-line', m.title));
+const dated = captioned((m) => {
+  const [year, month, day] = m.date.split('-').map(Number);
+  return !day || (month === 1 && day === 1) ? String(year) // a film with only a year is saved as January 1
+    : new Date(year, month - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+});
 
 /** What the people you follow have coming, soonest first, and then what came out in the last year. */
 async function followedFilms(showsEnabled) {
