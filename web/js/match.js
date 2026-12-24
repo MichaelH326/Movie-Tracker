@@ -14,6 +14,7 @@ const YEAR = /^(18[89]\d|19\d\d|20[0-4]\d)$/;
 const POP = 0.35;       // popularity (0–100) moves a title at most 35 points
 const EXACT = 88;       // the whole name, as typed
 const OTHER = 10;       // another name it goes by counts a little less than its own
+const NEAR = 8;         // other names looked at for typos
 const STRONG = 60;      // a best score under this is weak enough to look for typos too
 
 /** The words typed, and, if one is a year, a second reading: the other words plus that release year. */
@@ -130,7 +131,15 @@ function wordsEdits(seen, words, text) {
   }
   return sum;
 }
-function closeTier(seen, r, doc) {
+/** Titles go by up to 30 other names. For typos only the first few in the same kind of letters count: comparing all takes too long. */
+const plain = (s) => !/[^\x00-\x7f]/.test(s);
+function likeTyped(r, doc) {
+  if (!doc.others?.length) return doc;
+  const mine = plain(r.run), others = doc.others.filter((n) => plain(n) === mine).slice(0, NEAR);
+  return { ...doc, others, text: `${doc.text.split('| ', 1)[0]}${others.map((n) => `| ${n} `).join('')}` };
+}
+function closeTier(seen, r, full) {
+  const doc = likeTyped(r, full);
   let t = 0;
   for (const [name, less] of [...doc.names.map((n) => [n, 0]), ...(doc.others || []).map((n) => [n, OTHER])]) {
     const run = squash(lead(name)), k = slack(r.run.length);
