@@ -16,8 +16,8 @@ Choose your iPhone at the top of Xcode and your Apple account under Kinora → S
 With a free Apple account the app works for seven days, then has to be put on the phone again. If Xcode says the bundle
 identifier is taken, add something to it.
 
-GitHub builds and tests the app when a pull request changes it (`.github/workflows/ios.yml`). The run's `kinora-ios` file has
-screenshots and `Kinora-unsigned.ipa`, which has to be signed before a phone accepts it.
+GitHub builds and tests the app when a pull request changes it (`.github/workflows/ios.yml`). The draft release
+**iPhone app** then has screenshots and `Kinora-unsigned.ipa`, which has to be signed before a phone accepts it.
 
 ## How it works
 

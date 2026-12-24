@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # for the draft release below
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -38,14 +38,19 @@ jobs:
         run: |
           phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r, l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if 'iPhone' in d['name']][-1])")
           xcodebuild -project Kinora.xcodeproj -scheme Kinora -destination "id=$phone" -derivedDataPath build/simulator \
-            -resultBundlePath build/result.xcresult -quiet test
-      - name: Collect the pictures
+            -resultBundlePath build/result.xcresult test > build/test.log 2>&1 || { grep -E "error:|Failing|^\s+t = .*(Tap|Wait)" build/test.log; exit 1; }
+      # The app and the pictures go to the draft release "iPhone app", which only people who can write to the repository see.
+      # Actions' own storage is small and shared with the account's other repositories.
+      - name: Keep the app and the pictures
         if: always()
         working-directory: ios
-        run: xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/out/pictures || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: kinora-ios
-          path: ios/build/out
-          retention-days: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p build/out/pictures
+          xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/out/pictures > /dev/null || true
+          cd build/out && zip -qry pictures.zip pictures
+          gh release view iphone-app > /dev/null 2>&1 || gh release create iphone-app --draft --title "iPhone app" \
+            --notes "The latest build of the app, unsigned, and pictures from its test. Made by .github/workflows/ios.yml. Keep it a draft."
+          gh release upload iphone-app --clobber pictures.zip $(ls Kinora-unsigned.ipa 2> /dev/null)

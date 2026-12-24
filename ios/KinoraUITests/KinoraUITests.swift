@@ -29,10 +29,10 @@ final class KinoraUITests: XCTestCase {
         picture("2-search")
         film.tap()
         tap(page.buttons["Watched"], wait: 20)
-        XCTAssert(page.buttons["9"].waitForExistence(timeout: 10), "it asks for a rating")
+        XCTAssert(page.buttons["9 out of 10"].waitForExistence(timeout: 10), "it asks for a rating")
         sleep(2)
         picture("3-watched")
-        page.buttons["9"].tap()
+        page.buttons["9 out of 10"].tap()
         sleep(1)
         openLibrary()
         picture("4-library")
@@ -58,6 +58,17 @@ final class KinoraUITests: XCTestCase {
         sleep(1)
         picture("5-settings")
 
+        app.swipeUp() // out from under the tab bar
+        app.swipeUp()
+        sleep(1)
+        let data = page.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'About the movie data'")).firstMatch
+        tap(data)
+        sleep(1)
+        picture("6-movie-data")
+        XCTAssert(page.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Kinora catalog'")).firstMatch.waitForExistence(timeout: 10), "the live catalog, not the one in the app")
+        app.swipeDown()
+        app.swipeDown()
+
         // A question that is sent as text in the request: a code nobody has.
         tap(page.buttons["Use a sync code"])
         tap(page.buttons["I have a code"])
@@ -67,10 +78,6 @@ final class KinoraUITests: XCTestCase {
         code.typeText("00000000000000000000\n")
         let unknown = page.staticTexts.matching(NSPredicate(format: "label CONTAINS 'No synced library has that code'")).firstMatch
         XCTAssert(unknown.waitForExistence(timeout: 30), "the server knows no such code")
-
-        let data = page.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'About the movie data'")).firstMatch
-        tap(data)
-        XCTAssert(page.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Kinora catalog'")).firstMatch.waitForExistence(timeout: 10), "the live catalog, not the one in the app")
     }
 
     private func openLibrary() {
