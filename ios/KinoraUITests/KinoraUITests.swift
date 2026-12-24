@@ -29,10 +29,11 @@ final class KinoraUITests: XCTestCase {
         picture("2-search")
         film.tap()
         tap(page.buttons["Watched"], wait: 20)
-        XCTAssert(page.buttons["9 out of 10"].waitForExistence(timeout: 10), "it asks for a rating")
+        let nine = page.descendants(matching: .any)["9 out of 10"].firstMatch
+        XCTAssert(nine.waitForExistence(timeout: 10), "it asks for a rating")
         sleep(2)
         picture("3-watched")
-        page.buttons["9 out of 10"].tap()
+        nine.tap()
         sleep(1)
         openLibrary()
         picture("4-library")
@@ -82,7 +83,7 @@ final class KinoraUITests: XCTestCase {
 
     private func openLibrary() {
         tap(page.links["Library"], wait: 30)
-        tap(page.links["Watched"])
+        tap(page.descendants(matching: .any)["Watched"])
         XCTAssert(page.links.matching(NSPredicate(format: "label BEGINSWITH 'Inception'")).firstMatch.waitForExistence(timeout: 10), "the film is in the library")
         sleep(1)
     }
