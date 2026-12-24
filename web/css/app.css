@@ -244,6 +244,7 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .next-art .poster { opacity: 0.45; transform: scale(0.9); transition: opacity 0.2s, transform 0.2s; }
 .next-art.on .poster { opacity: 1; transform: none; }
 .next-arrow { display: none; }
+.next .next-arrow { position: absolute; display: grid; clip-path: inset(50%); pointer-events: none; } /* phones swipe; screen readers still have the buttons */
 .film-copy { display: grid; justify-items: center; gap: var(--s2); min-width: 0; max-width: 100%; }
 .next-about { min-width: 0; max-width: 100%; }
 .next-about .facts { margin-top: var(--s2); }
@@ -765,7 +766,7 @@ button.pill { border: 0; cursor: pointer; }
   :is(.film-copy, .entry-bar), .film-copy > div:has(> .media-desc) { justify-items: start; }
   .next { --next-w: min(240px, 34vh); }
   .next-track { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
-  .next-arrow { position: absolute; top: 50%; z-index: 2; display: grid; translate: 0 -50%; }
+  .next-arrow, .next .next-arrow { position: absolute; top: 50%; z-index: 2; display: grid; translate: 0 -50%; clip-path: none; pointer-events: auto; }
   .next-arrow.back { left: calc(50% - var(--next-w) / 2 - 72px); }
   .next-arrow.ahead { right: calc(50% - var(--next-w) / 2 - 72px); }
   .next-arrow.back .icon { transform: rotate(90deg); }
