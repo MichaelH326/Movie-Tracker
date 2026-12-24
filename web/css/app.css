@@ -40,12 +40,28 @@
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; scroll-padding-top: calc(var(--topbar) + 12px); }
 body { margin: 0; background: var(--bg); color: var(--text); font: var(--t-m)/1.5 var(--font); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow-x: clip; }
-/* The poster wall behind every page: old film posters in black and white, faint enough to read over. It's one small picture
-   that stays put while the page scrolls. The sign-in page has few words, so it shows more there. Only the site has it. */
-:root { --wall: 0.08; }
-[data-theme='light'] { --wall: 0.05; }
-body[data-wall]::before { content: ''; position: fixed; inset: 0; z-index: -1; background: url('../icons/wall.webp') center top / 900px auto; opacity: var(--wall); pointer-events: none; }
-@media (prefers-contrast: more) { body[data-wall]::before { display: none; } }
+/* The poster wall: old film posters in black and white behind every page, with a sheet of frosted glass between them and the
+   page. On a phone the glass covers the screen; on a computer it's as wide as the page, and the posters show clearly beside
+   it. Both stay put while the page scrolls, so they are drawn once. Only the site has them, not the extension. */
+:root { --wall: 0.34; --frost: 58%; --blur: 4px; }
+[data-theme='light'] { --wall: 0.3; --frost: 68%; }
+body[data-wall] { --raised: color-mix(in srgb, var(--heading) 9%, transparent); --glass: color-mix(in srgb, var(--bg) 72%, transparent); }
+[data-theme='light'] body[data-wall] { --raised: color-mix(in srgb, var(--heading) 7%, transparent); --muted: #5d5d66; }
+body[data-wall]::before { content: ''; position: fixed; inset: 0; z-index: -2; background: url('../icons/wall.webp') center top / 900px auto; opacity: var(--wall); pointer-events: none; }
+body[data-wall]::after {
+  content: ''; position: fixed; inset: 0; z-index: -1; width: 100%; max-width: calc(var(--page) + 1px); margin: 0 auto; pointer-events: none;
+  background: color-mix(in srgb, var(--bg) var(--frost), transparent); backdrop-filter: blur(var(--blur));
+}
+body[data-wall] :is(.topbar, .tabbar, .stick) { background: var(--glass); backdrop-filter: blur(20px) saturate(1.6); }
+@media (min-width: 900px) { :root { --blur: 10px; } }
+@media (min-width: 1240px) {
+  body[data-wall]::after { box-shadow: 0 0 0 1px var(--line), 0 0 60px rgb(0 0 0 / 0.25); }
+  body[data-wall] .home .band { clip-path: inset(0 calc(-1 * var(--gutter))); } /* its ground ends where the glass does */
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  body[data-wall]:is(*, .signing-in)::before { display: none; }
+  body[data-wall] { --glass: var(--bg); }
+}
 a { color: inherit; text-decoration: none; }
 img { display: block; max-width: 100%; }
 h1, h2, h3 { margin: 0; color: var(--heading); font-family: var(--font); font-weight: 600; line-height: 1.15; letter-spacing: -0.015em; }
@@ -615,9 +631,15 @@ a.col:hover .col-bar { filter: brightness(1.3); }
 /* the sign-in page: a page of its own, with one way in at a time */
 .signing-in :is(.topbar, .tabbar, .footer) { display: none; }
 .signing-in :is(#app, .main) { padding: 0; }
-.signing-in { --wall: 0.3; }
-[data-theme='light'] .signing-in { --wall: 0.2; }
-.signing-in .login { background: radial-gradient(ellipse max(340px, 34vw) 75% at center, var(--bg) 45%, transparent); } /* plain behind the words */
+/* Few words here, so the posters show clearly and the glass is a card around the words. */
+body.signing-in[data-wall]::after { display: none; }
+.signing-in { --wall: 0.42; }
+.signing-in .login { padding-inline: var(--s4); }
+.signing-in .login-main .title { max-width: 14ch; margin-inline: auto; }
+.signing-in .login-main {
+  max-width: 420px; padding: var(--s6) var(--s5); border: 1px solid var(--line); border-radius: 28px;
+  background: color-mix(in srgb, var(--bg) 74%, transparent); backdrop-filter: blur(18px); box-shadow: var(--shadow);
+}
 .login { display: grid; place-items: center; min-height: 100dvh; padding: calc(var(--s6) + env(safe-area-inset-top)) var(--s5) calc(var(--s6) + env(safe-area-inset-bottom)); }
 .login-main { display: grid; gap: var(--s4); width: 100%; max-width: 360px; text-align: center; }
 .login-main p { margin: 0; }
