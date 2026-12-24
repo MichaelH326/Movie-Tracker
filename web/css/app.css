@@ -40,33 +40,28 @@
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; scroll-padding-top: calc(var(--topbar) + 12px); }
 body { margin: 0; background: var(--bg); color: var(--text); font: var(--t-m)/1.5 var(--font); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow-x: clip; }
-/* The poster wall: posters of Top rated films in black and white behind every page, with a sheet of frosted glass between them and the
-   page. The glass is as wide as the page, which is the whole screen except on very large ones; there the posters show clearly
-   beside it. Both stay put while the page scrolls, so they are drawn once. Only the site has them, not the extension. */
-:root { --wall: 0.62; --clear: 40%; --thick: 90%; --blur: 1.5px; }
-[data-theme='light'] { --wall: 0.42; --clear: 51%; --thick: 93%; }
+/* The poster wall: posters of Top rated films in black and white, lying back in space behind every page. A sheet of tinted glass
+   between them and the page is thin where few words are and thick where people read: the top of the screen shows on a phone, the
+   right side on a computer. Both stay put while the page scrolls, so they are drawn once. Only the site has them, not the extension. */
+:root { --wall: 0.74; --clear: 47%; --thick: 96%; --tile: 820px; --lean: perspective(80vmax) rotateX(26deg) rotateY(-18deg) rotate(-13deg) scale(1.2); }
+[data-theme='light'] { --wall: 0.48; --clear: 52%; --thick: 97%; }
 body[data-wall] { --muted: #cdcdd4; --surface-3: #5c5c64; --raised: color-mix(in srgb, var(--heading) 9%, transparent); --glass: color-mix(in srgb, var(--bg) 80%, transparent); }
 [data-theme='light'] body[data-wall] { --raised: color-mix(in srgb, var(--heading) 7%, transparent); --muted: #57575f; --surface-3: #cfcfd5; }
-body[data-wall]::before { /* it leans, so its columns never compete with a page's own rows of posters; the spare edges stay off the screen */
-  content: ''; position: fixed; inset: -30vmax; z-index: -2; background: url('../icons/wall.webp') center / 900px auto; opacity: var(--wall);
-  rotate: -9deg; filter: contrast(0.78); pointer-events: none; /* softer whites: they're what makes words hard to read */
+body[data-wall]::before { /* its spare edges stay off the screen; softer whites, because they're what makes words hard to read */
+  content: ''; position: fixed; inset: -30vmax; z-index: -2; background: url('../icons/wall.webp') center / var(--tile) auto; opacity: var(--wall);
+  transform: var(--lean); filter: contrast(0.78) blur(1px); pointer-events: none;
 }
-[data-theme='light'] body[data-wall]::before { filter: none; }
+[data-theme='light'] body[data-wall]::before { filter: blur(1px); }
 body[data-wall]::after {
-  content: ''; position: fixed; inset: 0; z-index: -1; width: 100%; max-width: calc(var(--page) + 1px); margin: 0 auto; pointer-events: none;
-  /* clear where few words are, thick where people read: the top of the screen on a phone, the right side on a computer */
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   --thin: color-mix(in srgb, var(--bg) var(--clear), transparent); --solid: color-mix(in srgb, var(--bg) var(--thick), transparent);
-  background: linear-gradient(192deg, var(--thin) 12%, var(--solid) 52%);
-  backdrop-filter: blur(var(--blur));
+  background: linear-gradient(192deg, var(--thin) 10%, var(--solid) 56%);
 }
 body[data-wall] :is(.topbar, .tabbar, .stick) { background: var(--glass); backdrop-filter: blur(24px) saturate(1.6); }
 body[data-wall] .topbar { box-shadow: 0 1px 0 var(--line); }
 @media (min-width: 900px) {
-  body[data-wall]::after { background: radial-gradient(75% 110% at 100% 22%, var(--thin) 28%, var(--solid) 92%); }
-}
-@media (min-width: 1921px) {
-  body[data-wall]::after { box-shadow: 0 0 0 1px var(--line), 0 0 60px rgb(0 0 0 / 0.25); }
-  body[data-wall] .home .band { clip-path: inset(0 calc(-1 * var(--gutter))); } /* its ground ends where the glass does */
+  :root { --tile: 1050px; }
+  body[data-wall]::after { background: linear-gradient(0deg, color-mix(in srgb, var(--bg) 60%, transparent), transparent 26%), linear-gradient(100deg, var(--solid) 36%, color-mix(in srgb, var(--thin), var(--solid)) 64%, var(--thin)); }
 }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   body[data-wall]:is(*, .signing-in)::before { display: none; }
@@ -642,9 +637,13 @@ a.col:hover .col-bar { filter: brightness(1.3); }
 .signing-in :is(.topbar, .tabbar, .footer) { display: none; }
 .signing-in :is(#app, .main) { padding: 0; }
 /* Few words here, so the posters show clearly and the glass is a card around the words. */
-body.signing-in[data-wall]::after { display: none; }
-.signing-in { --wall: 0.56; }
-[data-theme='light'] .signing-in { --wall: 0.42; }
+body.signing-in[data-wall]::before { filter: contrast(0.85); }
+[data-theme='light'] body.signing-in[data-wall]::before { filter: none; }
+body.signing-in[data-wall]::after { background: radial-gradient(80% 85% at 50% 45%, transparent 25%, color-mix(in srgb, var(--bg) 88%, transparent)); }
+@media (prefers-reduced-motion: no-preference) { /* the wall drifts, slowly enough to notice only when you look for it */
+  body.signing-in[data-wall]::before { animation: wall-drift 50s ease-in-out infinite alternate; }
+}
+@keyframes wall-drift { to { transform: var(--lean) translate(40px, -160px); } }
 .signing-in .login { padding-inline: var(--s4); }
 .signing-in .login-main .title { max-width: 14ch; margin-inline: auto; }
 .signing-in .login-main {
