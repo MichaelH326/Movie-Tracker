@@ -29,7 +29,7 @@ import { checklists, checklistView } from './views/checklists.js';
 import puzzle from './views/puzzle.js';
 import match from './views/match.js';
 import rateView from './views/rate.js';
-import privacy from './views/privacy.js';
+import privacy, { CONTACT } from './views/privacy.js';
 import genresView, { genreView } from './views/genres.js';
 
 const genreName = (part) => { try { return decodeURIComponent(part); } catch { return ''; } }; // a mistyped address
@@ -71,6 +71,7 @@ const routes = [
 ];
 
 const NAV = [['home', '#/', 'Home'], ['search', '#/search', 'Search'], ['list', '#/list', 'Library']];
+const FOOTER = [['#/genres', 'Genres'], ['#/top', 'Top 100'], ['#/checklists', 'Checklists'], ['#/puzzle', 'Daily puzzle'], ['#/privacy', 'Privacy'], [`mailto:${CONTACT}`, 'Contact']];
 const TAB_ICONS = { home: 'home', search: 'search', list: 'library', settings: 'gear' };
 
 // Films, people and genres also have an address of their own, for search engines and links (api/open.php). The page then
@@ -94,7 +95,7 @@ function parseHash() {
 }
 
 const app = document.getElementById('app');
-let main, navEls = {}, searchInput, renderToken = 0;
+let main, footer, navEls = {}, searchInput, renderToken = 0;
 
 function shell() {
   searchInput = h('input', {
@@ -121,6 +122,11 @@ function shell() {
 
   const nav = h('nav.nav', { 'aria-label': 'Main', onclick: scrollTopOnActiveTab }, NAV.map(([key, href, label]) => (navEls[key] = h('a', { href }, label))));
   main = h('main.main', { id: 'main', tabIndex: -1 });
+  // It waits for the page above it, so nothing jumps down while that loads.
+  footer = h('footer.footer', { hidden: true }, h('div.container',
+    h('a.footer-brand', { href: '#/' }, h('span.brand-mark', { 'aria-hidden': 'true' }), 'Kinora'),
+    h('nav.footer-links', { 'aria-label': 'More of Kinora' }, FOOTER.map(([href, label]) => h('a', { href }, label))),
+    h('p.footer-credit', 'Film data from Wikidata, Wikipedia and TVmaze')));
   if (landed) main.append(...app.querySelector('main').childNodes); // stays up until the app has drawn the same page
   app.replaceChildren(
     h('a.skip', { href: '#main', onclick: (e) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
@@ -132,6 +138,7 @@ function shell() {
       h('button.search-cancel', { type: 'button', onclick: () => closeSearch() }, 'Cancel'),
       (navEls.settings = h('a.icon-btn.nav-gear', { href: '#/settings', 'aria-label': 'Settings', title: 'Settings' }, icon('gear')))),
     main,
+    footer,
     h('nav.tabbar', { 'aria-label': 'Main', onclick: scrollTopOnActiveTab }, [...NAV, ['settings', '#/settings', 'Settings']].map(([key, href, label]) => h('a', { href, dataset: { key } }, h('span.tab-icon', icon(TAB_ICONS[key])), h('span', label)))));
 }
 
@@ -294,6 +301,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
   const opening = !shownPath;
   const spin = setTimeout(() => {
     if (token !== renderToken || keepScroll || landed) return;
+    footer.hidden = true;
     const early = samePage ? null : view.preview?.({ params, query });
     main.replaceChildren(early || (title || posters ? h('div.page', h('header.page-head', title ? h('h1', title) : h('div.name-outline')), posters === 'rail' ? [outline('rail'), outline('rail')] : posters ? outline() : loading()) : loading()));
     frame(path); // with the way back in place, a slow page can be left again
@@ -316,6 +324,8 @@ async function render({ keepScroll = false, restore = null } = {}) {
   const focusKey = keepScroll && main.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
   const settle = keepScroll ? holdPlace() : null;
   main.replaceChildren(node);
+  footer.hidden = false;
+  footer.querySelector('.footer-credit').hidden = provider() === 'tmdb'; // someone's own TMDB key
   const name = path === '/' ? '' : main.querySelector('h1')?.textContent;
   // A landing page keeps the fuller title it came with for as long as it keeps its address: search engines read it.
   if (!served || location.hash) document.title = name ? `${name} · Kinora` : 'Kinora: keep track of the films you watch';
