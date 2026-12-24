@@ -1,6 +1,7 @@
 import { subscribe, batch, getSettings, getEntries, refreshMedia, getSync, getDevice, librarySize, updateDevice, backupDue, themeNow, libraryDamaged, damagedCopy, today } from './store.js';
 import { h, icon, loading, outline, errorBox, emptyState, toast } from './ui.js';
 import { downloadBackup, saveFile } from './backup.js';
+import { calm, flight, revealRows, watchTaps } from './motion.js';
 import './hold.js';
 import './install.js';
 import { findByImdb, provider, titles, init as initCatalog } from './api.js';
@@ -221,7 +222,7 @@ function scrollTopOnActiveTab(e) {
   if (!a || !a.classList.contains('active')) return;
   if ((location.hash || '#/').split('?')[0] !== a.getAttribute('href')) return; // a filtered view: go to the tab's start
   e.preventDefault();
-  window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  window.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' });
 }
 
 function applySettings() {
@@ -266,8 +267,10 @@ async function notFound() {
 }
 
 let litTab = ''; // the tab last shown as current
+let landing = null; // while a poster is on its way to its page (motion.js), a promise for when it's there
 let shownPath = '', arriving = null; // arriving: where to scroll on the page that's still on its way
 async function render({ keepScroll = false, restore = null } = {}) {
+  if (keepScroll && landing) await landing; // redrawn halfway, the poster would jump
   const token = ++renderToken;
   const { path, query } = parseHash();
   // A library change while the next page is still loading draws that page, which has no place to keep yet.
@@ -299,16 +302,27 @@ async function render({ keepScroll = false, restore = null } = {}) {
   // Pages fade in as you move around, but the first one is simply there. Browsers don't count what starts out invisible as
   // painted, so with a fade the page had no "largest contentful paint" and speed tests answered with errors (NO_LCP).
   const opening = !shownPath;
+  const fly = opening || keepScroll || samePage || landed ? null : flight(main, shownPath, path, Boolean(restore));
+  let arrived = false;
   const spin = setTimeout(() => {
     if (token !== renderToken || keepScroll || landed) return;
     footer.hidden = true;
     const early = samePage ? null : view.preview?.({ params, query });
+    if (early && !restore) {
+      previewed = true;
+      const show = () => {
+        if (arrived || token !== renderToken) return;
+        main.replaceChildren(early);
+        frame(path);
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      };
+      if (fly) { landing = fly(show); return; }
+      if (!opening) early.classList.add('view-enter');
+      show();
+      return;
+    }
     main.replaceChildren(early || (title || posters ? h('div.page', h('header.page-head', title ? h('h1', title) : h('div.name-outline')), posters === 'rail' ? [outline('rail'), outline('rail')] : posters ? outline() : loading()) : loading()));
     frame(path); // with the way back in place, a slow page can be left again
-    if (!early || restore) return;
-    previewed = true;
-    if (!opening) early.classList.add('view-enter');
-    window.scrollTo({ top: 0, behavior: 'instant' });
   }, 150);
   let node;
   try {
@@ -319,41 +333,56 @@ async function render({ keepScroll = false, restore = null } = {}) {
   }
   clearTimeout(spin);
   if (token !== renderToken) return;
-  if (!opening && !keepScroll && !restore && !samePage && !landed && !previewed && node instanceof Element) node.classList.add('view-enter');
-  // An update in place keeps keyboard focus on the control that caused it.
-  const focusKey = keepScroll && main.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
-  const settle = keepScroll ? holdPlace() : null;
-  main.replaceChildren(node);
-  footer.hidden = false;
-  footer.querySelector('.footer-credit').hidden = provider() === 'tmdb'; // someone's own TMDB key
-  const name = path === '/' ? '' : main.querySelector('h1')?.textContent;
-  // A landing page keeps the fuller title it came with for as long as it keeps its address: search engines read it.
-  if (!served || location.hash) document.title = name ? `${name} · Kinora` : 'Kinora: keep track of the films you watch';
-  landed = false;
-  // The link that brought you here is gone, so screen readers and the keyboard continue from the new page's start.
-  if (shownPath && shownPath !== path && document.activeElement === document.body) main.focus({ preventScroll: true });
-  shownPath = path;
-  if (focusKey) {
-    const el = main.querySelector(`[data-focus-key="${focusKey}"]`);
-    el?.focus({ preventScroll: true });
-    if (el?.matches('input[type=search]')) el.setSelectionRange(el.value.length, el.value.length);
+  const enters = !opening && !keepScroll && !restore && !samePage && !landed && !previewed && node instanceof Element;
+  if (fly && !previewed) { landing = fly(() => { if (token === renderToken) put(); }); return; }
+  // Another list, or another search, on the page you're on: its heading stays and what's under it changes.
+  if (enters) node.classList.add('view-enter', ...(path === shownPath ? ['same'] : []));
+  put();
+
+  function put() {
+    arrived = true;
+    // The picture that's on its way to this page, or already there, is the one that stays.
+    if (previewed) {
+      const [was, now] = [main, node].map((el) => el.querySelector?.('.film-art > *'));
+      if (was && now && was.querySelector('img')?.src === now.querySelector('img')?.src) now.replaceWith(was);
+    }
+    // An update in place keeps keyboard focus on the control that caused it.
+    const focusKey = keepScroll && main.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
+    const settle = keepScroll ? holdPlace() : null;
+    main.replaceChildren(node);
+    main.querySelector('.next-track')?.place(); // now, for a poster on its way back to it
+    footer.hidden = false;
+    footer.querySelector('.footer-credit').hidden = provider() === 'tmdb'; // someone's own TMDB key
+    const name = path === '/' ? '' : main.querySelector('h1')?.textContent;
+    // A landing page keeps the fuller title it came with for as long as it keeps its address: search engines read it.
+    if (!served || location.hash) document.title = name ? `${name} · Kinora` : 'Kinora: keep track of the films you watch';
+    landed = false;
+    // The link that brought you here is gone, so screen readers and the keyboard continue from the new page's start.
+    if (shownPath && shownPath !== path && document.activeElement === document.body) main.focus({ preventScroll: true });
+    shownPath = path;
+    if (focusKey) {
+      const el = main.querySelector(`[data-focus-key="${focusKey}"]`);
+      el?.focus({ preventScroll: true });
+      if (el?.matches('input[type=search]')) el.setSelectionRange(el.value.length, el.value.length);
+    }
+    frame(path);
+    if (restore) {
+      window.scrollTo({ top: restore.y, behavior: 'instant' });
+      document.querySelectorAll('.rail-track, .row-scroll').forEach((t, i) => { if (restore.rails[i]) t.scrollLeft = restore.rails[i]; });
+    } else {
+      window.scrollTo({ top: previewed ? window.scrollY : keepScroll || samePage ? scrollY : 0, behavior: 'instant' });
+      if (!keepScroll && query.at) document.getElementById(query.at)?.scrollIntoView({ behavior: 'instant' }); // a link to one part of a page
+    }
+    settle?.();
+    // A row of tabs wider than the screen opens with the current one in view.
+    for (const on of main.querySelectorAll(':is(.tabs, .segmented) > .on')) {
+      const row = on.parentElement;
+      const past = on.getBoundingClientRect().right - row.getBoundingClientRect().right;
+      if (past > 0) row.scrollLeft += past + 24;
+    }
+    if (!keepScroll && !restore) revealRows(main);
+    syncBar();
   }
-  frame(path);
-  if (restore) {
-    window.scrollTo({ top: restore.y, behavior: 'instant' });
-    document.querySelectorAll('.rail-track, .row-scroll').forEach((t, i) => { if (restore.rails[i]) t.scrollLeft = restore.rails[i]; });
-  } else {
-    window.scrollTo({ top: previewed ? window.scrollY : keepScroll || samePage ? scrollY : 0, behavior: 'instant' });
-    if (!keepScroll && query.at) document.getElementById(query.at)?.scrollIntoView({ behavior: 'instant' }); // a link to one part of a page
-  }
-  settle?.();
-  // A row of tabs wider than the screen opens with the current one in view.
-  for (const on of main.querySelectorAll(':is(.tabs, .segmented) > .on')) {
-    const row = on.parentElement;
-    const past = on.getBoundingClientRect().right - row.getBoundingClientRect().right;
-    if (past > 0) row.scrollLeft += past + 24;
-  }
-  syncBar();
 }
 
 let lastY = 0;
@@ -373,6 +402,7 @@ function debounce(fn, ms) {
 }
 
 shell();
+watchTaps();
 applySettings();
 showWho();
 onSyncStatus(showWho);

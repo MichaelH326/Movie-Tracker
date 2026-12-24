@@ -1,8 +1,9 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
 import { getEntry, getSettings, updateSettings, saveEntry, refreshMedia, statusLabel, caughtUp, episodesOut, today } from '../store.js';
-import { h, icon, sideways, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, episodeName, allSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, formatScore, drawnBefore, loading, emptyState } from '../ui.js';
+import { h, icon, sideways, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, episodeName, allSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, byHand, formatScore, drawnBefore, loading, emptyState } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
+import { isFresh } from '../motion.js';
 import { seriesOf } from '../series.js';
 import { storyOf } from '../story.js';
 import { details, titles, episodeNames, showCast, coverSource, personSlug, peopleAvailable } from '../api.js';
@@ -123,7 +124,7 @@ function entryBar(media) {
   else steps = [planned(media)];
   steps = steps.filter(Boolean);
   steps[0].dataset.focusKey = 'entry-step'; // a change redraws the page, and the keyboard stays where it was
-  return h('div.entry-bar',
+  return h(`div.entry-bar${isFresh(media.id) ? '.fresh' : ''}`,
     h('div.actions', steps,
       h('button.icon-btn.ring', { type: 'button', dataset: { focusKey: 'entry-more' }, 'aria-haspopup': 'menu', 'aria-label': `More for ${media.title}`, onclick: (e) => statusPicker(media, e.currentTarget, { onShare: shareable(media.id) && (() => shareLink(media.title, filmLink(media.id))) }) }, icon('dots'))),
     entry && isTv && entry.status !== 'planning' && h('a.muted.small', { href: `#/title/${media.id}?tab=episodes` }, episodesSeen(entry)),
@@ -294,6 +295,7 @@ function episodes(media, names) {
     change(media, () => saveEntry(media, { progress: n, status, ...(reopened ? { finishedAt: '' } : {}) }),
       done || `${media.title}: ${reopened ? statusLabel('watching', 'tv') : n === out ? allSeen(media) : episodeName(media, n)}`);
   };
+  const fresh = isFresh(media.id);
   let index = 0;
   const seasons = [...bySeason].map(([s, eps]) => { const from = index; index += eps.length; return { s, eps, from, to: index }; });
   // One season is open: the one you're in. Any you open or close yourself stay that way while the page is up.
@@ -304,7 +306,7 @@ function episodes(media, names) {
     const isOpen = openSeasons.set.get(s) ?? s === current;
     const there = Math.min(to, out); // the last one of the season that can be watched today
     return h('details.season', { id: `s${s}`, open: isOpen },
-      h('summary', { onclick: (e) => openSeasons.set.set(s, !e.currentTarget.parentElement.open) },
+      h('summary', { onclick: (e) => { byHand(e); openSeasons.set.set(s, !e.currentTarget.parentElement.open); } },
         icon('chevron'), h('span.season-name', `Season ${s}`), h('span.count', seen ? `${seen} of ${eps.length}` : `${eps.length} episodes`)),
       from + seen < there && h('button.btn-ghost.small.season-all', { type: 'button', onclick: () => {
         openSeasons.set.set(s, true); // stays put under the finger
@@ -313,7 +315,7 @@ function episodes(media, names) {
       h('ol.ep-list', eps.map((ep, i) => {
         const n = from + i + 1;
         const watched = n <= progress;
-        return h(`li.ep${watched ? '.watched' : n > out ? '.ahead' : ''}`,
+        return h(`li.ep${fresh && n === progress ? '.fresh' : ''}${watched ? '.watched' : n > out ? '.ahead' : ''}`,
           n > out ? h('span') : h('button.ep-check', {
             type: 'button', dataset: { focusKey: `ep-${n}` }, 'aria-pressed': String(watched), 'aria-label': `Mark season ${s} episode ${ep.e} ${watched ? 'unwatched' : 'watched'}`,
             onclick: () => { openSeasons.set.set(s, true); setProgress(watched ? n - 1 : n); },

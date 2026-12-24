@@ -4,6 +4,7 @@ import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows, to
 import { h, icon, poster, titleHref, shelf, outline, metaLine, episodesSeen, episodeName } from '../ui.js';
 import { section, sectionsFor, provider, top, trending, details, person } from '../api.js';
 import { accountsHere } from '../account.js';
+import { calm, revealRows } from '../motion.js';
 
 let place = { id: '', at: 0 }; // which of your next films is in the middle; kept while you're in the app
 
@@ -30,6 +31,7 @@ export default async function home() {
   page.append(box);
   const filled = rows(entries, demo, showsEnabled).then((all) => box.replaceChildren(...(all.length ? all : [h('p.muted.no-ideas', navigator.onLine === false ? 'You’re offline. Ideas for more films come back with your connection.' : 'Couldn’t load ideas right now.')])));
   await Promise.race([filled, new Promise((done) => { setTimeout(done, 800); })]); // usually in time, so nothing moves
+  filled.then(() => { if (page.isConnected) revealRows(page); }); // they came after the page
   return page;
 }
 
@@ -120,7 +122,7 @@ function upNext(list) {
   const track = h('div.next-track', items.map((x) => x.el));
   const about = h('div.next-about', { 'aria-live': 'polite' });
   const middle = ({ el }) => el.offsetLeft + el.offsetWidth / 2 - track.clientWidth / 2;
-  const show = (i, behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') => {
+  const show = (i, behavior = calm() ? 'auto' : 'smooth') => {
     cancelAnimationFrame(rest); // it's about to move, so it isn't at rest
     track.scrollTo({ left: middle(items[i]), behavior });
   };
@@ -165,7 +167,8 @@ function upNext(list) {
   };
   draw();
   // The middle one is in place from the first frame, and stays there when the window changes size.
-  new ResizeObserver(() => { if (track.clientWidth) show(at, 'instant'); }).observe(track);
+  track.place = () => { if (track.clientWidth) show(at, 'instant'); };
+  new ResizeObserver(track.place).observe(track);
   if (count > 1) {
     let touching = false;
     // At rest means twelve frames in one place. Not a time: a slow phone can take long over one frame. And not scrollend,
@@ -182,7 +185,7 @@ function upNext(list) {
     };
     track.addEventListener('scroll', () => {
       const near = items.reduce((best, x, i) => (Math.abs(middle(x) - track.scrollLeft) < Math.abs(middle(items[best]) - track.scrollLeft) ? i : best), 0);
-      if (near !== at) { at = near; draw(); }
+      if (near !== at) { at = near; about.classList.add('turned'); draw(); }
       settle();
     }, { passive: true });
     track.addEventListener('touchstart', () => { touching = true; goal = null; cancelAnimationFrame(rest); }, { passive: true });

@@ -40,6 +40,7 @@ export default async function puzzle() {
     state = { ...state, tries: [...state.tries, m ? m.title : ''], won, run: won ? state.run + 1 : state.run };
     save(state);
     draw();
+    if (over()) art.classList.add('solved');
     box.querySelector('input')?.focus({ preventScroll: true });
   }
 

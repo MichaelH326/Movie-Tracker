@@ -6,6 +6,7 @@ import {
 } from './store.js';
 import { attachCover } from './covers.js';
 import { pullToClose } from './pull.js';
+import { calm, leave, justChanged, isFresh } from './motion.js';
 
 /** h('div.card#id', {onclick}, ...children) */
 export function h(tag, attrs, ...children) {
@@ -277,7 +278,7 @@ export function card(media, { caption, ticked = caption === undefined } = {}) {
   const seen = entry?.status === 'completed' && ticked;
   const said = caption?.getAttribute ? caption.getAttribute('aria-label') || caption.textContent : caption; // a rating, a date
   return h('a.card', { href: titleHref(media), 'aria-label': [media.title, media.year, seen && 'watched', said].filter(Boolean).join(', '), title: media.title },
-    h('span.card-art', poster(media), seen && h('span.seen', icon('check')),
+    h('span.card-art', poster(media), seen && h(`span.seen${isFresh(media.id) ? '.fresh' : ''}`, icon('check')),
       entry && media.type === 'tv' && media.episodes && entry.status === 'watching' ? h('span.card-progress', h('span', { style: { width: `${Math.min(100, (entry.progress / (episodesOut(entry.media) || 1)) * 100)}%` } })) : null),
     caption != null && h('span.card-caption', caption));
 }
@@ -337,7 +338,7 @@ export async function loadPages(load, upTo) {
 
 /** A row that scrolls sideways. On a computer it gets a button at each end that has more, since a mouse wheel can't move it. */
 export function sideways(title, track) {
-  const page = (dir) => track.scrollBy({ left: dir * track.clientWidth * 0.85, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const page = (dir) => track.scrollBy({ left: dir * track.clientWidth * 0.85, behavior: calm() ? 'auto' : 'smooth' });
   const prev = h('button.rail-btn.back', { type: 'button', 'aria-label': `Scroll ${title} back`, onclick: () => page(-1) }, icon('chevron'));
   const next = h('button.rail-btn.ahead', { type: 'button', 'aria-label': `Scroll ${title} forward`, onclick: () => page(1) }, icon('chevron'));
   const sync = () => {
@@ -388,11 +389,14 @@ export function shelf(title, items, moreHref) {
     sideways(title, track));
 }
 
+/** Opened with a tap, a fold slides open. One that's drawn open just is. */
+export const byHand = (e) => e.currentTarget.parentElement.classList.add('moved');
+
 const openFolds = new Set();
 /** A part of a page that stays closed until it's wanted. Once opened it stays open while you're in the app. */
 export function fold(id, title, ...body) {
   return h('details.fold', { id, open: openFolds.has(id), ontoggle: (e) => { if (e.target.isConnected) openFolds[e.target.open ? 'add' : 'delete'](id); } },
-    h('summary', h('h2', title), icon('chevron')), h('div.fold-body', body));
+    h('summary', { onclick: byHand }, h('h2', title), icon('chevron')), h('div.fold-body', body));
 }
 
 export function loading() {
@@ -441,6 +445,7 @@ export function toast(msg, { action, onAction, about = '', stay = action ? 6000 
 /** Every one-tap change to a title goes through here: make it, say what happened, and offer to take it back. */
 export function change(media, make, message) {
   const undo = undoable(media.id, make);
+  justChanged(media.id);
   toast(message, { action: 'Undo', onAction: undo, about: media.id });
 }
 
@@ -459,7 +464,9 @@ export function scoreBucket(score100) {
  */
 export function openDialog({ label, head, cls = '', onDismiss }, ...body) {
   const dlg = h(`dialog.modal${cls}`, { 'aria-label': label });
-  const close = () => { window.removeEventListener('hashchange', dismiss); dlg.close(); dlg.remove(); };
+  const close = () => { window.removeEventListener('hashchange', dismiss); dlg.close(); shade(); leave(dlg); };
+  // Closed, a dialog no longer dims the page, so this does while it slides away.
+  const shade = () => { if (calm()) return; const el = h('div.modal-shade'); document.body.append(el); leave(el); };
   const dismiss = () => { close(); onDismiss?.(); };
   dlg.append(h('header.modal-head', head || h('h2', label), h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: dismiss }, icon('x'))), ...body.flat().filter(Boolean));
   let pressed = null; // selecting text that ends outside the dialog isn't a tap beside it
@@ -660,7 +667,7 @@ export function statusPicker(media, anchor, { onDone, onShare } = {}) {
   const sheet = matchMedia('(max-width: 720px)').matches;
   const backdrop = sheet ? h('div.sheet-backdrop', { onclick: () => close() }) : null;
   function close() {
-    menu.remove(); backdrop?.remove(); openPicker = null; document.body.classList.remove('picker-open');
+    leave(menu); leave(backdrop); openPicker = null; document.body.classList.remove('picker-open');
     document.removeEventListener('click', outside, true); document.removeEventListener('keydown', esc); window.removeEventListener('scroll', close, true); window.removeEventListener('hashchange', close);
     onDone?.();
   }
@@ -686,7 +693,7 @@ export function statusPicker(media, anchor, { onDone, onShare } = {}) {
     const w = menu.offsetWidth, hgt = menu.offsetHeight;
     const left = Math.min(window.innerWidth - w - 8, Math.max(8, r.right - w));
     const top = r.bottom + 6 + hgt > window.innerHeight ? Math.max(8, r.top - hgt - 6) : r.bottom + 6;
-    Object.assign(menu.style, { left: `${left}px`, top: `${top}px` });
+    Object.assign(menu.style, { left: `${left}px`, top: `${top}px`, transformOrigin: `${r.right - left}px ${top < r.top ? '100%' : '0'}` }); // it opens out of its button
   }
   document.body.classList.add('picker-open');
   window.addEventListener('hashchange', close); // Back, or a link elsewhere, leaves the menu's page
@@ -698,7 +705,7 @@ export function statusPicker(media, anchor, { onDone, onShare } = {}) {
 /** On a search result: add the film to a list, or change the one it's on. A tick means seen, as on posters; a bookmark, on another list. Everywhere else a film is just its poster. */
 export function addButton(media, { onAdd } = {}) {
   const entry = getEntry(media.id);
-  return h(`button.icon-btn.add${entry ? '.added' : ''}`, { type: 'button', 'aria-haspopup': 'menu', 'aria-label': entry ? `${media.title}: ${statusLabel(entry.status, media.type)}. Change it` : `Add ${media.title}`,
+  return h(`button.icon-btn.add${entry ? '.added' : ''}${isFresh(media.id) ? '.fresh' : ''}`, { type: 'button', 'aria-haspopup': 'menu', 'aria-label': entry ? `${media.title}: ${statusLabel(entry.status, media.type)}. Change it` : `Add ${media.title}`,
     onclick: (e) => { onAdd?.(); statusPicker(media, e.currentTarget); } }, icon(!entry ? 'plus' : entry.status === 'completed' ? 'check' : 'bookmark'));
 }
 
@@ -715,6 +722,7 @@ export function rate(media, score) {
 /** Mark as watched, then offer the rating while it's fresh. */
 export function markWatched(media) {
   const restore = undoable(media.id, () => saveEntry(media, { status: 'completed' }));
+  justChanged(media.id);
   const entry = getEntry(media.id);
   const undo = () => { restore(); toast('Undone'); };
   const done = `${media.title}: ${statusLabel('completed', media.type)}`;
@@ -753,7 +761,7 @@ export function ratePrompt(media, { undo } = {}) {
   const byKey = document.activeElement?.matches(':focus-visible');
   function close() {
     if (el.contains(document.activeElement)) document.getElementById('main')?.querySelector('.entry-bar button')?.focus({ preventScroll: true });
-    el.remove(); closePrompt = null; document.removeEventListener('keydown', esc); window.removeEventListener('hashchange', close);
+    leave(el); closePrompt = null; document.removeEventListener('keydown', esc); window.removeEventListener('hashchange', close);
   }
   document.addEventListener('keydown', esc);
   window.addEventListener('hashchange', close);
