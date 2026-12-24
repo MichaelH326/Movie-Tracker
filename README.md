@@ -208,7 +208,7 @@ npm ci && npm run build:ext    # writes dist/extension/ and dist/kinora-extensio
 
 Then open `chrome://extensions`, turn on Developer mode, click **Load unpacked** and pick `dist/extension/`. For a Kinora on your own computer: `KINORA_SITE=http://localhost:8787 npm run build:ext`.
 
-**What it does.** Once a video of 18 minutes or more has really played for half a minute, it reads what the page says about it (structured data, the player's labels, media session, page title, address) and looks that up in the catalog; the length and year tell films of the same name apart. With a match it asks "Are you watching this?"; without one, "What are you watching?" with a search. Then:
+**What it does.** As soon as a video of 40 minutes or more has loaded in the tab you're looking at, playing or not, or one of 18 to 40 minutes has really played for half a minute, it reads what the page says about it (structured data, the player's labels, media session, page title, address) and looks that up in the catalog; the length and year tell films of the same name apart. With a match it asks "Are you watching this?"; without one, "What are you watching?" with a search. Then:
 
 - Playing makes a title Watching, and the time is saved every three minutes, on pause and on leaving.
 - The end (96% while playing, 90% when they leave) makes a film Watched, or counts the episode. Only if a fifth of it really played; after a jump to the end it asks instead.
@@ -222,7 +222,7 @@ Then open `chrome://extensions`, turn on Developer mode, click **Load unpacked**
 
 **Whose library.** The one on kinora.xo.je in the same browser. `src/bridge.js` runs on the site inside a hidden frame (an offscreen document) and saves there with the site's own `store.js`; the site then syncs as usual, so the extension never handles a sign-in. When the host's visitor check has run out, a Kinora tab opens in the background for a few seconds. What can't be saved waits in the extension.
 
-**What leaves the browser.** For a long video that's playing, the names on its page that might be its title (up to six), to Kinora's own search. Nothing about other pages, and nothing on sites set to never ask.
+**What leaves the browser.** For a video of 40 minutes or more that has loaded, or a shorter long one that's playing, the names on its page that might be its title (up to six), to Kinora's own search. Nothing about other pages, and nothing on sites set to never ask.
 
 | File in `extension/src/` | |
 |---|---|

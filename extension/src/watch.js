@@ -1,12 +1,13 @@
-// Runs on every page (and in the frames players live in): notices a long video that's really playing, and tells
-// background.js what the page says about it and how far in it is. Nothing leaves the page until a long video has played
-// for a while; background.js decides what to do then. It also shows Kinora's card.
-import { LONG } from './rules.js';
+// Runs on every page (and in the frames players live in): notices a long video, and tells
+// background.js what the page says about it and how far in it is. Nothing leaves the page until a video of feature length
+// has loaded or a shorter one has played for a while; background.js decides what to do then. It also shows Kinora's card.
+import { LONG, FEATURE } from './rules.js';
 import { videoKey } from './clues.js';
 
 const LOOK = 2000;     // how often to look for a playing video and follow it
 const DIG = 10000;     // how often, at most, to look inside closed-off parts of a page without a video
 const REPORT = 10000;  // how often to say how far in it is
+const RETELL = 6;      // how often to tell about a video that hasn't started: its name may come after it
 const top = window === window.top;
 
 // The name as players show it. These change when a site is redesigned; the page's title and data are read as well.
@@ -106,14 +107,17 @@ const timeOf = (v) => (v === video ? v.currentTime + bar.off : v.currentTime);
 const lengthOf = (v) => (v === video && bar.of) || v.duration;
 const long = (v) => Number.isFinite(lengthOf(v)) && lengthOf(v) >= LONG; // a live stream has no end
 const watchable = (v) => long(v) && !(v.muted && v.loop) && area(v) > 200 * 110;
+/** Long enough to ask about before it plays. Not the previews that play under the mouse on YouTube's own lists. */
+const loaded = (v) => long(v) && lengthOf(v) >= FEATURE && (!/(^|\.)youtube\.com$/.test(location.hostname) || /^\/(watch|embed|live)/.test(location.pathname));
 const barred = (v) => location.hostname.includes('disneyplus.com') && Boolean(document.querySelector('progress-bar')) && area(v) > 200 * 110; // its length is on the bar
 const playing = (v) => !v.paused && !v.ended && v.readyState > 2;
 
-let video = null, last = 0, length = 0, played = 0, told = 0, was = '', about = '';
+let video = null, last = 0, length = 0, played = 0, told = 0, retold = 0, was = '', about = '';
 function look() {
   if (!chrome.runtime?.id) { clearInterval(timer); return; } // the extension was updated or removed
   if (!video?.isConnected || !long(video) || !playing(video)) {
-    const next = videos().filter((v) => playing(v) && (watchable(v) || barred(v))).sort((a, b) => area(b) - area(a))[0];
+    const all = videos().sort((a, b) => area(b) - area(a));
+    const next = all.find((v) => playing(v) && (watchable(v) || barred(v))) || (video?.isConnected && long(video) ? null : all.find(loaded));
     if (next && next !== video) { video = next; bar = { off: 0, of: 0 }; readBar(video); last = timeOf(next); played = 0; was = ''; }
   }
   if (video && !video.isConnected) { // they went to another page of an app that never really leaves its page
@@ -124,13 +128,15 @@ function look() {
   if (!video || !long(video)) return;
   length = lengthOf(video);
   const page = videoKey(location.href) + video.currentSrc;
-  if (page !== about) { about = page; played = 0; last = timeOf(video); was = ''; shown = { player: [], labels: [] }; }
+  if (page !== about) { about = page; played = 0; retold = 0; last = timeOf(video); was = ''; shown = { player: [], labels: [] }; }
   keepNames();
   const step = timeOf(video) - last;
   if (step > 0 && step < (LOOK / 1000) * 2.5 * Math.max(1, video.playbackRate)) played += step; // more than that is a jump
   last = timeOf(video);
-  const state = video.ended ? 'ended' : playing(video) ? 'playing' : 'paused';
-  if (state === 'playing' ? Date.now() - told >= REPORT || was !== state : was && was !== state) tell(state);
+  const state = video.ended ? 'ended' : playing(video) ? 'playing' : was && was !== 'loaded' ? 'paused' : 'loaded';
+  if (state === 'loaded') { // in a tab nobody sees, the card would come and go unseen
+    if (loaded(video) && !document.hidden && retold < RETELL && Date.now() - told >= (was ? REPORT : 0)) { retold++; tell(state); }
+  } else if (state === 'playing' ? Date.now() - told >= REPORT || was !== state : was && was !== state) tell(state);
 }
 function tell(state) {
   told = Date.now();

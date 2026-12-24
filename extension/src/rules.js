@@ -2,12 +2,17 @@
 // changed by hand: dates, the activity feed and finishing a show at its last episode all work as they do in Kinora.
 
 export const LONG = 18 * 60;      // seconds: shorter videos are clips, trailers and ads
-const OWN_CLIPS = 40 * 60;        // on sites full of people's own videos, one without a clue has to be longer to ask about
+export const FEATURE = 40 * 60;   // from here on it's asked about as soon as it has loaded, playing or not
+const ASK_AFTER = 30;             // shorter ones: seconds of real playing before asking
+const ASK_BLIND_AFTER = 75;       // and without a guess: many players show the name only now and then
 /** Where most videos are people's own, and a video called "Paris" is hardly ever the film. */
 export const CLIP_SITES = /(^|\.)(youtube|vimeo|dailymotion|twitch|facebook|instagram|tiktok|x|twitter|reddit)\.com$/;
 const SEEN_ENOUGH = 0.2;          // how much has to have really played before the end counts as finishing
 
-export const worthAsking = (host, length) => length >= (CLIP_SITES.test(host) ? OWN_CLIPS : LONG);
+/** Time to find out what this is? */
+export const timeToLook = ({ of, played }) => of >= FEATURE || played >= ASK_AFTER;
+/** And to ask without a guess? heard: how often the page has told about it; the name can come a little after the video. */
+export const timeToAskBlind = ({ host, of, played, heard }) => (of >= FEATURE ? heard > 1 : played >= ASK_BLIND_AFTER && of >= LONG && !CLIP_SITES.test(host));
 
 /** Whether this is the end: into the credits when they stop or leave, or nearly at the last second while it plays. */
 export function atTheEnd({ at, of, state }) {

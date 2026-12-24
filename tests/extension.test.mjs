@@ -9,7 +9,7 @@ globalThis.window = { addEventListener() {} };
 const store = await import('../web/js/store.js');
 const { parseTitle, readClues, videoKey } = await import('../extension/src/clues.js');
 const { pick } = await import('../extension/src/pick.js');
-const { stoppedAt, applyWatch, putBack, episodeNumber, nextEpisode, atTheEnd, reallyWatched, worthAsking } = await import('../extension/src/rules.js');
+const { stoppedAt, applyWatch, putBack, episodeNumber, nextEpisode, atTheEnd, reallyWatched, timeToLook, timeToAskBlind } = await import('../extension/src/rules.js');
 const { searchDocs, titleDoc } = await import('../web/js/match.js');
 
 const parsed = (t) => { const { title, year, s, e } = parseTitle(t); return [title, year, s, e]; };
@@ -98,8 +98,13 @@ test('no guess rather than a bad one', async () => {
 });
 
 test('when to ask, and when it is over', () => {
-  assert.equal(worthAsking('www.youtube.com', 25 * 60), false);
-  assert.equal(worthAsking('www.netflix.com', 25 * 60), true);
+  assert.equal(timeToLook({ of: 25 * 60, played: 0 }), false);
+  assert.equal(timeToLook({ of: 25 * 60, played: 31 }), true);
+  assert.equal(timeToLook({ of: 40 * 60, played: 0 }), true); // loaded is enough
+  assert.equal(timeToAskBlind({ host: 'www.youtube.com', of: 25 * 60, played: 80 }), false);
+  assert.equal(timeToAskBlind({ host: 'www.netflix.com', of: 25 * 60, played: 80 }), true);
+  assert.equal(timeToAskBlind({ host: 'www.youtube.com', of: 41 * 60, played: 0, heard: 1 }), false); // its name may still come
+  assert.equal(timeToAskBlind({ host: 'www.youtube.com', of: 41 * 60, played: 0, heard: 2 }), true);
   assert.equal(atTheEnd({ at: 5500, of: 6000, state: 'playing' }), false);
   assert.equal(atTheEnd({ at: 5500, of: 6000, state: 'left' }), true);
   assert.equal(atTheEnd({ at: 5800, of: 6000, state: 'playing' }), true);

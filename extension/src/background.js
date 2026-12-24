@@ -1,17 +1,16 @@
 // Follows what's playing in each tab: works out what it is, asks, and keeps the library up to date.
 //
 // One record per tab, in session storage, because Chrome puts this script to sleep between messages. Its phase:
-//   new      a long video started; nothing has been asked yet
+//   new      a long video loaded or started; nothing has been asked yet
 //   asking   the card asks what it is, with a guess or without
 //   tracking they said what it is (now, or an earlier time): the library follows along
 //   off      they said it's not a film or show, or not to track it
 import { readClues } from './clues.js';
-import { worthAsking, atTheEnd, reallyWatched, stoppedAt } from './rules.js';
+import { timeToLook, timeToAskBlind, atTheEnd, reallyWatched, stoppedAt } from './rules.js';
 import { kinora, kinoraOpened, listen, SITE } from './kinora.js';
 import { norm } from '../../web/js/match.js';
 
-const ASK_AFTER = 30;           // seconds of real playing before asking
-const ASK_BLIND_AFTER = 75;     // and without a guess: many players show the name only now and then
+const MIND_CHANGE = 60 * 1000;  // that long after asking, a better name on the page still changes the guess
 const SAVE_EVERY = 3 * 60 * 1000;
 const SETTLED = 5;              // seconds: by then a site has jumped to where it thinks they were
 const FROM_THE_START = 10 * 60; // after that long from an earlier place, that's where they are now
@@ -67,8 +66,10 @@ async function onWatch(tabId, frameId, m) {
   const page = await readAround(tabId, frameId, m.page);
   const clues = readClues(page);
   if (!same(w, m, page, clues)) {
+    // One that has only loaded doesn't take over from one that's playing elsewhere on the page.
+    if (m.state === 'loaded' && w?.state === 'playing' && w.frameId !== frameId && Date.now() - w.heardAt < 25000) return;
     if (w) await progress(tabId, { ...w, state: 'left' });
-    if (m.state !== 'playing') return;
+    if (m.state !== 'playing' && m.state !== 'loaded') return;
     const before = w?.phase === 'tracking' ? { media: w.media, s: w.s, e: w.e, host: w.host, of: w.of } : w?.before;
     w = { key: page.key, href: page.href, host: page.host, frameId, of: m.of, played: 0, phase: 'new', clues, before };
     await chrome.tabs.sendMessage(tabId, { type: 'close-card' }).catch(() => {});
@@ -76,11 +77,11 @@ async function onWatch(tabId, frameId, m) {
   }
   const better = clues.names[0]?.text && clues.names[0].text !== w.clues.names[0]?.text;
   if (w.phase !== 'tracking' && (better || clues.e > 0)) w.clues = clues;
-  w.at = m.at; w.state = m.state; w.frameId = frameId; w.played += m.played; w.here = (w.here || 0) + m.played;
+  w.at = m.at; w.state = m.state; w.frameId = frameId; w.played += m.played; w.here = (w.here || 0) + m.played; w.heard = (w.heard || 0) + 1; w.heardAt = Date.now();
   if (w.phase === 'tracking' && !w.lookedBack && w.here >= SETTLED && !w.done && await lookBack(w)) await card(tabId, w, 'resume');
   if (w.from && (w.at > w.from || w.here > w.fromHere + FROM_THE_START)) w.from = 0;
-  if (w.phase === 'new' && w.played >= ASK_AFTER) await ask(tabId, w);
-  else if (w.phase === 'asking' && !w.guess && better && w.clues.names[0].text !== w.asked) { await guess(w); w.asked = w.clues.names[0].text; if (w.guess) await card(tabId, w, 'ask'); }
+  if (w.phase === 'new' && timeToLook(w)) await ask(tabId, w);
+  else if (w.phase === 'asking' && better && w.clues.names[0].text !== w.asked && (!w.guess || Date.now() - w.askedAt < MIND_CHANGE)) await guessAgain(tabId, w);
   // Not answered while it played (or it filled the screen): once more when they pause or it ends.
   else if (w.phase === 'asking' && m.state !== 'playing' && !w.askedAgain && w.played > 5 * 60) { w.askedAgain = true; await card(tabId, w, 'ask'); }
   await progress(tabId, w);
@@ -117,6 +118,14 @@ async function guess(w) {
   w.s = w.clues.e ? w.clues.s : found.next?.s || 1;
   w.e = w.clues.e || found.next?.e || 1;
 }
+/** The page has another name for it now. A guess is only replaced by another one. */
+async function guessAgain(tabId, w) {
+  const { guess: old, options, s, e } = w;
+  w.asked = w.clues.names[0].text;
+  await guess(w).catch(() => {});
+  if (w.guess && w.guess.id !== old?.id) await card(tabId, w, 'ask');
+  else if (old) Object.assign(w, { guess: old, options, s, e });
+}
 async function ask(tabId, w) {
   if (!w.looked || (w.clues.names[0]?.text || '') !== w.asked) {
     w.looked = true;
@@ -130,8 +139,9 @@ async function ask(tabId, w) {
       Object.assign(w, { guess: b.media, s: next?.s || b.s, e: next?.e || b.e + 1 });
     }
   }
-  if (!w.guess && (w.played < ASK_BLIND_AFTER || !worthAsking(w.host, w.of))) return;
+  if (!w.guess && !timeToAskBlind(w)) return;
   w.phase = 'asking';
+  w.askedAt = Date.now();
   await card(tabId, w, 'ask');
 }
 
