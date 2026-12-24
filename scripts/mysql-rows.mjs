@@ -98,7 +98,7 @@ export function* rowsOf(db, table) {
   const key = { titles: 'id', people: 'id', title_genres: 'title_id, genre', credits: 'person_id, title_id, role', sources: 'title_id, source' }[table];
   for (const r of db.prepare(`SELECT * FROM ${table} ORDER BY ${key}`).iterate()) {
     if (table === 'titles') yield titleRow(r);
-    else if (table === 'people') yield { ...r, photo: img(r.photo), bio: trim(r.bio, 1500), search_name: norm(r.name) };
+    else if (table === 'people') yield { ...r, photo: img(r.photo), photo_credit: r.photo_credit === 'none' ? null : r.photo_credit, bio: trim(r.bio, 1500), search_name: norm(r.name) };
     else if (table === 'credits') yield { ...r, chr: r.character };
     else yield r;
   }
