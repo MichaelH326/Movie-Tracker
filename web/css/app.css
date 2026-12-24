@@ -43,8 +43,8 @@ body { margin: 0; background: var(--bg); color: var(--text); font: var(--t-m)/1.
 /* The poster wall: posters of Top rated films in black and white behind every page, with a sheet of frosted glass between them and the
    page. The glass is as wide as the page, which is the whole screen except on very large ones; there the posters show clearly
    beside it. Both stay put while the page scrolls, so they are drawn once. Only the site has them, not the extension. */
-:root { --wall: 0.52; --frost: 48%; --blur: 2.5px; }
-[data-theme='light'] { --wall: 0.3; --frost: 71%; --blur: 5px; }
+:root { --wall: 0.62; --clear: 40%; --thick: 90%; --blur: 1.5px; }
+[data-theme='light'] { --wall: 0.42; --clear: 51%; --thick: 93%; }
 body[data-wall] { --muted: #cdcdd4; --surface-3: #5c5c64; --raised: color-mix(in srgb, var(--heading) 9%, transparent); --glass: color-mix(in srgb, var(--bg) 80%, transparent); }
 [data-theme='light'] body[data-wall] { --raised: color-mix(in srgb, var(--heading) 7%, transparent); --muted: #57575f; --surface-3: #cfcfd5; }
 body[data-wall]::before { /* it leans, so its columns never compete with a page's own rows of posters; the spare edges stay off the screen */
@@ -54,12 +54,16 @@ body[data-wall]::before { /* it leans, so its columns never compete with a page'
 [data-theme='light'] body[data-wall]::before { filter: none; }
 body[data-wall]::after {
   content: ''; position: fixed; inset: 0; z-index: -1; width: 100%; max-width: calc(var(--page) + 1px); margin: 0 auto; pointer-events: none;
-  /* thinner at the top, where the words are large, and thicker further down */
-  background: linear-gradient(color-mix(in srgb, var(--bg) var(--frost), transparent), color-mix(in srgb, var(--bg) calc(var(--frost) + 16%), transparent) 85%);
+  /* clear where few words are, thick where people read: the top of the screen on a phone, the right side on a computer */
+  --thin: color-mix(in srgb, var(--bg) var(--clear), transparent); --solid: color-mix(in srgb, var(--bg) var(--thick), transparent);
+  background: linear-gradient(192deg, var(--thin) 12%, var(--solid) 52%);
   backdrop-filter: blur(var(--blur));
 }
 body[data-wall] :is(.topbar, .tabbar, .stick) { background: var(--glass); backdrop-filter: blur(24px) saturate(1.6); }
 body[data-wall] .topbar { box-shadow: 0 1px 0 var(--line); }
+@media (min-width: 900px) {
+  body[data-wall]::after { background: radial-gradient(75% 110% at 100% 22%, var(--thin) 28%, var(--solid) 92%); }
+}
 @media (min-width: 1921px) {
   body[data-wall]::after { box-shadow: 0 0 0 1px var(--line), 0 0 60px rgb(0 0 0 / 0.25); }
   body[data-wall] .home .band { clip-path: inset(0 calc(-1 * var(--gutter))); } /* its ground ends where the glass does */
