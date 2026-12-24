@@ -1,6 +1,8 @@
 // Local-first state: library entries, settings and activity, persisted to localStorage.
 // Shared by the web app, the PWA and the browser extension (same origin inside the extension).
 
+import { mergeFollows } from './merge.js';
+
 const KEY = 'kinora:v1';
 const LEGACY_KEY = 'reeltrack:v1'; // the app's earlier name; read once, then saved under KEY
 
@@ -25,8 +27,9 @@ const DEFAULT_SETTINGS = {
   catalog: 'auto',        // auto | kinora | tmdb | demo
   serverUrl: '',          // Kinora server; empty = same origin (or localhost:8787 inside the extension)
   tmdbKey: '',
-  theme: 'dark',
+  theme: 'dark',          // auto (as the device) | dark | light
   libraryView: 'grid',     // grid | rows
+  follows: [],             // people whose new films show on Home: { id, name, photo, at }
 };
 
 // About this browser rather than the library, so it's never exported or restored.
@@ -37,26 +40,57 @@ const DEFAULT_DEVICE = {
   httpCopy: null,     // the library that came from the http address, as merge.js's baseOf() describes it (move.js)
   syncEnded: false,   // the synced copy was deleted from another device ('account': with its account), and Settings should say so
   lastAccount: '',    // the account this library was last synced with (account.js)
+  caughtUp: '',       // the day the catalog's news about this library was last fetched (main.js)
   loginSeen: false,   // the sign-in page has been shown to this new visitor
   tryAccounts: false, // opened with ?accounts=on, before accounts are open to everyone
 };
 // Preferences that belong to the library and travel with it when syncing. The rest are about this device.
-const SYNCED_PREFS = ['showsEnabled', 'scoreFormat'];
+const SYNCED_PREFS = ['showsEnabled', 'scoreFormat', 'follows'];
 // An account is one person's, so how they like Kinora to look goes along too. Not the TMDB key, which is a secret.
 const ACCOUNT_PREFS = [...SYNCED_PREFS, 'theme', 'libraryView'];
 const prefsFor = (sync) => (sync?.account ? ACCOUNT_PREFS : SYNCED_PREFS);
+
+const VALID = { scoreFormat: ['point10', 'point10d', 'point100', 'star5'], theme: ['auto', 'dark', 'light'], libraryView: ['grid', 'rows'], catalog: ['auto', 'kinora', 'tmdb', 'demo'] };
+/** Settings from storage, a file or another device. A value this version doesn't know becomes the usual one, instead of breaking the pages that use it. */
+function usableSettings(saved) {
+  const s = { ...DEFAULT_SETTINGS, ...(saved && typeof saved === 'object' ? saved : {}) };
+  if (s.catalog === 'reeltrack') s.catalog = 'kinora';
+  for (const [key, values] of Object.entries(VALID)) if (!values.includes(s[key])) s[key] = DEFAULT_SETTINGS[key];
+  s.follows = mergeFollows([], s.follows);
+  return s;
+}
+
+/** Whether a saved title is whole enough to show. */
+const usableEntry = ([id, e]) => id !== '__proto__' && e?.id === id && Object.hasOwn(STATUSES, e.status) && typeof e.media?.title === 'string' && e.media.id === id;
+
+const isDay = (d) => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && !Number.isNaN(Date.parse(d));
+const count = (n, most = 1e5) => Math.min(most, Math.max(0, Math.round(Number(n)) || 0));
+/** The titles from storage, a file or another device that can be shown, with anything unreadable in them back to empty: one bad date or rating would otherwise stop a whole page. */
+export function usableEntries(saved) {
+  return Object.fromEntries(Object.entries(saved && typeof saved === 'object' ? saved : {}).filter(usableEntry).map(([id, e]) => {
+    const fixed = { score: count(e.score, 100), progress: count(e.progress), rewatches: count(e.rewatches), startedAt: isDay(e.startedAt) ? e.startedAt : '', finishedAt: isDay(e.finishedAt) ? e.finishedAt : '', notes: typeof e.notes === 'string' ? e.notes : '' };
+    // Only what's there and wrong: an entry that's fine stays exactly as it is, so sync sees no change in it.
+    for (const k of Object.keys(fixed)) if (e[k] === undefined || e[k] === fixed[k]) delete fixed[k];
+    const wrong = ['genres', 'perSeason', 'ahead'].filter((k) => e.media[k] !== undefined && !Array.isArray(e.media[k]));
+    const media = wrong.length ? { ...e.media, ...Object.fromEntries(wrong.map((k) => [k, []])) } : e.media;
+    return [id, Object.keys(fixed).length || media !== e.media ? { ...e, ...fixed, media } : e];
+  }));
+}
+
+let damaged = false;
+/** Whether the saved library couldn't be read when the app opened. The unreadable copy is then still there (damagedCopy). */
+export const libraryDamaged = () => damaged;
+export const damagedCopy = () => { try { return localStorage.getItem(`${KEY}:damaged`); } catch { return null; } };
 
 function load() {
   try {
     const raw = localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY);
     if (raw) {
       const data = JSON.parse(raw);
-      const settings = { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
-      if (settings.catalog === 'reeltrack') settings.catalog = 'kinora';
       return {
-        entries: data.entries || {},
-        activity: data.activity || [],
-        settings,
+        entries: usableEntries(data.entries),
+        activity: Array.isArray(data.activity) ? data.activity : [],
+        settings: usableSettings(data.settings),
         device: { ...DEFAULT_DEVICE, ...(data.device || {}) },
         // Kept in the same value as the library: what was last synced and the library it describes can't come apart.
         sync: data.sync || null,
@@ -64,6 +98,7 @@ function load() {
     }
   } catch (e) {
     console.warn('Kinora: could not read saved data', e);
+    damaged = true;
     // The next save replaces it, so set the damaged copy aside: most of a library can be recovered from one.
     try { localStorage.setItem(`${KEY}:damaged`, localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY)); } catch { /* no room for a second copy */ }
   }
@@ -74,11 +109,21 @@ let state = load();
 const listeners = new Set();
 
 let batching = 0, dirty = false, unsaved = false;
-function persist({ quiet = false } = {}) {
+/**
+ * Browsers give a site a few megabytes and refuse to save beyond that. The change then stays on screen, and
+ * `kinora:unsaved` has the app say so. `strict` throws instead, for callers that take the whole change back.
+ */
+function persist({ quiet = false, strict = false } = {}) {
   if (batching) { dirty = true; return; }
   unsaved = true;
-  localStorage.setItem(KEY, JSON.stringify(state));
-  unsaved = false;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+    unsaved = false;
+  } catch (err) {
+    if (strict) throw err;
+    console.warn('Kinora: could not save', err);
+    window.dispatchEvent(new Event('kinora:unsaved'));
+  }
   if (!quiet) listeners.forEach((fn) => fn(state));
 }
 /** Run many changes and write the library once at the end (imports of hundreds of titles). */
@@ -106,6 +151,17 @@ export function updateSettings(patch) {
   persist();
 }
 
+/** 'dark' or 'light': the theme to show, which can follow the device's own setting. */
+export const themeNow = () => (state.settings.theme !== 'auto' ? state.settings.theme : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+
+/** The people being followed, the latest first. */
+export const getFollows = () => state.settings.follows;
+export const isFollowed = (id) => state.settings.follows.some((p) => p.id === id);
+export function follow({ id, name, photo = '' }) {
+  if (!isFollowed(id)) updateSettings({ follows: [{ id, name, photo, at: Date.now() }, ...state.settings.follows] });
+}
+export const unfollow = (id) => updateSettings({ follows: state.settings.follows.filter((p) => p.id !== id) });
+
 export const getEntry = (id) => state.entries[id] || null;
 
 /** All entries, filtered to movies unless shows are enabled. */
@@ -124,10 +180,50 @@ export function getActivity(limit = 30) {
     .slice(0, limit);
 }
 
+/** More of a show may be coming. The catalog has its status; a saved copy only keeps the answer. */
+export const goesOn = (media) => (media.status ? media.status !== 'Ended' : Boolean(media.airing));
+
 // Only the fields needed to render lists offline.
 function snapshot(media) {
   const { id, tmdbId, type, title, year, poster, backdrop, genres, runtime, episodes, seasons, director } = media;
-  return { id, tmdbId, type, title, year, poster, backdrop, genres: genres || [], runtime: runtime || 0, episodes: episodes || 0, seasons: seasons || 0, director: director || '' };
+  const seasonsOf = perSeason(media);
+  return { id, tmdbId, type, title, year, poster, backdrop, genres: genres || [], runtime: runtime || 0, episodes: episodes || 0, seasons: seasons || 0, director: director || '',
+    ...(seasonsOf.length ? { perSeason: seasonsOf } : {}), ...(type === 'tv' && goesOn(media) ? { airing: true } : {}), ...(ahead(media).length ? { ahead: ahead(media) } : {}),
+    ...(media.date > today() ? { date: media.date } : {}) }; // the day it comes out, while that's ahead
+}
+
+/** How many episodes each season has, when seasons count 1, 2, 3. A few shows number them by year: no list, then. */
+const perSeason = ({ seasonList: list, perSeason: counted }) => (!list?.length ? counted || [] : list.every((x, i) => x.n === i + 1 && x.episodes > 0) ? list.map((x) => x.episodes) : []);
+/** Progress is one number for the whole show. This says which episode that is: 11 of Breaking Bad is { s: 2, e: 4 }. */
+export function episodeAt(media, n) {
+  const list = perSeason(media);
+  for (let s = 0; s < list.length; s++) {
+    if (n <= list[s]) return { s: s + 1, e: n };
+    n -= list[s];
+  }
+  return null;
+}
+
+/**
+ * The catalog knows more than when a title was added: a poster, a new date, another season. Updates the saved copies
+ * and says whether anything changed. It isn't something the person did, so the entry's own time stays, for sync.
+ */
+export function refreshMedia(list) {
+  let changed = false;
+  for (const media of list) {
+    const entry = state.entries[media.id];
+    if (!entry) continue;
+    const known = Object.fromEntries(Object.entries(media).filter(([, v]) => v && !(Array.isArray(v) && !v.length)));
+    if (media.ahead) known.ahead = media.ahead; // none is news as well
+    // A show finished before its new season stays finished.
+    if (entry.status === 'completed') { delete known.ahead; delete known.episodes; delete known.seasons; delete known.seasonList; delete known.perSeason; }
+    const next = snapshot({ ...entry.media, ...known });
+    if (JSON.stringify(next) === JSON.stringify(snapshot(entry.media))) continue;
+    state.entries[media.id] = { ...entry, media: next };
+    changed = true;
+  }
+  if (changed) persist();
+  return changed;
 }
 
 function log(entry, text) {
@@ -140,12 +236,19 @@ function log(entry, text) {
 export function today(now = new Date()) {
   return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
+/** The day a title is sorted by: when you saw it or, without a date, when you added it. For order only, never shown as a date. */
+export const seenDay = (e) => {
+  const at = new Date(e.status === 'watching' ? e.updatedAt : e.createdAt); // in the middle of it: the last time you went on
+  return e.finishedAt || (at.getTime() ? today(at) : '');
+};
+/** Can it be watched yet? Some films only have a year. */
+export const isOut = (media, now = today()) => !(media.date > now || media.year > now.slice(0, 4));
 
 /**
  * Create or update an entry. Handles the bookkeeping a tracker should do for you:
  * start/finish dates, auto-complete at the last episode, activity log lines.
  */
-export function saveEntry(media, patch, { quiet = false } = {}) {
+export function saveEntry(media, patch, { quiet = false, undated = false } = {}) {
   const prev = state.entries[media.id];
   const now = Date.now();
   const entry = {
@@ -168,18 +271,18 @@ export function saveEntry(media, patch, { quiet = false } = {}) {
   const total = entry.media.type === 'tv' ? entry.media.episodes : 1;
   if (entry.media.type === 'tv' && total && entry.progress >= total && entry.status === 'watching') {
     entry.progress = total;
-    entry.status = 'completed';
+    if (!entry.media.airing) entry.status = 'completed'; // with more to come it stays on Watching, caught up
   }
   if (entry.status === 'completed') {
-    if (entry.media.type === 'tv' && total) entry.progress = total;
-    if (!entry.finishedAt) entry.finishedAt = today();
+    if (entry.media.type === 'tv' && total) entry.progress = Math.max(entry.progress, episodesOut(entry.media));
+    if (!entry.finishedAt && !undated && prev?.status !== 'completed') entry.finishedAt = today(); // seen before, day unknown: it stays unknown
   }
   // How far into it they are ({ at, of } in seconds, and s, e for a show; the browser extension keeps it). It's about
   // what's being watched now, so it goes once that's finished, by hand or not.
   if (entry.resume && (entry.status !== 'watching' && entry.status !== 'paused' || (prev && prev.progress !== entry.progress && !patch.resume))) delete entry.resume;
   // A film starts and ends the same day, so moving that day moves both. Seeing it again keeps the first date.
   if (entry.media.type === 'movie' && prev?.startedAt && prev.startedAt === prev.finishedAt && entry.startedAt === prev.startedAt && entry.rewatches === prev.rewatches) entry.startedAt = entry.finishedAt;
-  if ((entry.status === 'watching' || entry.status === 'completed') && !entry.startedAt) {
+  if ((entry.status === 'watching' || (entry.status === 'completed' && !undated)) && !entry.startedAt) {
     entry.startedAt = entry.status === 'completed' && entry.media.type === 'movie' ? entry.finishedAt : today();
   }
 
@@ -226,10 +329,19 @@ export function undoable(id, change) {
   };
 }
 
+/** The days of a show's episodes that aren't out yet, soonest first. They're counted in its episodes. */
+const ahead = (media, now = today()) => (media.ahead || []).filter((d) => d > now);
+/** How many episodes there are to watch today. */
+export const episodesOut = (media) => Math.max(0, (media.episodes || 0) - ahead(media).length);
+/** Every episode that's out has been seen, and the show goes on. It comes back to Home with its next one. */
+export const caughtUp = (e) => Boolean(e.media.type === 'tv' && e.status === 'watching' && e.media.episodes && e.progress >= episodesOut(e.media));
+/** When someone who's caught up can go on, as far as the catalog knows. */
+export const nextEpisodeOn = (media) => ahead(media)[0] || '';
+
 export function bumpProgress(id, delta = 1) {
   const e = state.entries[id];
   if (!e) return;
-  const total = e.media.episodes || Infinity;
+  const total = episodesOut(e.media) || Infinity;
   const progress = Math.max(0, Math.min(total, (e.progress || 0) + delta));
   saveEntry(e.media, { progress, status: e.status === 'planning' ? 'watching' : e.status });
 }
@@ -267,13 +379,10 @@ export function exportData() {
   return JSON.stringify({ app: 'kinora', version: 1, exportedAt: new Date().toISOString(), entries, activity, settings }, null, 2);
 }
 
-/** Whether a saved title from a file or another device is whole enough to show. */
-export const usableEntry = ([id, e]) => id !== '__proto__' && e?.id === id && Object.hasOwn(STATUSES, e.status) && typeof e.media?.title === 'string' && e.media.id === id;
-
 export function importData(json, { merge = true } = {}) {
   const data = JSON.parse(json);
   if (!data?.entries || typeof data.entries !== 'object') throw new Error('Not a Kinora backup');
-  const incoming = Object.entries(data.entries).map(([id, e]) => [id, e?.media ? { ...e, id, media: { ...e.media, id } } : e]).filter(usableEntry);
+  const incoming = Object.entries(usableEntries(Object.fromEntries(Object.entries(data.entries).map(([id, e]) => [id, e?.media ? { ...e, id, media: { ...e.media, id } } : e]))));
   // Restoring into an empty library: the file already is its backup.
   const device = librarySize() ? state.device : { ...state.device, backupAt: Date.parse(data.exportedAt) || Date.now() };
   // A title in both keeps whichever was changed last, so an old backup never undoes newer ratings.
@@ -281,20 +390,27 @@ export function importData(json, { merge = true } = {}) {
   for (const [id, e] of incoming) {
     if (!entries[id] || (e.updatedAt || 0) >= (entries[id].updatedAt || 0)) entries[id] = e;
   }
+  const activity = (Array.isArray(data.activity) ? data.activity : []).filter((a) => a && typeof a.id === 'string' && typeof a.ts === 'number');
+  const before = state;
   state = {
     entries,
-    activity: merge ? [...(data.activity || []), ...state.activity].sort((a, b) => b.ts - a.ts).slice(0, 300) : data.activity || [],
-    settings: { ...state.settings, ...(data.settings || {}), tmdbKey: state.settings.tmdbKey || data.settings?.tmdbKey || '' },
+    activity: merge ? [...activity, ...state.activity].sort((a, b) => b.ts - a.ts).slice(0, 300) : activity,
+    settings: usableSettings({ ...state.settings, ...(data.settings || {}), tmdbKey: state.settings.tmdbKey || data.settings?.tmdbKey || '',
+      follows: mergeFollows(merge ? state.settings.follows : [], data.settings?.follows) }),
     device,
     sync: state.sync,
   };
-  persist();
+  try { persist({ strict: true }); } catch {
+    state = before;
+    unsaved = false;
+    throw new Error('there isn’t enough room in this browser');
+  }
   return incoming.length;
 }
 
 /** Empties this browser. Sync stops here first, so clearing one device never clears the others. */
 export function clearAll() {
-  state = { entries: {}, activity: [], settings: state.settings, device: { ...state.device, backupAt: 0, backupNoteAt: 0, lastAccount: '' }, sync: null };
+  state = { entries: {}, activity: [], settings: { ...state.settings, follows: [] }, device: { ...state.device, backupAt: 0, backupNoteAt: 0, lastAccount: '' }, sync: null };
   persist();
 }
 
@@ -322,8 +438,8 @@ export function reload() {
 /** Take over a merged library together with the sync state that describes it. */
 export function applySynced({ entries, activity, prefs }, sync, { changed = true } = {}) {
   const known = Object.fromEntries(prefsFor(sync).filter((k) => prefs[k] !== undefined).map((k) => [k, prefs[k]]));
-  state = { ...state, entries, activity, settings: { ...state.settings, ...known }, sync };
-  persist({ quiet: !changed });
+  state = { ...state, entries, activity, settings: usableSettings({ ...state.settings, ...known }), sync };
+  persist({ quiet: !changed, strict: true }); // sync.js reports a full browser itself
 }
 
 // ---------- first visit and backups ----------

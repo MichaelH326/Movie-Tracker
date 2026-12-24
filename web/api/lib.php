@@ -2,6 +2,7 @@
 // Shared helpers for the PHP catalog API (index.php) and the data loader (install.php).
 // Mirrors server/index.mjs and server/people.mjs so the app sees the same JSON from either server.
 declare(strict_types=1);
+require_once __DIR__ . '/cache.php';
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
@@ -9,12 +10,18 @@ const PAGE_SIZE = 30;
 const LIVE = 'k_';      // live tables
 const STAGE = 'kn_';    // staging tables while a new catalog loads
 const OLD = 'ko_';      // previous catalog, dropped after the swap
-const TABLES = ['titles', 'title_genres', 'people', 'credits', 'sources', 'meta'];
+const TABLES = ['titles', 'title_genres', 'people', 'credits', 'sources', 'meta', 'finder'];
+// Search reads every title for each query. finder has just the columns that takes, a tenth of the size. install.php makes it.
+const FINDER_COLS = 'id, type, title, original_title, year, popularity, search_title, search_text';
 // Finer genres (scripts/ingest/genres.mjs SUBGENRES); everything else in title_genres is a broad genre.
 const SUBGENRES = ['Anime', 'Superhero', 'Martial Arts', 'Heist', 'Noir', 'Spy', 'Biopic', 'Musical', 'Sports', 'Coming-of-Age', 'Teen',
   'Romantic Comedy', 'Black Comedy', 'Satire & Parody', 'Buddy', 'Psychological', 'Political', 'Legal', 'Medical', 'Slasher', 'Supernatural',
   'Zombie', 'Vampire', 'Monster', 'Found Footage', 'Dystopian', 'Cyberpunk', 'Space', 'Time Travel', 'Disaster', 'Survival', 'Epic',
-  'Period Piece', 'Fairy Tale', 'Pirates', 'Prison', 'Road Movie', 'Christmas', 'Silent', 'LGBTQ+', 'Food', 'Nature', 'Travel'];
+  'Period Piece', 'Fairy Tale', 'Pirates', 'Prison', 'Road Movie', 'Christmas', 'Silent', 'LGBTQ+', 'Food', 'Nature', 'Travel', 'Kids'];
+// The language a title is in is a row there, too (LANGUAGES in the same file).
+const LANGUAGES = ['Hindi', 'French', 'Japanese', 'Russian', 'Italian', 'Spanish', 'German', 'Korean', 'Chinese', 'Tamil', 'Telugu', 'Malayalam', 'Kannada', 'Bengali',
+  'Swedish', 'Polish', 'Danish', 'Norwegian', 'Finnish', 'Icelandic', 'Dutch', 'Portuguese', 'Persian', 'Arabic', 'Hebrew',
+  'Turkish', 'Greek', 'Thai', 'Indonesian', 'Czech', 'Hungarian', 'Romanian', 'Serbian', 'Ukrainian'];
 const SERIES = "IFNULL(subtype, '') NOT IN ('Talk Show', 'News', 'Game Show', 'Sports', 'Award Show', 'Variety', 'Panel Show')";
 
 const LICENSES = [
@@ -73,8 +80,10 @@ function send(int $status, $body): void {
   http_response_code($status);
   header('Content-Type: application/json; charset=utf-8');
   header('Access-Control-Allow-Origin: *');
-  header('Cache-Control: no-cache');
-  echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
+  Cache::headers($status === 200 ? Cache::control() : 'no-cache');
+  $json = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
+  if ($status === 200) Cache::store('application/json; charset=utf-8', $json);
+  echo $json;
   exit;
 }
 
@@ -130,6 +139,12 @@ function rankings(array $r): array {
   return array_slice($out, 0, 4);
 }
 
+/** Episodes in each season, when they count 1, 2, 3. The same as perSeason() in web/js/store.js. */
+function per_season(array $seasons): array {
+  foreach ($seasons as $i => $s) if ($s['n'] !== $i + 1 || $s['episodes'] < 1) return [];
+  return array_column($seasons, 'episodes');
+}
+
 /** A titles row in the app's media shape; $full adds everything a title page needs. */
 function to_media(array $r, bool $full = false): array {
   $m = [
@@ -142,6 +157,11 @@ function to_media(array $r, bool $full = false): array {
     'tmdbId' => $r['tmdb_id'] ?? '', 'imdbId' => $r['imdb_id'] ?? '', 'popularity' => (float)$r['popularity'],
     'ratingSource' => $r['rating'] ? ($r['type'] === 'tv' ? 'TVmaze' : rating_source($r)) : '',
   ];
+  if ($r['type'] === 'tv') { // for a library: whether more is coming, and which episode is S2 E4
+    $m['status'] = $r['status'] ?? '';
+    $m['perSeason'] = per_season(jdec($r['season_json'] ?? null) ?? []);
+    $m['ahead'] = array_values(array_filter(jdec($r['extra'] ?? null)['ahead'] ?? [], fn($d) => $d >= today()));
+  }
   if (!$full) return $m;
   $cast = jdec($r['cast_json']) ?? [];
   $crew = jdec($r['crew_json'] ?? null) ?? [];
@@ -175,14 +195,54 @@ function to_media(array $r, bool $full = false): array {
 }
 function rating_source(array $r): string {
   $x = jdec($r['extra'] ?? null) ?? [];
-  return isset($x['reviews']['metacritic']) ? 'Metacritic' : (isset($x['reviews']['rottenTomatoes']) ? 'Rotten Tomatoes' : 'Critics');
+  return isset($x['reviews']['metacritic']) ? 'Metacritic' : 'Critics';
+}
+
+/** "zombie,zombies" → its words, with nothing in them that means something in a pattern. One that's never there when nothing is left. */
+function about_words(string $about): array {
+  $words = array_map(fn($w) => trim(preg_replace("/[^\p{L}\p{N} '’-]+/u", '', $w) ?? ''), array_slice(explode(',', mb_substr($about, 0, 300)), 0, 12));
+  return array_values(array_filter($words, fn($w) => mb_strlen($w) > 2)) ?: ['no such word'];
 }
 
 function paged(string $where, array $params, string $order, $page): array {
   $p = max(1, (int)$page);
   $total = (int)q1("SELECT COUNT(*) AS n FROM {T}titles WHERE $where", $params)['n'];
-  $rows = q("SELECT * FROM {T}titles WHERE $where ORDER BY $order LIMIT ? OFFSET ?", array_merge($params, [PAGE_SIZE, ($p - 1) * PAGE_SIZE]));
+  // Hundreds of titles are equally popular: with the id they have one order, so no page repeats or skips any.
+  $rows = q("SELECT * FROM {T}titles WHERE $where ORDER BY $order, id DESC LIMIT ? OFFSET ?", array_merge($params, [PAGE_SIZE, ($p - 1) * PAGE_SIZE]));
   return ['items' => array_map('to_media', $rows), 'page' => $p, 'totalPages' => max(1, (int)ceil($total / PAGE_SIZE)), 'total' => $total];
+}
+
+// ---------- more like this ----------
+// The same rules as web/js/similar.js, which explains them: change both.
+const KIND_WEIGHT = ['Drama' => 3, 'Comedy' => 6, 'Thriller' => 6, 'Romance' => 7, 'Action' => 7, 'Crime' => 8, 'History' => 8, 'Adventure' => 8, 'Music' => 9, 'Family' => 9, 'Fantasy' => 10, 'Mystery' => 10, 'Horror' => 12,
+  'War' => 12, 'Science Fiction' => 13, 'Animation' => 14, 'Western' => 14, 'Reality' => 14, 'Talk Show' => 14, 'News' => 14, 'Game Show' => 16, 'Documentary' => 16];
+const TONGUE = 16;
+const GROWN = 14;
+/** The language each of these titles is in, unless that's English: [id => language]. */
+function tongues(array $ids): array {
+  $in = fn(array $a) => implode(',', array_fill(0, count($a), '?'));
+  return $ids ? array_column(q('SELECT title_id, genre FROM {T}title_genres WHERE title_id IN (' . $in($ids) . ') AND genre IN (' . $in(LANGUAGES) . ')', array_merge($ids, LANGUAGES)), 'genre', 'title_id') : [];
+}
+function similar_weight(string $kind): int { return KIND_WEIGHT[$kind] ?? 10; }
+function similar_traits(array $r, string $tongue = ''): array {
+  return [
+    'tongue' => $tongue,
+    'kinds' => array_values(array_unique(array_merge(jdec($r['genres']) ?? [], jdec($r['subgenres']) ?? []))),
+    'directors' => array_values(array_filter(explode(', ', (string)$r['director']), fn($d) => strlen($d) > 2)),
+    'leads' => array_column(array_slice(jdec($r['cast_json']) ?? [], 0, 5), 'name'),
+    'year' => (int)$r['year'], 'popularity' => (float)$r['popularity'], 'rating' => (int)$r['rating'],
+  ];
+}
+function likeness(array $a, array $b): float {
+  $s = $b['popularity'] * 0.6;
+  foreach ($b['kinds'] as $k) $s += in_array($k, $a['kinds'], true) ? similar_weight($k) : -0.4 * similar_weight($k);
+  $cast = count(array_intersect($b['leads'], $a['leads']));
+  if (in_array('Family', $a['kinds'], true) && !array_intersect(['Family', 'Animation'], $b['kinds']) && $cast < 2) $s -= GROWN;
+  if (array_intersect($b['directors'], $a['directors'])) $s += 15;
+  if ($a['tongue'] !== '' && $a['tongue'] === $b['tongue']) $s += TONGUE;
+  $s += 2 * $cast;
+  if ($a['rating']) $s -= $b['rating'] ? min(8, abs($a['rating'] - $b['rating']) * 0.2) : 5;
+  return $a['year'] && $b['year'] ? $s - min(10, abs($a['year'] - $b['year']) / 3) : $s;
 }
 
 // ---------- people ----------

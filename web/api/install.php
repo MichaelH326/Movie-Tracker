@@ -4,6 +4,7 @@
 //   ?token=…&step=status       live and uploaded data versions
 //   ?token=…&step=0            create empty staging tables (kn_*)
 //   ?token=…&step=N            load chunk N into staging
+//   ?token=…&step=fresh        add the day's new films (scripts/fresh.mjs) to the live tables
 //   ?token=…&step=finish       record the version, swap staging in for the live tables (k_*), drop the old ones
 // The deploy workflow drives these in order. The token is derived from the database password, so only someone who
 // holds it (the workflow, through its secret) can run an install.
@@ -28,12 +29,34 @@ try {
   $run = function (string $sql, string $prefix): void {
     $sql = trim($sql);
     if ($sql === '') return;
-    db()->query(preg_replace('/\{P\}/', $prefix, $sql, 1)); // only the table name, never data inside the statement
+    db()->query(preg_replace('/\{P\}/', $prefix, $sql, str_starts_with($sql, 'DELETE') ? -1 : 1)); // only the table name, never data inside a statement that adds or changes
   };
 
   if ($step === 'status') {
     $live = $exists(LIVE . 'meta') ? (q1("SELECT v FROM {T}meta WHERE k = 'data_version'")['v'] ?? null) : null;
     send(200, ['live' => $live, 'uploaded' => $manifest['version'], 'chunks' => count($manifest['chunks'])]);
+  }
+
+  if ($step === 'fresh') {
+    $file = glob(__DIR__ . '/data/fresh/fresh-*.sql.gz')[0] ?? null;
+    if (!$file) send(404, ['error' => 'No fresh films uploaded']);
+    $sql = (string)@gzdecode((string)file_get_contents($file));
+    // The host sometimes stores an upload empty or cut short: the name says what should be inside.
+    if (!str_contains($file, substr(sha1($sql), 0, 12))) send(500, ['error' => 'The file with fresh films arrived damaged']);
+    $have = q1("SELECT v FROM {T}meta WHERE k = 'fresh'")['v'] ?? '';
+    if ($have === basename($file)) send(200, ['ok' => true, 'added' => 0, 'same' => true]);
+    $films = fn(): int => (int)q1('SELECT COUNT(*) AS n FROM {T}titles')['n'];
+    $before = $films();
+    db()->begin_transaction(); // all of it or nothing: people are using these tables
+    foreach (explode("\n--;;\n", $sql) as $stmt) $run($stmt, LIVE);
+    if ($exists(LIVE . 'finder')) {
+      db()->query('REPLACE INTO `' . LIVE . 'finder` (' . FINDER_COLS . ') SELECT ' . FINDER_COLS . ' FROM `' . LIVE . 'titles`');
+      db()->query('DELETE f FROM `' . LIVE . 'finder` f LEFT JOIN `' . LIVE . 'titles` t ON t.id = f.id WHERE t.id IS NULL');
+    }
+    db()->query("REPLACE INTO `" . LIVE . "meta` (k, v) VALUES ('fresh', '" . db()->real_escape_string(basename($file)) . "')");
+    db()->commit();
+    Cache::clear();
+    send(200, ['ok' => true, 'added' => $films() - $before]);
   }
 
   if ($step === '0') {
@@ -49,6 +72,8 @@ try {
       $have = (int)db()->query("SELECT COUNT(*) AS n FROM `" . STAGE . "$t`")->fetch_assoc()['n'];
       if ($t !== 'meta' && $have !== (int)$n) send(500, ['error' => "Staging table $t has $have rows, expected $n"]);
     }
+    db()->query('DROP TABLE IF EXISTS `' . STAGE . 'finder`');
+    db()->query('CREATE TABLE `' . STAGE . 'finder` (id VARCHAR(40) NOT NULL PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci SELECT ' . FINDER_COLS . ' FROM `' . STAGE . 'titles` ORDER BY id');
     db()->query('DROP TABLE IF EXISTS ' . implode(', ', $tables(OLD)));
     $renames = [];
     foreach (TABLES as $t) {
@@ -57,6 +82,7 @@ try {
     }
     db()->query('RENAME TABLE ' . implode(', ', $renames)); // one statement: the swap is atomic
     db()->query('DROP TABLE IF EXISTS ' . implode(', ', $tables(OLD)));
+    Cache::clear();
     send(200, ['ok' => true, 'done' => true, 'version' => $manifest['version']]);
   }
 

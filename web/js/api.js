@@ -5,9 +5,11 @@
 // "auto" picks the Kinora server if one answers (same origin, or the URL in Settings), else TMDB if a key
 // is set, else the demo catalog.
 
-import { getSettings } from './store.js';
+import { likeness, traits } from './similar.js';
+import { getSettings, today } from './store.js';
 import { SEED } from './seed.js';
-import { titleDoc, personDoc, searchDocs } from './match.js';
+import { titleDoc, personDoc, searchDocs, norm as plain } from './match.js';
+import { numbered, bare, pickNumber, saysNumber, otherWording, writtenOut } from './numbers.js';
 import { hostFetch } from './host.js';
 import { readSaved, writeSaved, clearSaved } from './saved.js';
 
@@ -154,7 +156,8 @@ const rt = (path, params = {}) => {
 /** When the server is down (not just slow, or the phone offline), the bundled catalog answers instead if it can. */
 const orBundled = (ask, bundled) => (...args) => ask(...args).catch(async (err) => {
   if (!err.unreachable || err.slow || !(await loadSnapshot())) throw err;
-  return bundled(...args).catch(() => { throw err; });
+  const answer = await bundled(...args).catch(() => { throw err; });
+  return Array.isArray(answer) ? answer : { ...answer, bundled: true };
 });
 
 const kinora = {
@@ -176,9 +179,9 @@ const kinora = {
   },
   sorts: () => [['popularity', 'Popularity'], ['newest', 'Newest'], ['oldest', 'Oldest'], ['title', 'Title'], ['rating', 'Rating']],
   section: orBundled((type, key, page) => rt(`/section/${type}/${key}`, { page }), (...a) => snapshot.section(...a)),
-  search: orBundled((q, types, typos) => rt('/search', { q, types: types.join(','), typos: typos ? undefined : 0 }), (...a) => snapshot.search(...a)),
+  search: orBundled((q, types, typos, page = 1) => rt('/search', { q, types: types.join(','), typos: typos ? undefined : 0, page: page > 1 ? page : undefined }), (...a) => snapshot.search(...a)),
   genres: orBundled((type) => rt('/genres', { type }), (...a) => snapshot.genres(...a)),
-  discover: orBundled((type, { genre, sort, page, year, decade, status }) => rt(`/discover/${type}`, { genre, sort, page, year, decade, status }), (...a) => snapshot.discover(...a)),
+  discover: orBundled((type, { genre, language, about, sort, page, year, decade, status }) => rt(`/discover/${type}`, { genre, language, about, sort, page, year, decade, status }), (...a) => snapshot.discover(...a)),
   top: orBundled((type, by, page) => rt(`/top/${type}`, { by, page }), (...a) => snapshot.top(...a)),
   details: orBundled((id) => rt(`/title/${id}`), (...a) => snapshot.details(...a)),
   findByImdb: (imdb) => rt(`/find/imdb/${imdb}`).catch((err) => { throw err.status === 404 ? new Error(`${imdb} isn’t in the catalog yet.`) : err; }),
@@ -310,7 +313,7 @@ const demo = {
   sections: { movie: [{ key: 'popular', title: 'Catalog' }], tv: [{ key: 'popular', title: 'Catalog' }] },
   sorts: () => [['popularity', 'Default'], ['newest', 'Newest'], ['title', 'Title']],
   section: async (type) => ({ items: seedOf(type), totalPages: 1 }),
-  search: async (q, types, typos) => searchDocs(q, SEED.filter((x) => types.includes(x.type)).map((x) => titleDoc(x, [x.director])), [], { typos }),
+  search: async (q, types, typos, page) => searchDocs(q, SEED.filter((x) => types.includes(x.type)).map((x) => titleDoc(x, [x.director])), [], { typos, page }),
   genres: async (type) => [...new Set(seedOf(type).flatMap((x) => x.genres))].sort().map((name) => ({ id: name, name })),
   async discover(type, { genre, sort }) {
     let items = seedOf(type).filter((x) => !genre || x.genres.includes(genre));
@@ -324,6 +327,9 @@ const demo = {
 };
 
 // ============================ bundled snapshot ============================
+/** The catalog didn't answer when the app opened, and the copy it brought only has the best known. */
+const notKept = (what) => Object.assign(new Error(`The catalog didn’t answer, and this ${what} isn’t among the well-known ones Kinora keeps for that. This usually passes in a moment.`), { unreachable: true });
+
 // data/snapshot.json is exported from the catalog (npm run snapshot): real summaries, genres and cast for the
 // most popular titles, so static hosting and offline use work without a server.
 
@@ -363,7 +369,8 @@ const pageOf = (items, page = 1) => {
   return { items: items.slice((p - 1) * size, p * size).map(snapMedia), totalPages: Math.max(1, Math.ceil(items.length / size)), total: items.length };
 };
 const byPop = (a, b) => b.popularity - a.popularity;
-const today = () => new Date().toISOString().slice(0, 10);
+// How widely known a show is counts along with its rating, as on the server.
+const byRating = (type) => (a, b) => (b.rating || 0) - (a.rating || 0) + (type === 'tv' && a.rating && b.rating ? (b.popularity - a.popularity) / 2 : 0) || byPop(a, b);
 
 const snapshot = {
   sections: {
@@ -386,20 +393,20 @@ const snapshot = {
     const all = snapList(type);
     const t = today();
     const pick = {
-      popular: () => all.filter((x) => !x.date || x.date <= t).sort(byPop),
+      popular: () => all.filter((x) => (x.date ? x.date <= t : type === 'movie')).sort(byPop),
       recent: () => all.filter((x) => x.date && x.date <= t && x.year >= new Date().getFullYear() - 3).sort((a, b) => b.date.localeCompare(a.date)),
       upcoming: () => all.filter((x) => x.date > t).sort(byPop),
-      acclaimed: () => all.filter((x) => x.awards).sort((a, b) => b.awards - a.awards || byPop(a, b)),
+      acclaimed: () => all.filter((x) => x.awards).sort((a, b) => Math.min(b.awards, 20) * b.popularity - Math.min(a.awards, 20) * a.popularity),
       classics: () => all.filter((x) => x.year && x.year < (type === 'tv' ? 2000 : 1980)).sort(byPop),
       airing: () => all.filter((x) => x.status === 'Running').sort(byPop),
-      top_rated: () => all.filter((x) => x.rating).sort((a, b) => b.rating - a.rating),
+      top_rated: () => all.filter((x) => x.rating).sort(byRating(type)),
     }[key];
     return pageOf(pick ? pick() : [], page);
   },
-  async search(q, types, typos) {
-    snap.docs ||= snap.titles.map((t) => titleDoc(t, [t.director || '', ...(t.cast || []).map((c) => c.name)]));
+  async search(q, types, typos, page) {
+    snap.docs ||= snap.titles.map((t) => titleDoc(t, [t.director || '', ...(t.cast || []).map((c) => c.name)], t.also));
     snap.faces ||= [...snapshotPeople().values()].map((p) => personDoc(p, p.score));
-    const res = searchDocs(q, snap.docs.filter((d) => types.includes(d.ref.type)), snap.faces, { typos });
+    const res = searchDocs(q, snap.docs.filter((d) => types.includes(d.ref.type)), snap.faces, { typos, page });
     return { ...res, items: res.items.map(snapMedia), people: res.people.map(snapCard) };
   },
   async genres(type) {
@@ -419,30 +426,27 @@ const snapshot = {
     const all = snapList(type).filter((t) => !t.date || t.date <= today());
     const hasRatings = all.some((t) => t.rating);
     const rated = by === 'rated' && hasRatings;
-    const items = rated ? all.filter((t) => t.rating).sort((a, b) => b.rating - a.rating || byPop(a, b)) : [...all].sort(byPop);
+    const items = rated ? all.filter((t) => t.rating).sort(byRating(type)) : [...all].sort(byPop);
     return { ...pageOf(items, page), by: rated ? 'rated' : 'popular', hasRatings };
   },
-  async discover(type, { genre, sort, page, year, decade, status }) {
-    const t0 = today();
-    let items = snapList(type).filter((t) => (!genre || t.genres.includes(genre) || t.subgenres?.includes(genre))
+  async discover(type, { genre, about, sort, page, year, decade, status }) {
+    const t0 = today(), said = about && new RegExp(`(^|[^\\p{L}\\p{N}])(${about.split(',').join('|')})([^\\p{L}\\p{N}]|$)`, 'iu');
+    let items = snapList(type).filter((t) => (!genre || t.genres.includes(genre) || t.subgenres?.includes(genre)) && (!said || said.test(t.overview || ''))
       && (!year || t.year === Number(year)) && (!decade || (t.year >= Number(decade) && t.year < Number(decade) + 10))
       && (status !== 'upcoming' || t.date > t0) && (status !== 'released' || !t.date || t.date <= t0) && (status !== 'airing' || t.status === 'Running'));
     const sorters = {
       newest: (a, b) => (b.date || '').localeCompare(a.date || ''), oldest: (a, b) => (a.date || '9').localeCompare(b.date || '9'),
-      title: (a, b) => a.title.localeCompare(b.title), rating: (a, b) => (b.rating || 0) - (a.rating || 0) || byPop(a, b),
+      title: (a, b) => a.title.localeCompare(b.title), rating: byRating(type),
     };
     items = [...items].sort(sorters[sort] || byPop);
     return pageOf(items, page);
   },
   async details(id) {
     const t = snap.byId.get(id);
-    if (!t) throw new Error('This title isn’t in the bundled catalog. Connect a Kinora server in Settings to see everything.');
-    const dirs = (t.director || '').split(', ').filter(Boolean);
-    const recs = snapList(t.type).filter((x) => x.id !== id).map((x) => {
-      let s = x.genres.filter((g) => t.genres.includes(g)).length * 8 + x.popularity * 0.5;
-      if (dirs.some((d) => (x.director || '').includes(d))) s += 25;
-      return [s, x];
-    }).sort((a, b) => b[0] - a[0]).slice(0, 12).map(([, x]) => snapMedia(x));
+    if (!t) throw notKept('film or show');
+    const own = traits(t);
+    const recs = snapList(t.type).filter((x) => x.id !== id).map((x) => [likeness(own, traits(x)), x])
+      .sort((a, b) => b[0] - a[0]).slice(0, 12).map(([, x]) => snapMedia(x));
     // Rankings within the bundled set (the server computes them over the whole catalog).
     const same = snapList(t.type);
     const rankings = [];
@@ -452,8 +456,8 @@ const snapshot = {
     if (t.rating) { const rr = same.filter((x) => x.rating > t.rating).length + 1; if (rr <= 100) rankings.push({ kind: 'rated', scope: 'all', rank: rr }); }
     const media = snapMedia(t);
     // Cast and crew photos from the bundled people data.
-    media.cast = (media.cast || []).map((c) => ({ ...c, personId: personSlug(c.name), photo: c.photo || snapExtra(personSlug(c.name)).photo || '' }));
-    media.crew = (t.director || '').split(', ').filter(Boolean).map((name) => ({ name, role: t.type === 'tv' ? 'Creator' : 'Director', personId: personSlug(name), photo: snapExtra(personSlug(name)).photo || '' }));
+    media.cast = (media.cast || []).map((c) => ({ ...c, personId: personSlug(c.name, t.ext?.who), photo: c.photo || snapExtra(personSlug(c.name, t.ext?.who)).photo || '' }));
+    media.crew = (t.director || '').split(', ').filter(Boolean).map((name) => ({ name, role: t.type === 'tv' ? 'Creator' : 'Director', personId: personSlug(name, t.ext?.who), photo: snapExtra(personSlug(name, t.ext?.who)).photo || '' }));
     return { ...media, format: t.type === 'tv' ? (t.format || 'TV') : 'Movie', rankings: rankings.sort((a, b) => a.rank - b.rank), recommendations: recs };
   },
   async findByImdb(imdb) {
@@ -478,12 +482,53 @@ export const top = (type, by = 'rated', page = 1) => current().top(type, by, pag
 
 /**
  * Titles and people for what was typed, best first: { items, people, close }. Forgives spacing, punctuation, a year and
- * typos (match.js). close: nothing matched as typed, so these are the nearest names.
+ * typos (match.js). close: nothing matched as typed, so these are the nearest names. When there are more titles than
+ * these, totalPages is over 1 and more(page) gets the next ones, some of which may be here already.
  */
 export async function search(query, { types = ['movie'] } = {}) {
   const q = query.trim().toLowerCase();
   if (!q) return { items: [], people: [], close: false };
-  return current().search(q, types, true);
+  const ask = (text) => current().search(text, types, true);
+  const long = writtenOut(q); // "himym"
+  const [found, sequel, meant] = await Promise.all([ask(q), types.includes('movie') ? sequelNamed(long || q).catch(() => null) : null, long ? ask(long).catch(() => null) : null]);
+  let res = found;
+  const asked = [[q, found]]; // each wording that these titles come from
+  if (meant && !meant.close && meant.items.length) {
+    res = { ...found, close: false, items: meant.items.concat(found.close ? [] : found.items), people: meant.people };
+    asked.splice(0, found.close ? 1 : 0, [long, meant]);
+  }
+  // Another way to write it, when that finds little: "oceans 11", "twelve angry men", "nolan movies".
+  const other = !sequel && (res.close || res.items.length < 3) && otherWording(q);
+  if (other) {
+    const more = await ask(other).catch(() => null);
+    if (more && !more.close && more.items.length + more.people.length) {
+      if (res.close) asked.length = 0;
+      asked.push([other, more]);
+      res = res.close ? more : { ...res, items: res.items.concat(more.items), people: res.people.length ? res.people : more.people };
+    }
+  }
+  // The film with exactly this name comes first, so "the batman" isn't Batman from 1989.
+  const tight = (text) => plain(text).replaceAll(' ', ''); // "oceans" is Ocean's
+  const exact = res.items.filter((m) => [tight(q), other && tight(other), long && tight(long)].includes(tight(m.title)));
+  // Ocean's Eleven before Ocean's 11 from 1960, but Spider-Man 2 before the second film of a series without numbers.
+  if (sequel) exact.push(sequel);
+  if (other || (sequel && saysNumber(sequel.title, numbered(q).n))) exact.sort((a, b) => b.popularity - a.popularity);
+  const items = [...new Map([...exact, ...res.items].map((m) => [m.id, m])).values()];
+  // Unless far more people know the ones that go on after it: "the lord of the rings" is the trilogy, not the cartoon from 1978, and
+  // "matrix" is The Matrix, not a show from 1993.
+  const goesOn = (m) => !sequel && `${plain(m.title).replace(/^the /, '')} `.startsWith(`${plain(long || q).replace(/^the /, '')} `) && m.popularity > items[0].popularity + 12;
+  if (items.some(goesOn)) items.sort((a, b) => goesOn(b) - goesOn(a));
+  const more = async (page) => ({ items: (await Promise.all(asked.filter(([, r]) => r.totalPages >= page).map(([text]) => current().search(text, types, true, page)))).flatMap((r) => r.items) });
+  return { ...res, close: res.close && !sequel, items, totalPages: Math.max(1, ...asked.map(([, r]) => r.totalPages || 1)), more };
+}
+
+/** "harry potter 3": the third film of that series, or the one with the number in its title. */
+async function sequelNamed(q) {
+  const asked = numbered(q);
+  if (!asked) return null;
+  const { allSeries } = await import('./series.js');
+  const s = (await allSeries()).find((x) => bare(x.name).replaceAll(' ', '') === asked.name.replaceAll(' ', ''));
+  return s ? pickNumber(await titles(s.films), asked.n, asked.name) : null;
 }
 
 // ============================ trending ============================
@@ -492,20 +537,49 @@ export async function search(query, { types = ['movie'] } = {}) {
 let trendingList;
 export async function trending(type = 'movie', min = 8) {
   if (trendingList === undefined) {
-    trendingList = await answer(new URL('../data/trending.json' + new URL(import.meta.url).search, import.meta.url).href, 8000).catch(() => null);
+    trendingList = await savedFile('trending.json').catch(() => null);
   }
   const ids = (trendingList?.[type] || []).map((x) => x.id);
   if (ids.length < min) return null;
-  let items = [];
-  if (active === 'kinora') items = (await rt('/titles', { ids: ids.join(',') }).catch(() => ({ items: [] }))).items;
-  else if (active === 'snapshot' || await loadSnapshot()) items = ids.map((id) => snap.byId.get(id)).filter(Boolean).map(snapMedia);
+  const items = await titles(ids).catch(() => []);
   return items.length >= min ? items : null;
+}
+
+/**
+ * Names and dates for a show's episodes, by season and number ("2x5"). The catalog on the live site only counts them, so
+ * they come from TVmaze itself, once someone opens the episode list. Without an answer they're just numbered.
+ */
+export async function episodeNames(id) {
+  const n = id.match(/^tv:tvm(\d+)$/)?.[1];
+  if (!n) return new Map();
+  const rows = await answer(`https://api.tvmaze.com/shows/${n}/episodes`, 5000).catch(() => []);
+  return new Map(rows.map((x) => [`${x.season}x${x.number}`, { name: x.name, date: x.airdate || '' }]));
+}
+
+/** Who's in a show whose cast the catalog doesn't have, also from TVmaze. */
+export async function showCast(id) {
+  const n = id.match(/^tv:tvm(\d+)$/)?.[1];
+  const rows = n ? await answer(`https://api.tvmaze.com/shows/${n}/cast`, 5000).catch(() => []) : [];
+  return rows.slice(0, 20).map(({ person: p, character: c, voice }) => ({ name: p.name, character: c?.name || '', voice, photo: p.image?.medium || '' }));
+}
+
+/** One of the small files published beside the app, in data/. */
+export const savedFile = (name) => answer(new URL('../data/' + name + new URL(import.meta.url).search, import.meta.url).href, 8000);
+
+/** Several titles by id, in that order. One the catalog doesn't have is left out. */
+export async function titles(ids) {
+  if (active === 'kinora') {
+    const parts = [];
+    for (let i = 0; i < ids.length; i += 60) parts.push(ids.slice(i, i + 60)); // the most the server takes at once
+    return (await Promise.all(parts.map((p) => rt('/titles', { ids: p.join(',') })))).flatMap((r) => r.items);
+  }
+  return await loadSnapshot() ? ids.map((id) => snap.byId.get(id)).filter(Boolean).map(snapMedia) : [];
 }
 
 // ============================ matching imported rows ============================
 // Letterboxd and IMDb exports name films by title and year (IMDb also by its id); find the catalog title.
 const norm = (s) => (s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ')
-  .replace(/[^a-z0-9]+/g, ' ').replace(/^(the|a|an) /, '').trim();
+  .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^(the|a|an) (?=.)/, '');
 let snapIndex = null;
 function snapshotIndex() {
   if (snapIndex) return snapIndex;
@@ -523,21 +597,68 @@ const pickByYear = (list, year, type) => {
   if (!year) return ok.length === 1 ? ok[0] : ok.sort((a, b) => (b.popularity || 0) - (a.popularity || 0))[0] || null;
   return ok.find((m) => m.year === year) || ok.find((m) => m.year && Math.abs(m.year - year) <= 1) || null;
 };
+function bundledMatch({ imdb, title, year, type }) {
+  const ix = snapshotIndex();
+  const t = (imdb && ix.imdb.get(imdb)) || pickByYear(ix.title.get(norm(title)) || [], Number(year) || 0, type);
+  return t ? snapMedia(t) : null;
+}
 /** Find the catalog title for { imdb, title, year, type }; null when there's no confident match. */
 export async function matchTitle({ imdb, title, year, type }) {
   year = Number(year) || 0;
-  if (active === 'snapshot') {
-    const ix = snapshotIndex();
-    const t = (imdb && ix.imdb.get(imdb)) || pickByYear(ix.title.get(norm(title)) || [], year, type);
-    return t ? snapMedia(t) : null;
-  }
+  if (active === 'snapshot') return bundledMatch({ imdb, title, year, type });
   if (imdb && active !== 'demo') {
-    const m = await current().findByImdb(imdb).catch(() => null);
+    const m = await current().findByImdb(imdb).catch((err) => { if (err.unreachable) throw err; return null; });
     if (m) return m;
   }
   if (!title) return null;
-  const results = await current().search(title.trim().toLowerCase(), type ? [type] : ['movie', 'tv'], false).then((r) => r.items).catch(() => []);
-  return pickByYear(results.filter((m) => norm(m.title) === norm(title) || norm(m.originalTitle) === norm(title)), year, type);
+  const res = await current().search(title.trim().toLowerCase(), type ? [type] : ['movie', 'tv'], false);
+  const match = pickByYear(res.items.filter((m) => norm(m.title) === norm(title) || norm(m.originalTitle) === norm(title)), year, type);
+  // Not among the bundled titles says nothing about the full catalog, which didn't answer.
+  if (!match && res.bundled) throw Object.assign(new Error('The catalog didn’t answer.'), { unreachable: true });
+  return match;
+}
+
+const AT_ONCE = 200; // as many as the server takes in one request
+/**
+ * matchTitle for many at once. Gives back a title, null (no confident match) or undefined (the catalog didn't answer) for
+ * each, and calls onProgress(done) along the way. Kinora's server takes 200 per request; others are asked one by one.
+ */
+export async function matchTitles(rows, onProgress = () => {}) {
+  const out = new Array(rows.length);
+  let start = 0;
+  while (active === 'kinora' && start < rows.length) {
+    const part = rows.slice(start, start + AT_ONCE);
+    const items = await askMany(part) || await pause(1000).then(() => askMany(part));
+    if (!items) break;
+    items.forEach((m, i) => { out[start + i] = m; });
+    start += part.length;
+    onProgress(start);
+  }
+  // No answer: what the bundled catalog knows is added now, and the rest waits for another try.
+  if (start < rows.length && active === 'kinora' && down && await loadSnapshot()) {
+    for (; start < rows.length; start++) out[start] = bundledMatch(rows[start]) || undefined;
+    onProgress(start);
+  }
+  let next = start, done = start;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (next < rows.length) {
+      const i = next++;
+      out[i] = await matchTitle(rows[i]).catch(() => undefined);
+      onProgress(++done);
+    }
+  }));
+  return out;
+}
+/** The answers, or null. `down` tells a server that doesn't answer from one too old to know the question. */
+let down = false;
+async function askMany(rows) {
+  try {
+    const titles = rows.map(({ title, year, type, imdb }) => ({ title, year, type, imdb }));
+    const res = await hostFetch(`${serverBase()}/api/match`, { method: 'POST', body: JSON.stringify({ titles }), cache: 'no-store', signal: AbortSignal.timeout(30000) });
+    down = res.status >= 500;
+    const items = res.ok && (await res.json()).items;
+    return Array.isArray(items) && items.length === rows.length ? items : null;
+  } catch { down = true; return null; }
 }
 
 export async function details(id) {
@@ -553,7 +674,7 @@ export async function details(id) {
   if (isKinoraId) {
     if (active === 'kinora') return kinora.details(id).catch((err) => { throw err.status === 404 ? new Error('This title isn’t in the catalog.') : err; });
     if (snap?.byId.has(id) || await loadSnapshot().then(() => snap?.byId.has(id))) return snapshot.details(id);
-    throw new Error('This title comes from the Kinora catalog. Start the server or set its URL in Settings.');
+    throw notKept('film or show');
   }
   if (!getSettings().tmdbKey) throw new Error('This title comes from TMDB. Add a TMDB key in Settings to open it.');
   return tmdb.details(id);
@@ -595,7 +716,8 @@ export async function fetchCovers(items) {
 
 // ================================== people ==================================
 
-export const personSlug = (name) => 'person:' + name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+/** `who`: the film's extra.who, which names the lesser known of two people with one name. */
+export const personSlug = (name, who) => who?.[name] || 'person:' + name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 const ROLE_GROUP = { Actor: 'Acting', Voice: 'Voice', Director: 'Directing', Creator: 'Creating' };
@@ -607,7 +729,7 @@ function snapshotPeople() {
   snapPeople = new Map();
   const add = (name, t, role, character, ord) => {
     if (!name) return;
-    const id = personSlug(name);
+    const id = personSlug(name, t.ext?.who);
     const p = snapPeople.get(id) || { id, name, score: 0, credits: [], roles: {} };
     p.score += t.popularity * (role === 'Actor' || role === 'Voice' ? 1 / (1 + ord * 0.35) : 0.9);
     p.credits.push({ role, group: ROLE_GROUP[role] || 'Crew', character: character || '', billing: ord, t });
@@ -624,7 +746,7 @@ const snapExtra = (id) => {
   snap.peopleById ||= new Map((snap.people || []).map((x) => [x.id, x]));
   return snap.peopleById.get(id) || {};
 };
-const snapCard = (p) => ({ id: p.id, name: p.name, department: Object.entries(p.roles).sort((a, b) => b[1] - a[1])[0][0], photo: snapExtra(p.id).photo || '', credits: p.credits.length });
+const snapCard = (p) => ({ id: p.id, name: p.name, department: Object.entries(p.roles).sort((a, b) => b[1] * (b[0] === 'Directing' ? 3 : 1) - a[1] * (a[0] === 'Directing' ? 3 : 1))[0][0], photo: snapExtra(p.id).photo || '', credits: p.credits.length });
 
 export function peopleAvailable() {
   return (active === 'kinora' && meta?.people) || active === 'snapshot';
@@ -640,14 +762,15 @@ export async function person(id) {
 
 async function snapshotPerson(id) {
   const p = snapshotPeople().get(id);
-  if (!p) throw new Error('This person isn’t in the bundled catalog. Connect a Kinora server to see everyone.');
+  if (!p) throw notKept('person');
   const credits = p.credits.map((c) => ({ ...c, media: snapMedia(c.t) })).sort((a, b) => (b.media.date || '').localeCompare(a.media.date || ''));
   const knownFor = [...new Map([...p.credits].sort((a, b) => b.t.popularity - a.t.popularity).map((c) => [c.t.id, snapMedia(c.t)])).values()].slice(0, 8);
   const shared = new Map();
   for (const c of p.credits) {
     for (const o of [...(c.t.cast || []).map((x) => x.name), ...(c.t.director || '').split(', ')]) {
-      if (!o || personSlug(o) === id) continue;
-      shared.set(o, (shared.get(o) || 0) + 1);
+      const oid = o && personSlug(o, c.t.ext?.who);
+      if (!o || oid === id) continue;
+      shared.set(oid, { name: o, n: (shared.get(oid)?.n || 0) + 1 });
     }
   }
   const genres = {};
@@ -666,8 +789,8 @@ async function snapshotPerson(id) {
       genres: Object.entries(genres).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, count]) => ({ name, count })),
     },
     knownFor, credits,
-    collaborators: [...shared].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 12)
-      .map(([name, n]) => ({ id: personSlug(name), name, department: '', photo: snapExtra(personSlug(name)).photo || '', shared: n })),
+    collaborators: [...shared].filter(([, { n }]) => n >= 2).sort((a, b) => b[1].n - a[1].n).slice(0, 12)
+      .map(([id, { name, n }]) => ({ id, name, department: '', photo: snapExtra(id).photo || '', shared: n })),
   };
 }
 

@@ -5,12 +5,13 @@
 // Every sync is: read the server's copy, merge it with the one here (merge.js), write the result back. The server only
 // accepts a write based on its latest revision, so two devices at once can't overwrite each other: the later one is told,
 // merges again and retries. A failed sync changes nothing here and is tried again.
-import { subscribe, getSync, setSync, syncedLibrary, applySynced, reload, updateDevice, usableEntry, clearAll } from './store.js';
+import { subscribe, getSync, setSync, syncedLibrary, applySynced, reload, updateDevice, usableEntries, clearAll } from './store.js';
 import { serverBase } from './api.js';
 import { tokenFor, signOutHere } from './account.js';
-import { merge, baseOf, matches, sameLibrary } from './merge.js';
+import { merge, baseOf, matches, sameLibrary, fingerprint } from './merge.js';
 
-const POLL = 30 * 1000;       // while the app is on screen
+const POLL = 30 * 1000;       // while someone is using the app
+const IDLE_POLL = 5 * 60 * 1000; // while it's only open: the free host allows so many requests a day
 const AFTER_CHANGE = 1500;    // several quick changes go up together
 const FORMAT = 1;
 
@@ -99,7 +100,7 @@ function unpack(text) {
 /** Only what the app can show, from a library that was written somewhere else. */
 export function cleanLibrary(d) {
   return {
-    entries: Object.fromEntries(Object.entries(d.entries).filter(usableEntry)),
+    entries: usableEntries(d.entries),
     activity: (Array.isArray(d.activity) ? d.activity : []).filter((a) => a && typeof a.ts === 'number' && typeof a.id === 'string'),
     prefs: d.prefs && typeof d.prefs === 'object' ? d.prefs : {},
   };
@@ -118,7 +119,7 @@ function follows(rev, mine) {
  * would only make it leave them out again, without end. So one that's missing there counts only if it was changed here.
  */
 function nothingToAdd(merged, remote, base) {
-  const prefs = Object.fromEntries(Object.entries(merged.prefs).filter(([k, v]) => k in remote.prefs || (base && k in base.prefs && base.prefs[k] !== v)));
+  const prefs = Object.fromEntries(Object.entries(merged.prefs).filter(([k, v]) => k in remote.prefs || (base && k in base.prefs && fingerprint(base.prefs[k]) !== fingerprint(v))));
   return sameLibrary({ ...merged, prefs }, remote);
 }
 
@@ -293,7 +294,14 @@ export function startSync() {
     if (!document.hidden) syncNow();
     else if (timer) { clearTimeout(timer); timer = null; if (pending()) syncNow(); } // leaving: don't wait
   });
-  setInterval(() => { if (!document.hidden && Date.now() >= notBefore) syncNow(); }, POLL);
+  let usedAt = Date.now(), askedAt = 0;
+  for (const what of ['pointerdown', 'keydown', 'scroll']) window.addEventListener(what, () => { usedAt = Date.now(); }, { passive: true });
+  setInterval(() => {
+    const now = Date.now(), idle = now - usedAt > IDLE_POLL;
+    if (document.hidden || now < notBefore || (idle && now - askedAt < IDLE_POLL)) return;
+    askedAt = now;
+    syncNow();
+  }, POLL);
   syncNow();
 }
 

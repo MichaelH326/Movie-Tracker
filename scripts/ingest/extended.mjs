@@ -13,6 +13,17 @@
 import { sparql, chunk, log } from './http.mjs';
 import { transaction } from '../../server/db.mjs';
 
+/**
+ * One critic score (0–100) for sorting and rankings; pages show the real ones. Rotten Tomatoes counts how many liked a film,
+ * not how much, so 100% there is worth what such films get on Metacritic on average: 85, not a place above Citizen Kane.
+ */
+const WORTH = [[0, 22], [50, 50], [80, 67], [100, 85]];
+export function criticScore({ metacritic, rottenTomatoes: liked } = {}) {
+  if (metacritic != null || liked == null) return metacritic ?? null;
+  const i = WORTH.findIndex(([at]) => at > liked), [[x0, y0], [x1, y1]] = i < 0 ? WORTH.slice(-2) : WORTH.slice(i - 1, i + 1);
+  return Math.round(y0 + ((liked - x0) / (x1 - x0)) * (y1 - y0));
+}
+
 const qid = (uri) => uri.slice(uri.lastIndexOf('/') + 1);
 const val = (b, k) => b[k]?.value;
 const values = (ids) => `VALUES ?film { ${ids.map((id) => 'wd:' + id).join(' ')} }`;
@@ -50,12 +61,11 @@ const queries = {
     ?film p:P444 ?st. ?st ps:P444 ?score; pq:P447 ?by. OPTIONAL { ?st pq:P585 ?date }
     FILTER(?by IN (wd:${ROTTEN}, wd:${METACRITIC}))
   }`,
-  misc: (ids) => `SELECT ?film ?site ?alias (COUNT(DISTINCT ?nom) AS ?noms) WHERE {
+  misc: (ids) => `SELECT ?film ?site (COUNT(DISTINCT ?nom) AS ?noms) WHERE {
     ${values(ids)}
     OPTIONAL { ?film wdt:P856 ?site }
-    OPTIONAL { ?film skos:altLabel ?alias FILTER(LANG(?alias) = "en") }
     OPTIONAL { ?film wdt:P1411 ?nom }
-  } GROUP BY ?film ?site ?alias`,
+  } GROUP BY ?film ?site`,
 };
 
 async function robust(make, ids, name) {
@@ -98,12 +108,11 @@ export async function extendedMovies(db, { limit = Infinity, refresh = false, on
     const I = by(items), D = by(idRows), M = by(moneyRows), R = by(reviewRows), X = by(misc);
 
     transaction(db, () => {
-      // Critic score doubles as the movie's rating (0–100) for sorting and rankings.
       const upd = db.prepare('UPDATE titles SET extra = ?, rating = COALESCE(?, rating) WHERE id = ?');
       for (const r of part) {
         const q = r.wikidata_id;
         const e = { staff: [], studios: [], distributors: [], languages: [], countries: [], source: [], series: null, prequel: null, sequel: null,
-          rating: null, subjects: [], settings: [], awards: [], nominations: 0, budget: null, boxOffice: null, website: null, altTitles: [], reviews: {}, watch: [] };
+          rating: null, subjects: [], settings: [], awards: [], nominations: 0, budget: null, boxOffice: null, website: null, reviews: {}, watch: [] };
         const seen = new Set();
         for (const b of I[q] || []) {
           const p = qid(val(b, 'prop')), v = qid(val(b, 'v')), name = val(b, 'vl');
@@ -151,18 +160,15 @@ export async function extendedMovies(db, { limit = Infinity, refresh = false, on
         if (latest.mc) e.reviews.metacritic = of100(latest.mc.score);
         const xs = X[q] || [];
         e.website = xs.map((b) => val(b, 'site')).find(Boolean) || null;
-        e.altTitles = [...new Set(xs.map((b) => val(b, 'alias')).filter((a) => a && a !== r.title))].slice(0, 8);
         e.nominations = Math.max(0, ...xs.map((b) => Number(val(b, 'noms')) || 0));
         e.awards = [...new Set(e.awards)].slice(0, 30);
         // Fine-grained source genres make good AniList-style tags.
         e.tags = [...new Set([...JSON.parse(r.genres_raw || '[]').map((g) => g.replace(/ film$/i, '')), ...e.subjects, ...e.settings])].slice(0, 24);
-        // A single critic score (0–100) for sorting and rankings: Metacritic, else Rotten Tomatoes.
-        e.score = e.reviews.metacritic ?? e.reviews.rottenTomatoes ?? null;
         // Merge into what other passes stored (trailer, free video, extras' watch links), keeping the union of watch links.
         const prev = r.extra ? JSON.parse(r.extra) : {};
         const watch = [...(prev.watch || [])];
         for (const w of e.watch) if (!watch.some((x) => x.name === w.name)) watch.push(w);
-        upd.run(JSON.stringify({ ...prev, ...e, watch, extendedAt: new Date().toISOString().slice(0, 10) }), e.score, r.id);
+        upd.run(JSON.stringify({ ...prev, ...e, watch, extendedAt: new Date().toISOString().slice(0, 10) }), criticScore(e.reviews), r.id);
       }
     });
     done += part.length;

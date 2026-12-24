@@ -3,15 +3,18 @@
 //   2. For the top shows, fetch episodes and cast in one embedded request each.
 
 import { getJSON, log } from './http.mjs';
-import { normalizeGenres } from './genres.mjs';
+import { normalizeGenres, showGenres } from './genres.mjs';
+import { UNSUGGESTED } from './views.mjs';
 import { upsertTitle, recordSource, transaction } from '../../server/db.mjs';
 
 const API = 'https://api.tvmaze.com';
 const stripHtml = (html) => (html || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 
+/** The Boys and Three Women are "Adult" on TVmaze, too, but next to a genre that says more. */
+export const onlyAdult = (genres = []) => genres.includes('Adult') && genres.every((g) => ['Adult', 'Anime', 'Romance', 'Medical'].includes(g));
+
 function baseRow(s) {
-  const genres = normalizeGenres(s.genres || []);
-  if (!genres.length && s.type === 'Documentary') genres.push('Documentary');
+  const genres = showGenres(normalizeGenres(s.genres || []), s.type);
   const premiered = s.premiered || null;
   return {
     id: `tv:tvm${s.id}`,
@@ -30,7 +33,7 @@ function baseRow(s) {
     language: s.language || null,
     network: s.network?.name || s.webChannel?.name || null,
     rating: s.rating?.average ? Math.round(s.rating.average * 10) : null,
-    popularity: s.weight ?? 0,
+    popularity: Math.min(s.weight ?? 0, onlyAdult(s.genres) ? UNSUGGESTED : 100), // found by name, but not suggested
     imdb_id: s.externals?.imdb || null,
     tvmaze_id: s.id,
     extra: {
@@ -60,18 +63,27 @@ export async function listShows({ minWeight = 70, maxPages = 400 } = {}) {
   return kept.sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0));
 }
 
+/** The days the episodes still to come are on, soonest first: the app doesn't count those as there to watch. */
+export const ahead = (eps, today = new Date().toISOString().slice(0, 10)) => eps.map((e) => e.airdate || '').filter((d) => d >= today).sort().slice(0, 60);
+
+/** One show with its episodes, cast, crew and other names. */
+export const wholeShow = (id) => getJSON(`${API}/shows/${id}?embed[]=episodes&embed[]=cast&embed[]=crew&embed[]=akas`);
+
 /** Pass 2: write shows; fetch episodes and cast for the top `detailLimit`. */
 export async function ingestShows(db, shows, { detailLimit = 1000 } = {}) {
   let i = 0;
   for (const s of shows) {
     const row = baseRow(s);
     if (i < detailLimit) {
-      const full = await getJSON(`${API}/shows/${s.id}?embed[]=episodes&embed[]=cast&embed[]=crew&embed[]=akas`).catch(() => null);
+      const full = s._embedded ? s : await wholeShow(s.id).catch(() => null);
       const eps = (full?._embedded?.episodes || []).filter((e) => e.type === 'regular' || !e.type);
       if (eps.length) {
         const seasons = new Map();
         for (const e of eps) seasons.set(e.season, (seasons.get(e.season) || 0) + 1);
         row.episodes = eps.length;
+        // TVmaze counts specials: Breaking Bad would have ended with the film six years later.
+        row.extra.ahead = ahead(eps);
+        if (row.extra.ended) row.extra.ended = eps.map((e) => e.airdate || '').sort().at(-1) || row.extra.ended;
         row.seasons = seasons.size;
         row.seasonList = [...seasons].sort((a, b) => a[0] - b[0]).map(([n, count]) => ({ n, episodes: count, name: `Season ${n}` }));
       }

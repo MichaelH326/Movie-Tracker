@@ -1,119 +1,224 @@
 {
- "version": "cd99cf256cda",
+ "version": "96d100b4f80e",
  "builtAt": "2026-12-20T03:10:06.734Z",
  "counts": {
-  "titles": 40500,
-  "title_genres": 95698,
-  "people": 62192,
-  "credits": 235020,
-  "sources": 66949,
+  "titles": 48248,
+  "title_genres": 135756,
+  "people": 122449,
+  "credits": 495131,
+  "sources": 105067,
   "meta": 1
  },
  "chunks": [
   {
    "file": "chunk-001.sql.gz",
    "statements": 17,
-   "bytes": 4435048
+   "bytes": 4454047
   },
   {
    "file": "chunk-002.sql.gz",
    "statements": 17,
-   "bytes": 4455854
+   "bytes": 4458405
   },
   {
    "file": "chunk-003.sql.gz",
    "statements": 17,
-   "bytes": 4450562
+   "bytes": 4464691
   },
   {
    "file": "chunk-004.sql.gz",
    "statements": 17,
-   "bytes": 4453187
+   "bytes": 4467150
   },
   {
    "file": "chunk-005.sql.gz",
    "statements": 17,
-   "bytes": 4456527
+   "bytes": 4455140
   },
   {
    "file": "chunk-006.sql.gz",
    "statements": 17,
-   "bytes": 4461797
+   "bytes": 4454107
   },
   {
    "file": "chunk-007.sql.gz",
    "statements": 17,
-   "bytes": 4459526
+   "bytes": 4457774
   },
   {
    "file": "chunk-008.sql.gz",
    "statements": 17,
-   "bytes": 4460569
+   "bytes": 4452632
   },
   {
    "file": "chunk-009.sql.gz",
    "statements": 17,
-   "bytes": 4469641
+   "bytes": 4455949
   },
   {
    "file": "chunk-010.sql.gz",
    "statements": 17,
-   "bytes": 4472116
+   "bytes": 4465135
   },
   {
    "file": "chunk-011.sql.gz",
    "statements": 17,
-   "bytes": 4480339
+   "bytes": 4473844
   },
   {
    "file": "chunk-012.sql.gz",
    "statements": 17,
-   "bytes": 4488045
+   "bytes": 4458817
   },
   {
    "file": "chunk-013.sql.gz",
    "statements": 17,
-   "bytes": 4331660
+   "bytes": 4458285
   },
   {
    "file": "chunk-014.sql.gz",
    "statements": 17,
-   "bytes": 4308115
+   "bytes": 4456124
   },
   {
    "file": "chunk-015.sql.gz",
    "statements": 17,
-   "bytes": 4468476
+   "bytes": 4457569
   },
   {
    "file": "chunk-016.sql.gz",
-   "statements": 16,
-   "bytes": 4200030
+   "statements": 17,
+   "bytes": 4454871
   },
   {
    "file": "chunk-017.sql.gz",
    "statements": 17,
-   "bytes": 4360397
+   "bytes": 4448738
   },
   {
    "file": "chunk-018.sql.gz",
-   "statements": 16,
-   "bytes": 4196904
+   "statements": 17,
+   "bytes": 4444940
   },
   {
    "file": "chunk-019.sql.gz",
-   "statements": 16,
-   "bytes": 4196512
+   "statements": 17,
+   "bytes": 4459251
   },
   {
    "file": "chunk-020.sql.gz",
    "statements": 17,
-   "bytes": 4256490
+   "bytes": 4458865
   },
   {
    "file": "chunk-021.sql.gz",
+   "statements": 17,
+   "bytes": 4462214
+  },
+  {
+   "file": "chunk-022.sql.gz",
+   "statements": 17,
+   "bytes": 4454297
+  },
+  {
+   "file": "chunk-023.sql.gz",
+   "statements": 17,
+   "bytes": 4455270
+  },
+  {
+   "file": "chunk-024.sql.gz",
+   "statements": 17,
+   "bytes": 4298028
+  },
+  {
+   "file": "chunk-025.sql.gz",
+   "statements": 17,
+   "bytes": 4430681
+  },
+  {
+   "file": "chunk-026.sql.gz",
    "statements": 16,
-   "bytes": 3745549
+   "bytes": 4207248
+  },
+  {
+   "file": "chunk-027.sql.gz",
+   "statements": 17,
+   "bytes": 4468824
+  },
+  {
+   "file": "chunk-028.sql.gz",
+   "statements": 17,
+   "bytes": 4470751
+  },
+  {
+   "file": "chunk-029.sql.gz",
+   "statements": 17,
+   "bytes": 4468611
+  },
+  {
+   "file": "chunk-030.sql.gz",
+   "statements": 17,
+   "bytes": 4469951
+  },
+  {
+   "file": "chunk-031.sql.gz",
+   "statements": 17,
+   "bytes": 4471187
+  },
+  {
+   "file": "chunk-032.sql.gz",
+   "statements": 17,
+   "bytes": 4469753
+  },
+  {
+   "file": "chunk-033.sql.gz",
+   "statements": 17,
+   "bytes": 4254435
+  },
+  {
+   "file": "chunk-034.sql.gz",
+   "statements": 16,
+   "bytes": 4195885
+  },
+  {
+   "file": "chunk-035.sql.gz",
+   "statements": 16,
+   "bytes": 4195937
+  },
+  {
+   "file": "chunk-036.sql.gz",
+   "statements": 16,
+   "bytes": 4195935
+  },
+  {
+   "file": "chunk-037.sql.gz",
+   "statements": 16,
+   "bytes": 4196071
+  },
+  {
+   "file": "chunk-038.sql.gz",
+   "statements": 16,
+   "bytes": 4196026
+  },
+  {
+   "file": "chunk-039.sql.gz",
+   "statements": 16,
+   "bytes": 4195689
+  },
+  {
+   "file": "chunk-040.sql.gz",
+   "statements": 17,
+   "bytes": 4451261
+  },
+  {
+   "file": "chunk-041.sql.gz",
+   "statements": 16,
+   "bytes": 4194749
+  },
+  {
+   "file": "chunk-042.sql.gz",
+   "statements": 13,
+   "bytes": 3059859
   }
  ]
 }

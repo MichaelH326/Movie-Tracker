@@ -1,5 +1,5 @@
-// Opens the live site and fails unless the app starts and its catalog API reports the same totals as the catalog in
-// this repository. An empty script leaves a blank page that still answers 200, and with a broken API the app quietly
+// Opens the live site and fails unless the app starts and its catalog API has at least the titles of the catalog in
+// this repository (the daily update adds more, see fresh.mjs). An empty script leaves a blank page that still answers 200, and with a broken API the app quietly
 // falls back to its small bundled catalog, so neither shows up otherwise. A real
 // (headless) browser is used because InfinityFree answers scripted clients with a JavaScript check first.
 //   SITE=http://kinora.xo.je node scripts/check-live.cjs
@@ -31,12 +31,12 @@ const { counts } = require('../catalog/mysql/manifest.json');
     try { meta = JSON.parse(res.text); } catch { /* reported below */ }
     if (res.status === 200 && meta?.counts) {
       const total = Object.values(meta.counts).reduce((a, b) => a + b, 0);
-      if (total === counts.titles) {
+      if (total >= counts.titles) {
         console.log(`The full catalog is live: ${total} titles.`);
         await browser.close();
         return;
       }
-      problem = `/api/meta has ${total} titles, expected ${counts.titles}`;
+      problem = `/api/meta has ${total} titles, expected at least ${counts.titles}`;
     } else if (res.error) problem = `/api/meta: ${res.error}`;
     else problem = `/api/meta: status ${res.status}, ${res.text ? `"${res.text.slice(0, 160)}"` : 'an empty page'}`;
     console.log(`  attempt ${attempt}: ${problem}`);

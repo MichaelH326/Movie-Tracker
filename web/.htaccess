@@ -9,6 +9,13 @@
 #   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 # </IfModule>
 
+# Pages with an address of their own (api/open.php): films, people and genres for search engines, and links people share.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(film/[A-Za-z0-9]+|films|person/[a-z0-9-]+|genre/[a-z0-9-]+|poll/[A-Z0-9]+|list|match|puzzle)/?$ api/index.php?route=open/$1 [QSA,L]
+  RewriteRule ^sitemap\.xml$ api/index.php?route=open/sitemap [L]
+</IfModule>
+
 DirectoryIndex index.html
 Options -Indexes
 
@@ -25,6 +32,8 @@ AddCharset utf-8 .js .css .json .webmanifest
 
 # Files can change with each update, so browsers check back; the service worker handles offline.
 <IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set Referrer-Policy "strict-origin-when-cross-origin"
   <FilesMatch "\.(html|js|css|json|webmanifest)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>

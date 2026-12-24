@@ -2,9 +2,10 @@
 
 import {
   STATUS_ORDER, statusLabel, getEntry, saveEntry, removeEntry, getSettings,
-  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today,
+  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today, episodeAt, caughtUp, goesOn, episodesOut, nextEpisodeOn,
 } from './store.js';
 import { attachCover } from './covers.js';
+import { pullToClose } from './pull.js';
 
 /** h('div.card#id', {onclick}, ...children) */
 export function h(tag, attrs, ...children) {
@@ -46,6 +47,7 @@ export const icon = (name) => {
   const paths = {
     plus: 'M12 5v14M5 12h14',
     check: 'M5 12.5l4.5 4.5L19 7.5',
+    bookmark: 'M7 4h10v16l-5-4-5 4z',
     search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4.2-4.2',
     edit: 'M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4',
     heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
@@ -60,6 +62,7 @@ export const icon = (name) => {
     library: 'M5 4h4v16H5zM11 4h4v16h-4zM16.5 5.2l3.4-.9 3.1 15.5-3.4.9z',
     star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z',
     chevron: 'M6 9l6 6 6-6',
+    share: 'M12 15V4M8 8l4-4 4 4M5 12v8h14v-8',
     info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16v-5M12 8h.01',
     calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M12 13v4M10 15h4',
     filter: 'M4 7h16M7 12h10M10 17h4',
@@ -99,6 +102,10 @@ const PALETTES = {
   Action: ['#1b1b1b', '#ff6b1c', '#f6f2eb'],
   Adventure: ['#1e3c2a', '#ebb64d', '#f2ebd9'],
   Mystery: ['#15163a', '#9090ff', '#e8e8ff'],
+  Reality: ['#f6b9a6', '#a3264b', '#2f1420'],
+  'Game Show': ['#3a1c8c', '#ffcf3a', '#fff6dc'],
+  'Talk Show': ['#143a52', '#ffb454', '#eaf4fa'],
+  News: ['#e7eaee', '#c0272d', '#141a22'],
 };
 const LAYOUTS = ['disc', 'band', 'frame', 'year'];
 
@@ -121,7 +128,7 @@ function posterArt(media, wrap) {
   const layout = LAYOUTS[n % LAYOUTS.length];
   const [bg, accent, ink] = paletteFor(media);
   const len = title.length;
-  const longest = Math.max(...title.split(/\s+/).map((w) => w.length));
+  const longest = Math.min(16, Math.max(...title.split(/\s+/).map((w) => w.length))); // a longer word is broken rather than set too small to read
   // Size by total length, then cap so the longest word fits the width (bold condensed caps ≈ 0.6em each, plus margin).
   const k = Math.min(len <= 6 ? 24 : len <= 10 ? 18 : len <= 16 ? 14 : len <= 26 ? 11 : len <= 40 ? 9 : 7.5, 76 / (longest * 0.64));
   wrap.classList.add('poster-blank', `pl-${layout}`);
@@ -142,30 +149,49 @@ function posterArt(media, wrap) {
 }
 
 /**
- * When an image fails, try once more after a short random pause before giving up. Image hosts (Wikimedia) briefly
- * refuse a burst of thumbnail requests and answer a moment later; without this, a page of 30 faces loses a few.
+ * Pictures are asked for only when they're nearly on screen, a few at a time. The browser's own loading="lazy" reaches
+ * several screens ahead: on Home that was 100 posters at once, and Wikimedia refuses such a burst (429). One scrolled
+ * past before its turn isn't asked for until it's back in view. A picture that has been shown before is still on the
+ * device, so it comes back at once and a redraw doesn't flash.
  */
-export function onImageFail(img, giveUp) {
-  let retried = false;
-  img.addEventListener('error', function retry() {
-    if (retried) { img.removeEventListener('error', retry); giveUp(); return; }
-    retried = true;
-    img.style.visibility = 'hidden'; // no broken-image icon while waiting
-    img.addEventListener('load', () => { img.style.visibility = ''; }, { once: true });
-    const src = img.src;
-    setTimeout(() => { if (img.isConnected) { img.removeAttribute('src'); img.src = src; } else giveUp(); }, 1200 + Math.random() * 1800);
-  });
+const AT_ONCE = 6;
+const SLOW = 8000; // a picture this slow no longer keeps the next one waiting
+const shownPictures = new Set();
+const waiting = new Set();
+let loadingNow = 0, restUntil = 0, refusals = 0;
+const nearby = 'IntersectionObserver' in window && new IntersectionObserver((seen) => {
+  for (const { target, isIntersecting } of seen) if (isIntersecting) waiting.add(target); else waiting.delete(target);
+  loadWaiting();
+}, { rootMargin: '300px 0px', scrollMargin: '0px 150px' }); // scrollMargin: rows that scroll sideways, where it's supported
+
+function loadWaiting() {
+  if (!waiting.size || loadingNow >= AT_ONCE) return;
+  const rest = restUntil - Date.now();
+  if (rest > 0) { setTimeout(loadWaiting, rest + 20); return; }
+  for (const img of waiting) {
+    if (loadingNow >= AT_ONCE) return;
+    waiting.delete(img);
+    nearby.unobserve(img);
+    if (!img.isConnected) continue;
+    loadingNow++;
+    let over = false;
+    const done = (e) => {
+      if (over) return;
+      over = true;
+      clearTimeout(timer);
+      loadingNow--;
+      if (e?.type === 'load') refusals = 0;
+      // One failure can be a dead link. Several in a row is a host that wants a pause, longer each time.
+      else if (e && ++refusals > 1) restUntil = Date.now() + Math.min(500 * 2 ** (refusals - 1), 8000);
+      loadWaiting();
+    };
+    const timer = setTimeout(done, SLOW);
+    img.addEventListener('load', done, { once: true });
+    img.addEventListener('error', done, { once: true });
+    img.src = img.dataset.src;
+  }
 }
 
-/**
- * Asks for a picture only when it's nearly on screen. The browser's own loading="lazy" reaches several screens ahead: on
- * Home that was 100 posters at once, and Wikimedia refuses such a burst. A picture that has been shown before is still
- * on the device, so it comes back at once and a redraw doesn't flash.
- */
-const shownPictures = new Set();
-const nearby = 'IntersectionObserver' in window && new IntersectionObserver((seen) => {
-  for (const { target, isIntersecting } of seen) if (isIntersecting) { nearby.unobserve(target); target.src = target.dataset.src; }
-}, { rootMargin: '300px 0px', scrollMargin: '0px 150px' }); // scrollMargin: rows that scroll sideways, where it's supported
 function loadNearby(img, src) {
   img.addEventListener('load', () => shownPictures.add(src), { once: true });
   if (!nearby || shownPictures.has(src)) { img.src = src; return; }
@@ -173,15 +199,54 @@ function loadNearby(img, src) {
   nearby.observe(img);
 }
 
+/**
+ * A picture that fails is asked for again, after a longer pause each time, before giving up. Image hosts (Wikimedia)
+ * refuse requests for a while when there were many, and a picture given up on too soon stays missing.
+ */
+const PAUSES = [1200, 3000, 7000, 15000];
+export function onImageFail(img, giveUp) {
+  let tries = 0;
+  img.addEventListener('error', function retry() {
+    if (tries >= PAUSES.length) { img.removeEventListener('error', retry); giveUp(); return; }
+    img.style.visibility = 'hidden'; // no broken-image icon while waiting
+    img.addEventListener('load', () => { img.style.visibility = ''; }, { once: true });
+    const { src } = img;
+    setTimeout(() => { if (img.isConnected) { img.removeAttribute('src'); loadNearby(img, src); } else giveUp(); }, PAUSES[tries++] * (1 + Math.random() / 2));
+  });
+}
+
+const drawn = new Map();
+/** A title as it was last on screen, for its own page to start with while the rest is on its way. */
+export const drawnBefore = (id) => drawn.get(id);
+
 export function poster(media, size = '') {
+  if (media.id) {
+    drawn.delete(media.id);
+    drawn.set(media.id, media);
+    if (drawn.size > 500) drawn.delete(drawn.keys().next().value);
+  }
   const wrap = h(`div.poster${size ? '.poster-' + size : ''}`);
   if (media.poster) {
     const img = h('img.loading', { alt: '', decoding: 'async' });
-    img.addEventListener('load', () => img.classList.remove('loading'), { once: true });
+    img.addEventListener('load', () => {
+      // An announced film often has only its logo, as wide as a screen: cut to a poster's shape, "Avengers" reads "ENG".
+      wrap.classList.toggle('wide', img.naturalWidth > img.naturalHeight * 1.15);
+      img.classList.remove('loading');
+    }, { once: true });
     loadNearby(img, media.poster);
     if (img.src && img.complete) img.classList.remove('loading');
     // A dead or blocked image falls back to generated art instead of a broken-image icon.
-    onImageFail(img, () => { img.remove(); posterArt(media, wrap); });
+    onImageFail(img, () => {
+      wrap.replaceChildren();
+      posterArt(media, wrap);
+      if (media.id && wrap.isConnected) window.dispatchEvent(new CustomEvent('kinora:no-poster', { detail: media.id }));
+    });
+    // Until it arrives, the film's name: on a slow connection a page of posters is otherwise a page of grey boxes.
+    if (img.classList.contains('loading') && media.title) {
+      const name = h('span.poster-name', { 'aria-hidden': 'true' }, media.title);
+      img.addEventListener('load', () => setTimeout(() => name.remove(), 400), { once: true });
+      wrap.append(name);
+    }
     wrap.append(img);
   } else {
     posterArt(media, wrap);
@@ -214,15 +279,16 @@ export const runtime = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 6
  * A film anywhere but its own page is its poster, and tapping it opens the film. Nothing sits on top of it except a
  * tick on what you've watched and how far you are into what you're watching. `caption` adds a line under it, on Library.
  */
-export function card(media, { caption } = {}) {
+export function card(media, { caption, ticked = caption === undefined } = {}) {
   const entry = getEntry(media.id);
-  const seen = entry?.status === 'completed' && caption === undefined;
+  const seen = entry?.status === 'completed' && ticked;
+  const said = caption?.getAttribute ? caption.getAttribute('aria-label') || caption.textContent : caption; // a rating, a date
   // How far into it: a show by its episodes, a film by the time, if the browser extension has kept that.
-  const part = entry?.status !== 'watching' ? null : media.type === 'tv' ? (media.episodes ? entry.progress / media.episodes : null) : entry.resume ? entry.resume.at / entry.resume.of : null;
-  return h('a.card', { href: titleHref(media), 'aria-label': [media.title, media.year, seen && 'watched'].filter(Boolean).join(', '), title: media.title },
+  const part = entry?.status !== 'watching' ? null : media.type === 'tv' ? (media.episodes ? entry.progress / (episodesOut(entry.media) || 1) : null) : entry.resume ? entry.resume.at / entry.resume.of : null;
+  return h('a.card', { href: titleHref(media), 'aria-label': [media.title, media.year, seen && 'watched', said].filter(Boolean).join(', '), title: media.title },
     h('span.card-art', poster(media), seen && h('span.seen', icon('check')),
       part !== null ? h('span.card-progress', h('span', { style: { width: `${Math.min(100, part * 100)}%` } })) : null),
-    caption !== undefined && h('span.card-caption', caption));
+    caption != null && h('span.card-caption', caption));
 }
 
 /**
@@ -278,34 +344,8 @@ export async function loadPages(load, upTo) {
   return { ...results[0], page, items: results.flatMap((r) => r.items) };
 }
 
-/**
- * The button under every long list: adds the next page below what's there. `add(items, page)` draws the new ones, and
- * the address keeps the page number (without a new Back step), so returning here finds the same list.
- */
-export function showMore({ page, totalPages, load, add, hrefFor, label = () => 'Show more' }) {
-  if (page >= totalPages) return null;
-  const button = h('button.btn-ghost', { type: 'button', onclick: async () => {
-    button.disabled = true;
-    button.textContent = 'Loading…';
-    try {
-      const { items } = await load(page + 1);
-      if (!button.isConnected) return; // they've moved on to another page
-      add(items, ++page);
-      history.replaceState(history.state, '', hrefFor(page));
-      if (page >= totalPages) { nav.remove(); return; }
-      button.textContent = label(page);
-    } catch {
-      button.textContent = 'Couldn’t load more. Try again';
-    }
-    button.disabled = false;
-  } }, label(page));
-  const nav = h('div.pager', button);
-  return nav;
-}
-
-export function shelf(title, items, moreHref) {
-  if (!items.length) return document.createDocumentFragment(); // empty shelves are just noise
-  const track = h('div.rail-track', items.slice(0, 20).map((m) => card(m)));
+/** A row that scrolls sideways. On a computer it gets a button at each end that has more, since a mouse wheel can't move it. */
+export function sideways(title, track) {
   const page = (dir) => track.scrollBy({ left: dir * track.clientWidth * 0.85, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   const prev = h('button.rail-btn.back', { type: 'button', 'aria-label': `Scroll ${title} back`, onclick: () => page(-1) }, icon('chevron'));
   const next = h('button.rail-btn.ahead', { type: 'button', 'aria-label': `Scroll ${title} forward`, onclick: () => page(1) }, icon('chevron'));
@@ -315,9 +355,46 @@ export function shelf(title, items, moreHref) {
   };
   track.addEventListener('scroll', sync, { passive: true });
   requestAnimationFrame(sync);
+  return h('div.rail-body', prev, track, next);
+}
+
+/**
+ * The button under every long list: adds the next page below what's there. `add(items, page)` draws the new ones, and
+ * the address keeps the page number (without a new Back step), so returning here finds the same list. With `endless` it
+ * presses itself a few screens before you get to it, and only waits for a tap after an error.
+ */
+export function showMore({ page, totalPages, load, add, hrefFor, label = () => 'Show more', endless = false }) {
+  if (page >= totalPages) return null;
+  const button = h('button.btn-ghost', { type: 'button', onclick: async () => {
+    const here = location.hash;
+    button.disabled = true;
+    button.textContent = 'Loading…';
+    if (near) near.disconnect();
+    try {
+      const { items } = await load(page + 1);
+      if (!button.isConnected || location.hash !== here) return; // they've moved on to another page, or it's on its way
+      add(items, ++page);
+      history.replaceState(history.state, '', hrefFor(page));
+      if (page >= totalPages) { nav.remove(); return; }
+      button.textContent = label(page);
+      if (near) near.observe(nav); // says at once whether that filled the space
+    } catch {
+      button.textContent = 'Couldn’t load more. Try again';
+    }
+    button.disabled = false;
+  } }, label(page));
+  const nav = h('div.pager', button);
+  const near = endless && 'IntersectionObserver' in window && new IntersectionObserver((seen) => { if (seen.at(-1).isIntersecting) button.click(); }, { rootMargin: '1500px 0px' });
+  if (near) near.observe(nav);
+  return nav;
+}
+
+export function shelf(title, items, moreHref) {
+  if (!items.length) return document.createDocumentFragment(); // empty shelves are just noise
+  const track = h('div.rail-track', items.slice(0, 20).map((m) => card(m)));
   return h('section.shelf.rail',
     h('header.shelf-head', h('h2', title), moreHref && h('a.more', { href: moreHref }, 'View all', icon('chevron'))),
-    h('div.rail-body', prev, track, next));
+    sideways(title, track));
 }
 
 const openFolds = new Set();
@@ -330,6 +407,12 @@ export function fold(id, title, ...body) {
 export function loading() {
   return h('div.loading', { role: 'status' }, h('span.spinner'), 'Loading');
 }
+/** For a page or a row of posters: their outlines, so what arrives takes its place instead of pushing things around. */
+export function outline(kind = 'grid') {
+  const art = Array.from({ length: kind === 'rail' ? 8 : 15 }, () => h('div.poster'));
+  const box = kind === 'rail' ? h('section.shelf.rail', h('div.rail-body', h('div.rail-track', art))) : h('div.grid', art);
+  return h('div.outline', { role: 'status' }, h('span.sr-only', 'Loading'), box);
+}
 
 /** Every page or list with nothing to show looks the same: one sentence, then what to do next. */
 export function emptyState(text, ...actions) {
@@ -337,28 +420,29 @@ export function emptyState(text, ...actions) {
   return h('div.empty-state', h('p', text), buttons.length ? h('div.row', buttons) : null);
 }
 
+/** A page that couldn't be shown: what happened, and the way on. Our own errors say it themselves; the browser's wouldn't mean a thing to anyone. */
 export function errorBox(err) {
+  const ours = err?.constructor === Error, text = ours ? err.message : 'Something went wrong on this page. Your library is safe.';
   return h('div.error-box', { role: 'alert' }, h('header.page-head', h('h1', 'Couldn’t load this')),
-    emptyState(err.message || String(err),
-      err.unreachable && h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:retry')) }, 'Try again'),
-      h('a.btn-ghost', { href: '#/settings' }, 'Settings')));
+    emptyState(text,
+      (err?.unreachable || !ours) && h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:retry')) }, 'Try again'),
+      /Settings/.test(text) ? h('a.btn-ghost', { href: '#/settings' }, 'Settings') : !err?.unreachable && h('a.btn-ghost', { href: '#/search' }, 'Search Kinora')));
 }
 
 /** Library and Stats before anything is saved: what the page will hold, and the ways to fill it. */
 export const emptyLibrary = (text) => emptyState(text,
-  h('button.btn', { type: 'button', onclick: () => window.dispatchEvent(new Event('kinora:search')) }, 'Add a movie'),
+  h('a.btn', { href: '#/start' }, 'Add films you’ve seen'),
   h('a.btn-ghost', { href: '#/settings?at=import' }, 'Import from Letterboxd or IMDb'));
 
 // ---------- toast ----------
 
-export function toast(msg, { action, onAction, about = '' } = {}) {
+export function toast(msg, { action, onAction, about = '', stay = action ? 6000 : 2600 } = {}) { // long enough to reach the button
   let host = document.querySelector('.toasts');
   if (!host) document.body.append((host = h('div.toasts', { role: 'status', 'aria-live': 'polite' })));
   if (about) [...host.children].find((x) => x.dataset.about === about)?.remove(); // one Undo per title: the latest
   const t = h('div.toast', { dataset: { about } }, msg, action && h('button.toast-action', { type: 'button', onclick: () => { t.remove(); onAction(); } }, action));
   host.append(t);
   while (host.children.length > 2) host.firstChild.remove();
-  const stay = action ? 6000 : 2600; // long enough to reach the button
   setTimeout(() => t.classList.add('out'), stay);
   setTimeout(() => t.remove(), stay + 400);
 }
@@ -373,6 +457,29 @@ export function change(media, make, message) {
 export function scoreBucket(score100) {
   const v = toDisplayScore(score100);
   return Math.max(1, Math.ceil(getSettings().scoreFormat === 'point100' ? v / 10 : v));
+}
+
+// ---------- dialogs ----------
+
+/**
+ * Every dialog: a heading (or `head`), a close button, and the same ways out: the button, a tap beside it, Escape, and
+ * Back or a link, which would otherwise leave it lying over the next page. `onDismiss` hears of all of those, but not of
+ * the returned function, which the dialog's own buttons call. Returns what closes it.
+ */
+export function openDialog({ label, head, cls = '', onDismiss }, ...body) {
+  const dlg = h(`dialog.modal${cls}`, { 'aria-label': label });
+  const close = () => { window.removeEventListener('hashchange', dismiss); dlg.close(); dlg.remove(); };
+  const dismiss = () => { close(); onDismiss?.(); };
+  dlg.append(h('header.modal-head', head || h('h2', label), h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: dismiss }, icon('x'))), ...body.flat().filter(Boolean));
+  let pressed = null; // selecting text that ends outside the dialog isn't a tap beside it
+  dlg.addEventListener('pointerdown', (e) => { pressed = e.target; });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg && pressed === dlg) dismiss(); });
+  dlg.addEventListener('cancel', (e) => { if (e.target === dlg) { e.preventDefault(); dismiss(); } }); // a file field inside has a cancel of its own
+  window.addEventListener('hashchange', dismiss);
+  pullToClose(dlg, dismiss);
+  document.body.append(dlg);
+  dlg.showModal();
+  return close;
 }
 
 // ---------- entry editor ----------
@@ -408,7 +515,7 @@ export function ratingScale(value100, onChange, { label = 'Your rating' } = {}) 
     cells.forEach((c, i) => { c.classList.toggle('on', i < whole); c.classList.toggle('current', i + 1 === whole); c.setAttribute('aria-pressed', String(i + 1 === whole)); });
     if (half) { half.disabled = !value || value >= f.max; half.classList.toggle('current', !Number.isInteger(value)); half.setAttribute('aria-pressed', String(!Number.isInteger(value))); }
     if (slider) slider.value = value;
-    word.textContent = !value ? 'Not rated' : stars ? `${value} of 5` : fmt === 'point100' ? String(value)
+    word.textContent = !value ? '' : stars ? `${value} of 5` : fmt === 'point100' ? String(value)
       : `${fmt === 'point10d' ? value.toFixed(1) : value}${SCORE_WORDS[value] ? ` · ${SCORE_WORDS[value]}` : ''}`;
     word.classList.toggle('set', value > 0);
     clear.hidden = !value;
@@ -420,11 +527,11 @@ export function ratingScale(value100, onChange, { label = 'Your rating' } = {}) 
 }
 
 /** The full editor (status, score, progress, dates, rewatches, notes). Used inline and in a dialog. */
-export function entryEditor(media, { onDone } = {}) {
+export function entryEditor(media, { onDone, draft: kept } = {}) {
   const existing = getEntry(media.id);
-  const draft = existing
+  const draft = kept || (existing
     ? { ...existing }
-    : { status: media.type === 'tv' ? 'watching' : 'completed', score: 0, progress: 0, rewatches: 0, startedAt: '', finishedAt: '', notes: '', favorite: false };
+    : { status: media.type === 'tv' ? 'watching' : 'completed', score: 0, progress: 0, rewatches: 0, startedAt: '', finishedAt: '', notes: '', favorite: false });
   const total = media.type === 'tv' ? media.episodes : 0;
 
   const isTv = media.type === 'tv';
@@ -441,7 +548,7 @@ export function entryEditor(media, { onDone } = {}) {
   function setStatus(status) {
     draft.status = statusSel.value = status;
     const done = status === 'completed', date = finished.querySelector('input');
-    if (done && !draft.finishedAt) date.value = draft.finishedAt = today();
+    if (done && !draft.finishedAt && existing?.status !== 'completed') date.value = draft.finishedAt = today();
     else if (!done && !existing?.finishedAt) date.value = draft.finishedAt = '';
     started.hidden = !(status === 'watching' || status === 'paused' || (isTv && status !== 'planning') || (draft.startedAt && draft.startedAt !== draft.finishedAt));
     finished.hidden = !(done || draft.finishedAt);
@@ -458,7 +565,7 @@ export function entryEditor(media, { onDone } = {}) {
       e.preventDefault();
       saveEntry(media, draft);
       toast(existing ? 'Saved' : `Added “${media.title}”`);
-      onDone?.('saved');
+      onDone?.();
     },
   },
     // As on the title page: a rating for a film you'd only planned means you've seen it.
@@ -473,48 +580,57 @@ export function entryEditor(media, { onDone } = {}) {
     h('div.editor-actions',
       fav,
       h('span.spacer'),
-      existing && h('button.btn-ghost.danger', { type: 'button', onclick: () => { onDone?.('removed'); remove(media); } }, 'Remove'),
+      existing && h('button.btn-ghost.danger', { type: 'button', onclick: () => { onDone?.(); remove(media); } }, 'Remove'),
       h('button.btn', { type: 'submit' }, existing ? 'Save' : 'Add to library')));
   setStatus(draft.status);
+  const untouched = JSON.stringify(draft);
+  form.unsaved = () => (kept || JSON.stringify(draft) !== untouched ? draft : null);
   return form;
 }
 
 /** What a sheet about a film opens with, the same on all of them: its poster, name, year and length. The sheet wears its color. */
 const about = (media) => [poster(media, 'xs'), h('div.about', h('h2', media.title), h('div.muted.small', metaLine(media)))];
 
-export function openEditor(media) {
-  const dlg = h('dialog.modal', { 'aria-label': `Edit ${media.title}` });
-  const close = () => { dlg.close(); dlg.remove(); };
-  dlg.append(
-    h('header.modal-head', ...about(media),
-      h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: close }, icon('x'))),
-    entryEditor(media, { onDone: close }));
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
-  dlg.addEventListener('cancel', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
+export function openEditor(media, draft) {
+  const editor = entryEditor(media, { draft, onDone: () => close() });
+  const close = openDialog({ label: `Edit ${media.title}`, head: about(media), onDismiss: () => {
+    // Closed with a note half written: nothing is saved unasked, and nothing is lost to a stray tap either.
+    const unsaved = editor.unsaved();
+    if (unsaved) toast('Your changes weren’t saved', { action: 'Keep editing', onAction: () => openEditor(media, unsaved), about: media.id, stay: 10000 });
+  } }, editor);
 }
 
-export function progressBar(entry) {
-  const total = entry.media.episodes;
-  const pct = total ? Math.round((entry.progress / total) * 100) : 0;
-  return h('div.bar', { title: `${entry.progress}/${total || '?'}` }, h('span', { style: { width: pct + '%' } }));
-}
-
+/** For someone who's caught up: "S2 E8 is out Dec 27", when the catalog knows. */
+const nextOut = (media) => {
+  const day = nextEpisodeOn(media);
+  if (!day) return '';
+  const name = episodeName(media, episodesOut(media) + 1);
+  return `${name[0].toUpperCase()}${name.slice(1)} is out ${new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: day.slice(0, 4) === today().slice(0, 4) ? undefined : 'numeric', timeZone: 'UTC' })}`;
+};
 /** How far into a show: "12 of 73 episodes". */
-export const episodesSeen = (e) => (e.media.episodes ? `${e.progress} of ${e.media.episodes} episodes` : `${e.progress} episodes watched`);
+export const episodesSeen = (e) => (caughtUp(e) ? nextOut(e.media) || `Caught up, ${episodesOut(e.media)} episodes` : e.media.episodes ? `${e.progress} of ${episodesOut(e.media)} episodes` : `${e.progress} episodes watched`);
+
+/** "S2 E4" for the 11th episode, as streaming services put it. Without the seasons' lengths, or with one season, "episode 11". */
+export const episodeName = (media, n) => {
+  const at = episodeAt(media, n);
+  return at && media.seasons !== 1 ? `S${at.s} E${at.e}` : `episode ${n}`;
+};
+/** What the last episode there is makes of a show: finished, or caught up while more is coming. */
+export const allSeen = (media) => (goesOn(media) ? 'caught up' : statusLabel('completed', 'tv'));
+/** The same for a screen reader, which would spell the letters. */
+const episodeSaid = (media, n) => episodeName(media, n).replace(/^S(\d+) E(\d+)$/, 'season $1 episode $2');
 
 /** Marks the next episode watched, and says which one that is. */
-export function plusOne(entry, cls = '.btn-ghost.small.plus-one') {
-  const next = Math.min(entry.progress + 1, entry.media.episodes || Infinity);
-  return h(`button${cls}`, {
-    type: 'button', title: `Mark episode ${next} watched`, 'aria-label': `Mark episode ${next} of ${entry.media.title} watched`,
+export function plusOne(entry) {
+  const next = Math.min(entry.progress + 1, episodesOut(entry.media) || Infinity);
+  return h('button.btn', {
+    type: 'button', title: `Mark ${episodeName(entry.media, next)} watched`, 'aria-label': `Mark ${episodeSaid(entry.media, next)} of ${entry.media.title} watched`,
     onclick: (e) => { e.preventDefault(); e.stopPropagation();
-      const { episodes } = entry.media, n = entry.progress + 1;
+      const episodes = episodesOut(entry.media), n = entry.progress + 1;
       if (episodes && n > episodes) return;
-      change(entry.media, () => bumpProgress(entry.id, 1), n === episodes ? `${entry.media.title}: ${statusLabel('completed', 'tv')}` : `${entry.media.title}: episode ${n}`);
+      change(entry.media, () => bumpProgress(entry.id, 1), `${entry.media.title}: ${n === episodes ? allSeen(entry.media) : episodeName(entry.media, n)}`);
     },
-  }, icon('check'), `Ep ${next}`);
+  }, icon('check'), `Watched ${episodeName(entry.media, next)}`);
 }
 
 export { formatScore, statusLabel };
@@ -528,7 +644,7 @@ function remove(media) {
 
 let openPicker = null;
 /** Small floating menu of list statuses, anchored to a button. Works for cards and title pages alike. */
-export function statusPicker(media, anchor, { onDone } = {}) {
+export function statusPicker(media, anchor, { onDone, onShare } = {}) {
   openPicker?.remove();
   const entry = getEntry(media.id);
   const choose = (status) => {
@@ -547,6 +663,7 @@ export function statusPicker(media, anchor, { onDone } = {}) {
     h('button.picker-item.plain', { type: 'button', role: 'menuitemcheckbox', 'aria-checked': String(Boolean(entry?.favorite)), onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); const on = !entry?.favorite; change(media, () => saveEntry(media, { favorite: on }), on ? 'Added to favorites' : 'Removed from favorites'); } }, icon('heart'), entry?.favorite ? 'Remove from favorites' : 'Add to favorites'),
     entry?.status === 'completed' && media.type === 'movie' && h('button.picker-item.plain', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); watchedAgain(media); } }, icon('check'), 'Watched it again'),
     h('button.picker-item.plain', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); openEditor(media); } }, icon('edit'), 'Rating, dates & notes…'),
+    onShare && h('button.picker-item.plain', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); onShare(); } }, icon('share'), 'Share'),
     entry && h('button.picker-item.plain.danger', { type: 'button', role: 'menuitem', onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); remove(media); } }, 'Remove from library'));
   // Phones get a bottom sheet with a backdrop; larger screens a small menu under the button.
   const sheet = matchMedia('(max-width: 720px)').matches;
@@ -557,12 +674,19 @@ export function statusPicker(media, anchor, { onDone } = {}) {
     onDone?.();
   }
   const outside = (e) => { if (!menu.contains(e.target) && !anchor.contains(e.target)) close(); };
-  const esc = (e) => { if (e.key === 'Escape') { close(); anchor.focus({ preventScroll: true }); } };
+  // The keys of any menu: arrows, Home and End move along it, Escape and Tab leave it for the button it came from.
+  const esc = (e) => {
+    const items = [...menu.querySelectorAll('.picker-item')], at = items.indexOf(document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[e.key];
+    if (to !== undefined) { e.preventDefault(); items.at(to % items.length).focus(); }
+    if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); close(); anchor.focus({ preventScroll: true }); }
+  };
   if (sheet) {
     menu.classList.add('sheet');
     document.querySelector('.toasts')?.replaceChildren(); // they'd cover its buttons
-    menu.prepend(h('header.modal-head', ...about(media)));
+    menu.prepend(h('div.modal-head', { 'aria-hidden': 'true' }, about(media))); // the menu's own label says it
     document.body.append(backdrop, menu);
+    pullToClose(menu, close);
   } else {
     // Fixed to the viewport, measured off-screen first, so opening it never scrolls or shifts the page.
     Object.assign(menu.style, { position: 'fixed', left: '-9999px', top: '0px' });
@@ -580,11 +704,11 @@ export function statusPicker(media, anchor, { onDone } = {}) {
   openPicker = menu;
 }
 
-/** On a search result: add the film to a list, or change the one it's on. Everywhere else a film is just its poster. */
+/** On a search result: add the film to a list, or change the one it's on. A tick means seen, as on posters; a bookmark, on another list. Everywhere else a film is just its poster. */
 export function addButton(media, { onAdd } = {}) {
   const entry = getEntry(media.id);
   return h(`button.icon-btn.add${entry ? '.added' : ''}`, { type: 'button', 'aria-haspopup': 'menu', 'aria-label': entry ? `${media.title}: ${statusLabel(entry.status, media.type)}. Change it` : `Add ${media.title}`,
-    onclick: (e) => { onAdd?.(); statusPicker(media, e.currentTarget); } }, icon(entry ? 'check' : 'plus'));
+    onclick: (e) => { onAdd?.(); statusPicker(media, e.currentTarget); } }, icon(!entry ? 'plus' : entry.status === 'completed' ? 'check' : 'bookmark'));
 }
 
 // ---------- one-tap watched & rating ----------
@@ -634,17 +758,31 @@ export function ratePrompt(media, { undo } = {}) {
       h('button.rp-undo', { type: 'button', onclick: () => { close(); openEditor(media); } }, 'Add a note'),
       h('button.rp-undo', { type: 'button', onclick: () => { close(); setDate(first); undo(); } }, 'Undo')));
   const esc = (e) => { if (e.key === 'Escape') close(); };
-  function close() { el.remove(); closePrompt = null; document.removeEventListener('keydown', esc); window.removeEventListener('hashchange', close); }
+  // Opened from the keyboard, it takes the focus, and gives it back to the page when it's done.
+  const byKey = document.activeElement?.matches(':focus-visible');
+  function close() {
+    if (el.contains(document.activeElement)) document.getElementById('main')?.querySelector('.entry-bar button')?.focus({ preventScroll: true });
+    el.remove(); closePrompt = null; document.removeEventListener('keydown', esc); window.removeEventListener('hashchange', close);
+  }
   document.addEventListener('keydown', esc);
   window.addEventListener('hashchange', close);
   document.body.append(el);
+  if (byKey) el.querySelector('.rate-cell.current, .rate-cell, .rate-slider')?.focus({ preventScroll: true });
   closePrompt = close;
 }
 
 // ---------- people ----------
 
+const drawnPeople = new Map();
+export const personBefore = (id) => drawnPeople.get(id);
+
+const JOB = { Acting: 'Actor', Voice: 'Voice actor', Directing: 'Director', Creating: 'Creator', Writing: 'Writer', Production: 'Producer', Music: 'Composer', Camera: 'Cinematographer', Editing: 'Editor' };
+/** What someone of a department is called: a director, not "Directing". */
+export const jobName = (department) => JOB[department] || department || '';
+
 /** Person tile: portrait photo (or initials), name, and what they're known for. */
 export function personCard(p, sub) {
+  if (p.id) drawnPeople.set(p.id, p);
   const initials = p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
   const face = h('div.person-face', h('span', initials));
   if (p.photo) {
@@ -655,5 +793,5 @@ export function personCard(p, sub) {
   }
   return h(p.id ? 'a.person-card' : 'div.person-card', p.id ? { href: `#/person/${p.id}` } : null, face,
     h('div.person-name', p.name),
-    h('div.person-sub', sub ?? [p.department, p.credits ? `${p.credits} ${p.credits === 1 ? 'credit' : 'credits'}` : ''].filter(Boolean).join(' ⋅ ')));
+    h('div.person-sub', sub ?? [jobName(p.department), p.credits ? `${p.credits} ${p.credits === 1 ? 'credit' : 'credits'}` : ''].filter(Boolean).join(' ⋅ ')));
 }

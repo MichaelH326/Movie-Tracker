@@ -40,14 +40,21 @@ const { chromium } = require('playwright');
   if (status.status !== 200 || typeof status.body.uploaded !== 'string') throw new Error('install.php never gave a usable status; the live catalog is unchanged.');
   const { live, uploaded, chunks } = status.body;
   console.log(`Live catalog: ${live || 'none'}; uploaded: ${uploaded} (${chunks} chunks)`);
-  if (live === uploaded) { console.log('Already up to date.'); await browser.close(); return; }
-  const t0 = Date.now();
-  await step(0);
-  for (let i = 1; i <= chunks; i++) {
-    const r = await step(i);
-    console.log(`  chunk ${i}/${chunks}: ${r.statements} statements`);
+  if (live === uploaded) console.log('Already up to date.');
+  else {
+    const t0 = Date.now();
+    await step(0);
+    for (let i = 1; i <= chunks; i++) {
+      const r = await step(i);
+      console.log(`  chunk ${i}/${chunks}: ${r.statements} statements`);
+    }
+    const done = await step('finish');
+    console.log(`Catalog ${done.version} is live (${Math.round((Date.now() - t0) / 1000)}s).`);
   }
-  const done = await step('finish');
-  console.log(`Catalog ${done.version} is live (${Math.round((Date.now() - t0) / 1000)}s).`);
+  // The day's new films (scripts/fresh.mjs), when this run made them. Without them the catalog is a day older, no more.
+  if (process.env.FRESH === 'true') {
+    const r = await step('fresh').catch((e) => { console.log(`::warning::New films weren't added: ${e.message}`); return null; });
+    if (r) console.log(r.same ? 'No news about films since the last run.' : `New films added: ${r.added}.`);
+  }
   await browser.close();
 })().catch((e) => { console.error(`::error::${e.message}`); process.exit(1); });

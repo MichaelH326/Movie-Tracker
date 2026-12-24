@@ -9,24 +9,26 @@ export const norm = (s) => (s || '').normalize('NFKD').replace(/[\u0300-\u036f]/
   .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 const squash = (s) => s.replaceAll(' ', '');
-const lead = (s) => s.replace(/^(the|a|an) (?=.)/, ''); // "godfather" is as good as "the godfather"
+export const lead = (s) => s.replace(/^(the|a|an) (?=.)/, ''); // "godfather" is as good as "the godfather"
 const YEAR = /^(18[89]\d|19\d\d|20[0-4]\d)$/;
 const POP = 0.35;       // popularity (0–100) moves a title at most 35 points
 const EXACT = 88;       // the whole name, as typed
+const OTHER = 10;       // another name it goes by counts a little less than its own
 const STRONG = 60;      // a best score under this is weak enough to look for typos too
 
 /** The words typed, and, if one is a year, a second reading: the other words plus that release year. */
 export function parseQuery(q) {
-  const words = norm(q).split(' ').filter(Boolean).slice(0, 8);
+  const words = norm(q.slice(0, 200)).split(' ').filter(Boolean).slice(0, 8);
   const at = words.length > 1 ? words.findLastIndex((w) => YEAR.test(w)) : -1;
   return { full: reading(words), dated: at < 0 ? null : { ...reading(words.toSpliced(at, 1)), year: Number(words[at]) } };
 }
 const reading = (words) => { const text = lead(words.join(' ')); return { words, text, run: squash(text) }; };
 
-/** One title, ready to match. people: director and cast names. */
-export function titleDoc(t, people = []) {
+/** One title, ready to match. people: director and cast names. also: other names it goes by ("Zootropolis"). */
+export function titleDoc(t, people = [], also = []) {
   const names = [...new Set([norm(t.title), norm(t.originalTitle)].filter(Boolean))];
-  return { ref: t, names, text: ` ${names.join(' ')} ${norm(people.join(' '))} `, year: t.year || 0, popularity: t.popularity || 0 };
+  const others = also.map(norm).filter(Boolean);
+  return { ref: t, names, others, text: ` ${names.join(' ')} ${norm(people.join(' '))} ${others.map((n) => `| ${n} `).join('')}`, year: t.year || 0, popularity: t.popularity || 0 };
 }
 /** One person. score: how popular their work is, used to order equal matches. */
 export const personDoc = (p, score = 0) => ({ ref: p, names: [norm(p.name)], score });
@@ -37,7 +39,10 @@ export const personDoc = (p, score = 0) => ({ ref: p, names: [norm(p.name)], sco
 function nameTier(r, name) {
   const n = lead(name);
   // Only a little above a name that starts with the words, so "star" finds Star Wars before a forgotten film called Star.
-  if (squash(n) === r.run) return name === r.words.join(' ') || n === name ? EXACT : EXACT - 4;
+  if (squash(n) === r.run) {
+    const typed = r.words.join(' '); // "the room" is The Room before Room
+    return name === typed || (n === name && r.text === typed) ? EXACT : EXACT - 4;
+  }
   const words = n.split(' ');
   let best = 0;
   for (let i = 0; i < words.length; i++) {
@@ -53,11 +58,12 @@ function nameTier(r, name) {
   return best || (r.words.every((w) => ` ${name}`.includes(` ${w}`)) ? 55 : 0);
 }
 function strictTier(r, doc) {
-  const t = Math.max(0, ...doc.names.map((n) => nameTier(r, n)));
+  const t = Math.max(0, ...doc.names.map((n) => nameTier(r, n)), ...(doc.others || []).map((n) => nameTier(r, n) - OTHER));
   if (t || !doc.text) return t;
   // Director or cast: whole words, though the last may still be half typed.
   if (!r.words.slice(0, -1).every((w) => doc.text.includes(` ${w} `))) return 0;
   const last = r.words.at(-1);
+  if (r.words.length > 1 && doc.text.includes(` ${r.words.join(' ')} `)) return 56; // someone's full name: Bruce Lee, and not a Bruce and a Lee
   return doc.text.includes(` ${last} `) ? 45 : doc.text.includes(` ${last}`) ? 25 : 0;
 }
 /** For people a surname counts as much as a first name. */
@@ -126,16 +132,16 @@ function wordsEdits(seen, words, text) {
 }
 function closeTier(seen, r, doc) {
   let t = 0;
-  for (const name of doc.names) {
+  for (const [name, less] of [...doc.names.map((n) => [n, 0]), ...(doc.others || []).map((n) => [n, OTHER])]) {
     const run = squash(lead(name)), k = slack(r.run.length);
     // People aren't matched on half a name here: "se7en" is not Selena.
     if (k && (doc.text || Math.abs(run.length - r.run.length) <= k) && run.length >= r.run.length - k) {
       const whole = Math.abs(run.length - r.run.length) <= k ? edits(r.run, run) : 99;
       const e = Math.min(whole, edits(r.run, run, true));
-      if (e <= k) t = Math.max(t, (whole === e ? 64 : 60) - 6 * e);
+      if (e <= k) t = Math.max(t, (whole === e ? 64 : 60) - 6 * e - less);
     }
     const e = wordsEdits(seen, r.words, name);
-    if (e !== null) t = Math.max(t, 50 - 6 * e);
+    if (e !== null) t = Math.max(t, 50 - 6 * e - less);
   }
   if (t || !doc.text) return Math.max(t, 0);
   const e = wordsEdits(seen, r.words, doc.text);
@@ -152,14 +158,16 @@ const personBonus = (d) => Math.min(19, Math.log2(1 + Math.max(0, d.score)) * 2)
 
 /**
  * { items, people, close }: the refs of the matching docs, best first. close: nothing matched as typed, so these are
- * the nearest names. Pass typos: false to skip that (importing a list looks up exact titles).
+ * the nearest names. Pass typos: false to skip that (importing a list looks up exact titles). Titles come `limit` at a
+ * time: `page` says which ones, and totalPages how many there are, never more than PAGES.
  */
-export function searchDocs(q, titles, people = [], { limit = 40, peopleLimit = 8, typos = true } = {}) {
-  const query = parseQuery(q);
-  if (!query.full.words.length) return { items: [], people: [], close: false };
+export const PAGES = 10;
+export function searchDocs(q, titles, people = [], { limit = 40, peopleLimit = 8, typos = true, page = 1 } = {}) {
+  const query = parseQuery(q), most = limit * PAGES;
+  if (!query.full.words.length) return { items: [], people: [], close: false, totalPages: 1 };
   const who = query.dated || query.full;
-  let items = rank(titles, (d) => best(query, d, strictTier), titleBonus, limit);
-  if (!items.length && query.dated) items = rank(titles, (d) => strictTier(query.dated, d), titleBonus, limit); // wrong year
+  let items = rank(titles, (d) => best(query, d, strictTier), titleBonus, most);
+  if (!items.length && query.dated) items = rank(titles, (d) => strictTier(query.dated, d), titleBonus, most); // wrong year
   let faces = rank(people, (d) => personTier(who, d.names[0]), personBonus, peopleLimit);
   const strict = items.length + faces.length;
   if (typos && (items[0]?.score ?? 0) < STRONG && (faces[0]?.tier ?? 0) < EXACT) {
@@ -167,10 +175,11 @@ export function searchDocs(q, titles, people = [], { limit = 40, peopleLimit = 8
     const tier = (r) => (d) => (have.has(d.ref) ? 0 : closeTier(seen, r, d));
     let near = rank(titles, (d) => (have.has(d.ref) ? 0 : best(query, d, (r, x) => closeTier(seen, r, x))), titleBonus, 20);
     if (!near.length && query.dated) near = rank(titles, tier(query.dated), titleBonus, 20);
-    items = [...items, ...near].sort((a, b) => b.score - a.score).slice(0, limit);
+    items = [...items, ...near].sort((a, b) => b.score - a.score).slice(0, most);
     if (!faces.length) faces = rank(people, (d) => closeTier(seen, who, d), personBonus, peopleLimit);
   }
-  return { items: items.map((x) => x.ref), people: faces.map((x) => x.ref), close: !strict && items.length + faces.length > 0 };
+  return { items: items.slice((page - 1) * limit, page * limit).map((x) => x.ref), people: faces.map((x) => x.ref), close: !strict && items.length + faces.length > 0,
+    totalPages: Math.max(1, Math.ceil(items.length / limit)) };
 }
 
 /** How well q fits one title or person: as typed, and allowing for typos (0: not at all). */
@@ -180,5 +189,16 @@ export function fit(q, doc) {
 }
 /** Whether q fits a title's own name, rather than its director or cast. */
 export const fitsTitle = (q, media) => { const f = fit(q, titleDoc(media)); return f.strict > 0 || f.close > 0; };
-/** Whether the words are someone's name rather than a title: the best title doesn't have them in its own name. */
-export const isNameSearch = (q, items, people) => people.length > 0 && !(items.length && fitsTitle(q, items[0]));
+/**
+ * Whether the words are someone's name rather than a title: it's exactly theirs, and at most a little known film's too
+ * ("bruce lee" is a biopic), or the best title doesn't have them in its own name.
+ */
+export const isNameSearch = (q, items, people) => {
+  if (!people.length) return false;
+  const same = (name) => norm(name) === norm(q);
+  if (people.some((p) => same(p.name)) && !items.some((m) => same(m.title.replace(/^(the|an?) /i, '')) && m.popularity > 60)) return true;
+  // "Kubrick" is Stanley more than Colour Me Kubrick, but "king" is King Kong.
+  const known = people.some((p) => p.credits >= 10 && norm(p.name).endsWith(` ${norm(q)}`));
+  if (known && !items.some((m) => ` ${norm(m.title)}`.includes(` ${norm(q)}`) && m.popularity >= 70)) return true;
+  return !(items.length && fitsTitle(q, items[0]));
+};

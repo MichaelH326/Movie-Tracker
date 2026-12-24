@@ -5,14 +5,17 @@ declare(strict_types=1);
 
 const SEARCH_POP = 0.35;
 const SEARCH_EXACT = 88;
+const SEARCH_OTHER = 10;
 const SEARCH_STRONG = 60;
+const SEARCH_SIZE = 40; // titles at a time
+const SEARCH_MOST = 400; // and altogether: PAGES in match.js
 
 function squash(string $s): string { return str_replace(' ', '', $s); }
 function lead(string $s): string { return preg_replace('/^(the|a|an) (?=.)/u', '', $s) ?? $s; }
 
 /** ['full' => reading, 'dated' => reading + year, or null] */
 function parse_query(string $q): array {
-  $words = terms($q);
+  $words = terms(mb_substr($q, 0, 200));
   $dated = null;
   if (count($words) > 1) {
     for ($i = count($words) - 1; $i >= 0; $i--) {
@@ -33,7 +36,10 @@ function reading(array $words): array {
 
 function name_tier(array $r, string $name): int {
   $n = lead($name);
-  if (squash($n) === $r['run']) return $name === implode(' ', $r['words']) || $n === $name ? SEARCH_EXACT : SEARCH_EXACT - 4;
+  if (squash($n) === $r['run']) {
+    $typed = implode(' ', $r['words']); // "the room" is The Room before Room
+    return $name === $typed || ($n === $name && $r['text'] === $typed) ? SEARCH_EXACT : SEARCH_EXACT - 4;
+  }
   $words = explode(' ', $n); $len = strlen($r['run']); $best = 0;
   foreach ($words as $i => $_) {
     $rest = array_slice($words, $i);
@@ -51,9 +57,11 @@ function name_tier(array $r, string $name): int {
 function strict_tier(array $r, array $doc): int {
   $t = 0;
   foreach ($doc['names'] as $n) $t = max($t, name_tier($r, $n));
+  foreach ($doc['others'] ?? [] as $n) $t = max($t, name_tier($r, $n) - SEARCH_OTHER);
   if ($t) return $t;
   $words = $r['words']; $last = array_pop($words);
   foreach ($words as $w) if (!str_contains($doc['text'], " $w ")) return 0;
+  if ($words && str_contains($doc['text'], ' ' . implode(' ', $r['words']) . ' ')) return 56; // someone's full name: Bruce Lee, and not a Bruce and a Lee
   return str_contains($doc['text'], " $last ") ? 45 : (str_contains($doc['text'], " $last") ? 25 : 0);
 }
 function person_tier(array $r, string $name): int {
@@ -99,20 +107,28 @@ function word_edits(string $w, string $target): ?int {
   if ($a < 4 || abs($a - $b) > $k || ($a === 4 && mb_substr($w, 0, 1) !== mb_substr($target, 0, 1))) return null;
   // The built-in counts bytes and a swap as two, so it only rules words out; edits() decides.
   if (strlen($w) === $a && strlen($target) === $b && levenshtein($w, $target) > 2 * $k) return null;
+  if (strlen($target) === $b && strlen($w) !== $a && foreign($w, $k)) return null;
   $d = edits($w, $target);
   return $d <= $k ? $d : null;
 }
-/** Total edits for every typed word to find a word in $text, or null. Remembers each word it has compared. */
+/** Whether $w has more letters than $k that plain ASCII text can't: "миядзаки" needn't be compared with English names. */
+function foreign(string $w, int $k): bool {
+  static $odd = [];
+  return ($odd[$w] ??= mb_strlen($w) - strlen(preg_replace('/[^\x00-\x7f]/', '', $w))) > $k;
+}
+/** Total edits for every typed word to find a word in $text, or null. Remembers each word it has compared: most are far off, so only new and near ones are looked at. */
 function words_edits(array $words, string $text): ?int {
-  static $seen = [];
-  $have = explode(' ', trim($text)); $sum = 0;
+  static $seen = [], $near = [];
+  $have = array_flip(explode(' ', trim($text))); $sum = 0;
   foreach ($words as $w) {
-    $least = null;
-    foreach ($have as $t) {
-      if (!isset($seen[$w][$t])) $seen[$w][$t] = word_edits($w, $t) ?? -1;
-      $e = $seen[$w][$t];
-      if ($e >= 0 && ($least === null || $e < $least)) { $least = $e; if ($e === 0) break; }
+    $seen[$w] ??= []; $near[$w] ??= [];
+    foreach (array_diff_key($have, $seen[$w]) as $t => $_) {
+      $e = word_edits($w, (string)$t);
+      $seen[$w][$t] = true;
+      if ($e !== null) $near[$w][$t] = $e;
     }
+    $least = null;
+    foreach (array_intersect_key($have, $near[$w]) as $t => $_) $least = min($least ?? 99, $near[$w][$t]);
     if ($least === null) return null;
     $sum += $least;
   }
@@ -120,30 +136,32 @@ function words_edits(array $words, string $text): ?int {
 }
 function close_tier(array $r, array $doc): int {
   $t = 0; $len = mb_strlen($r['run']); $k = slack($len); $bytes = strlen($r['run']);
-  foreach ($doc['names'] as $name) {
+  $said = isset($doc['text']) ? words_edits($r['words'], $doc['text']) : 0; // the names are in there too, so most titles need no more than this
+  foreach (array_merge($doc['names'], $doc['others'] ?? []) as $i => $name) {
+    $less = $i < count($doc['names']) ? 0 : SEARCH_OTHER;
     $run = squash(lead($name)); $size = mb_strlen($run);
     if ($k && (isset($doc['text']) || abs($size - $len) <= $k) && $size >= $len - $k) {
       // As above: a cheap check first. Cutting the name at the typed length costs at most $k more edits.
-      $ascii = $bytes === $len && strlen($run) === $size;
-      if (!$ascii || levenshtein($r['run'], substr($run, 0, $len)) <= 3 * $k) {
+      $maybe = $bytes !== $len ? strlen($run) !== $size || !foreign($r['run'], $k) : strlen($run) !== $size;
+      if (!$maybe && levenshtein($r['run'], substr($run, 0, $len)) <= 3 * $k) for ($cut = $len - $k; $cut <= $len + $k && !$maybe; $cut++) $maybe = levenshtein($r['run'], substr($run, 0, $cut)) <= 2 * $k;
+      if ($maybe) {
         $whole = abs($size - $len) <= $k ? edits($r['run'], $run) : 99;
         $e = min($whole, edits($r['run'], $run, true));
-        if ($e <= $k) $t = max($t, ($whole === $e ? 64 : 60) - 6 * $e);
+        if ($e <= $k) $t = max($t, ($whole === $e ? 64 : 60) - 6 * $e - $less);
       }
     }
-    $e = words_edits($r['words'], $name);
-    if ($e !== null) $t = max($t, 50 - 6 * $e);
+    $e = $said === null ? null : words_edits($r['words'], $name);
+    if ($e !== null) $t = max($t, 50 - 6 * $e - $less);
   }
   if ($t || !isset($doc['text'])) return $t;
-  $e = words_edits($r['words'], $doc['text']);
-  return $e === null ? 0 : max(1, 35 - 6 * $e);
+  return $said === null ? 0 : max(1, 35 - 6 * $said);
 }
 
 // ---------- the search ----------
 
 function title_doc(array $r): array {
   $names = array_values(array_unique(array_filter([norm_text($r['title']), norm_text($r['original_title'] ?? '')], fn($n) => $n !== '')));
-  return ['id' => $r['id'], 'names' => $names, 'text' => $r['search_text'], 'year' => (int)$r['year'], 'bonus' => (float)$r['popularity'] * SEARCH_POP];
+  return ['id' => $r['id'], 'names' => $names, 'others' => array_map('trim', array_slice(explode('| ', $r['search_text']), 1)), 'text' => $r['search_text'], 'year' => (int)$r['year'], 'bonus' => (float)$r['popularity'] * SEARCH_POP];
 }
 function person_doc(array $r): array {
   return ['id' => $r['id'], 'names' => [trim($r['search_name'])], 'bonus' => min(19, log(1 + max(0, (float)$r['score']), 2) * 2)];
@@ -157,6 +175,12 @@ function ranked(iterable $docs, callable $tier, int $limit): array {
 }
 
 const TITLE_COLS = 'id, title, original_title, year, popularity, search_text';
+/** Where search looks titles up. Between a new version of the app and its first catalog there's no finder yet. */
+function finder(): string {
+  static $table = null;
+  if ($table === null) try { q1('SELECT id FROM {T}finder LIMIT 1'); $table = 'finder'; } catch (Throwable $e) { $table = 'titles'; }
+  return $table;
+}
 
 /** Titles that could match a reading as typed; name_tier and strict_tier then score them. */
 function strict_candidates(array $r, array $types, ?int $year = null): array {
@@ -166,23 +190,23 @@ function strict_candidates(array $r, array $types, ?int $year = null): array {
   $run = addcslashes($r['run'], '%_\\');
   $when = $year === null ? '' : ' AND year BETWEEN ? AND ?';
   // Names that start with the words come first, so a short query keeps them inside the limit.
-  return array_map('title_doc', q('SELECT ' . TITLE_COLS . " FROM {T}titles WHERE (($words) OR REPLACE(search_title, ' ', '') LIKE ?) AND type IN ($ph)$when
-    ORDER BY (search_title LIKE ? OR search_title LIKE ? OR search_title LIKE ? OR REPLACE(search_title, ' ', '') LIKE ?) DESC, popularity DESC LIMIT 400",
+  return array_map('title_doc', q('SELECT ' . TITLE_COLS . ' FROM {T}' . finder() . " WHERE (($words) OR REPLACE(search_title, ' ', '') LIKE ?) AND type IN ($ph)$when
+    ORDER BY (search_title LIKE ? OR search_title LIKE ? OR search_title LIKE ? OR REPLACE(search_title, ' ', '') LIKE ?) DESC, popularity DESC LIMIT " . SEARCH_MOST,
     array_merge($like, ["%$run%"], $types, $year === null ? [] : [$year - 1, $year + 1],
       [" {$r['text']}%", " the {$r['text']}%", " a {$r['text']}%", "$run%"])));
 }
 
-/** ['items' => rows, 'people' => rows, 'close' => bool]: see searchDocs in web/js/match.js. */
-function search_catalog(string $text, array $types, bool $typos = true): array {
+/** ['items' => rows, 'people' => rows, 'close' => bool, 'totalPages' => int]: see searchDocs in web/js/match.js. */
+function search_catalog(string $text, array $types, bool $typos = true, int $page = 1): array {
   $query = parse_query($text);
-  if (!$query['full']['words']) return ['items' => [], 'people' => [], 'close' => false];
+  if (!$query['full']['words']) return ['items' => [], 'people' => [], 'close' => false, 'totalPages' => 1];
   $dated = $query['dated']; $who = $dated ?? $query['full'];
   $ph = implode(',', array_fill(0, count($types), '?'));
 
   $docs = strict_candidates($query['full'], $types);
   if ($dated) $docs = array_merge($docs, strict_candidates($dated, $types, $dated['year']));
-  $items = ranked($docs, fn($d) => best_tier($query, $d, 'strict_tier'), 40);
-  if (!$items && $dated) $items = ranked(strict_candidates($dated, $types), fn($d) => strict_tier($dated, $d), 40);
+  $items = ranked($docs, fn($d) => best_tier($query, $d, 'strict_tier'), SEARCH_MOST);
+  if (!$items && $dated) $items = ranked(strict_candidates($dated, $types), fn($d) => strict_tier($dated, $d), SEARCH_MOST);
 
   $like = array_map(fn($w) => '% ' . addcslashes($w, '%_\\') . '%', $who['words']);
   $faces = ranked(array_map('person_doc', q('SELECT id, search_name, score FROM {T}people WHERE ('
@@ -193,20 +217,20 @@ function search_catalog(string $text, array $types, bool $typos = true): array {
   if ($typos && (reset($items)[1] ?? 0) < SEARCH_STRONG && (reset($faces)[0] ?? 0) < SEARCH_EXACT) {
     // Typos can be anywhere in a word, which SQL can't look up: compare every title (about 40,000) here.
     $all = function () use ($types, $ph) {
-      foreach (rows('SELECT ' . TITLE_COLS . " FROM {T}titles WHERE type IN ($ph)", $types) as $r) yield title_doc($r);
+      foreach (rows('SELECT ' . TITLE_COLS . ' FROM {T}' . finder() . " WHERE type IN ($ph)", $types) as $r) yield title_doc($r);
     };
     $near = ranked($all(), fn($d) => isset($items[$d['id']]) ? 0 : best_tier($query, $d, 'close_tier'), 20);
     if (!$near && $dated) $near = ranked($all(), fn($d) => isset($items[$d['id']]) ? 0 : close_tier($dated, $d), 20);
     $items += $near;
     uasort($items, fn($a, $b) => $b[1] <=> $a[1]);
-    $items = array_slice($items, 0, 40, true);
+    $items = array_slice($items, 0, SEARCH_MOST, true);
     if (!$faces) {
       $everyone = function () { foreach (rows('SELECT id, search_name, score FROM {T}people') as $r) yield person_doc($r); };
       $faces = ranked($everyone(), fn($d) => close_tier($who, $d), 8);
     }
   }
-  return ['items' => in_order('titles', array_keys($items)), 'people' => in_order('people', array_keys($faces)),
-    'close' => !$strict && ($items || $faces)];
+  return ['items' => in_order('titles', array_slice(array_keys($items), ($page - 1) * SEARCH_SIZE, SEARCH_SIZE)), 'people' => in_order('people', array_keys($faces)),
+    'close' => !$strict && ($items || $faces), 'totalPages' => max(1, (int)ceil(count($items) / SEARCH_SIZE))];
 }
 
 /** Full rows for these ids, in the same order. */

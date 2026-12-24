@@ -1,8 +1,9 @@
 import { getEntries, getActivity, getSettings, STATUS_ORDER, STATUSES, statusLabel, SCORE_FORMATS } from '../store.js';
-import { h, poster, shelf, fold, scoreBucket, emptyLibrary } from '../ui.js';
+import { yearsWatched } from './year.js';
+import { h, icon, poster, shelf, fold, scoreBucket, emptyLibrary, emptyState } from '../ui.js';
 
 /** Minutes watched for one entry, counting rewatches. */
-function minutesWatched(e) {
+export function minutesWatched(e) {
   const m = e.media;
   const per = m.runtime || (m.type === 'tv' ? 45 : 110); // sensible fallback when runtime is unknown
   if (m.type === 'tv') {
@@ -68,15 +69,20 @@ export default async function stats() {
     return page;
   }
 
-  const days = st.minutes / 60 / 24;
+  const hours = Math.round(st.hours), days = Math.round(st.hours / 24);
+  const time = days >= 5 ? [days, 'days'] : [hours, hours === 1 ? 'hour' : 'hours'];
   const movies = entries.filter((e) => e.media.type === 'movie');
   const tiles = [
     ['Movies watched', movies.filter((e) => e.status === 'completed').length],
     showsEnabled && ['Episodes watched', st.episodes],
-    ['Time watched', [days >= 1 ? days.toFixed(1) : st.hours.toFixed(1), h('span.stat-unit', days >= 1 ? 'days' : 'hours')]],
+    ['Time watched', [`${time[0].toLocaleString()} `, h('span.stat-unit', time[1])]],
     ['Average rating', formatMean(st.mean)],
   ].filter(Boolean);
   page.append(h('section.summary', tiles.map(([l, v]) => h('div.stat', h('div.stat-value', v), h('div.stat-label', l)))));
+
+  const [year] = yearsWatched();
+  page.append(h('div.year-link', year && h('a.fold-link', { href: `#/year/${year}` }, `Your ${year} in film`, icon('chevron')),
+    h('a.fold-link', { href: '#/match' }, 'Compare your taste with a friend', icon('chevron'))));
 
   const inEach = h('ul.plain-list', STATUS_ORDER.filter((s) => st.byStatus[s]).map((s) =>
     h('li', h('a', { href: inLibrary({ status: s }) }, statusLabel(s, showsEnabled ? 'tv' : 'movie'), h('span.muted', st.byStatus[s])))));
@@ -86,7 +92,7 @@ export default async function stats() {
   const buckets = scoreFormat === 'point100' ? 10 : f.max;
   const dist = Array.from({ length: buckets }, (_, i) => ({ label: scoreFormat === 'point100' ? `${(i + 1) * 10}` : String(i + 1), name: `Rated ${scoreFormat === 'point100' ? `up to ${(i + 1) * 10}` : i + 1}`, value: 0, href: inLibrary({ score: i + 1 }) }));
   for (const e of entries) if (e.score) dist[scoreBucket(e.score) - 1].value++;
-  const scores = h('section.panel', h('h2', 'Your ratings'), st.scored ? columns(dist) : h('p.empty', 'No ratings yet.'));
+  const scores = h('section.panel', h('h2', 'Your ratings'), st.scored ? columns(dist) : st.completed ? emptyState('No ratings yet.', h('a.btn-ghost', { href: '#/rate' }, 'Rate your films')) : h('p.empty', 'No ratings yet.'));
 
   // Genres by count, with mean score.
   const genreMap = {};

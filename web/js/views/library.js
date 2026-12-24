@@ -1,31 +1,40 @@
-// Library: your films as posters, in two lists, what to watch and what you've watched. Finding, filtering, sorting,
-// the other lists and the row view are behind the two buttons at the top.
-import { getEntries, getSettings, updateSettings, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, timeLeft, card, scoreBucket, longList, rowsTall, gridTall, emptyState, emptyLibrary } from '../ui.js';
+// Library: your films as posters, in two lists, what to watch and what you've watched, each in the order you like. Finding
+// is behind the first button at the top; the order, filters, the other lists, the row view and sharing are behind the second.
+import { getEntries, getSettings, updateSettings, getDevice, updateDevice, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore, caughtUp, episodesOut, seenDay } from '../store.js';
+import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, timeLeft, card, scoreBucket, longList, rowsTall, gridTall, emptyState, emptyLibrary, openDialog } from '../ui.js';
+import { shareList } from '../share.js';
 import { norm } from '../match.js';
 
 const SORTS = [
-  ['watched', 'Date watched'],
-  ['updated', 'Last updated'],
-  ['title', 'Title'],
-  ['score', 'Your rating'],
-  ['year', 'Release year'],
-  ['added', 'Date added'],
+  ['score', 'Highest rated'],
+  ['watched', 'Latest first'],
   ['length', 'Shortest first'],
+  ['longest', 'Longest first'],
+  ['year', 'Newest films'],
+  ['oldest', 'Oldest films'],
+  ['title', 'Title'],
+  ['added', 'Date added'],
+  ['updated', 'Last updated'],
 ];
 
-const byName = new Intl.Collator();
+const collator = new Intl.Collator(undefined, { numeric: true });
+const sortName = (e) => e.media.title.replace(/^(the|a|an) (?=.)/i, ''); // "The Matrix" goes under M
+const byName = (a, b) => collator.compare(sortName(a), sortName(b));
 const sorters = {
-  watched: (a, b) => (b.finishedAt || '').localeCompare(a.finishedAt || '') || b.updatedAt - a.updatedAt,
+  watched: (a, b) => seenDay(b).localeCompare(seenDay(a)) || b.updatedAt - a.updatedAt,
   updated: (a, b) => b.updatedAt - a.updatedAt,
   added: (a, b) => b.createdAt - a.createdAt,
-  title: (a, b) => byName.compare(a.media.title, b.media.title),
-  score: (a, b) => b.score - a.score || byName.compare(a.media.title, b.media.title),
-  length: (a, b) => (a.media.runtime || Infinity) - (b.media.runtime || Infinity) || byName.compare(a.media.title, b.media.title),
-  year: (a, b) => (b.media.year || 0) - (a.media.year || 0),
+  title: byName,
+  score: (a, b) => b.score - a.score || sorters.watched(a, b), // the same rating, or none: the latest first
+  length: (a, b) => (a.media.runtime || Infinity) - (b.media.runtime || Infinity) || byName(a, b),
+  longest: (a, b) => (b.media.runtime || 0) - (a.media.runtime || 0) || byName(a, b),
+  year: (a, b) => (b.media.year || 0) - (a.media.year || 0) || byName(a, b),
+  oldest: (a, b) => (a.media.year || Infinity) - (b.media.year || Infinity) || byName(a, b),
 };
-// Watched titles go by the day you saw them; everything else starts with what changed last.
-const defaultSort = (status) => (status === 'completed' ? 'watched' : 'updated');
+// Your highest rated first, and what you plan by the latest added, until you choose for a list.
+const defaultSort = (status) => getDevice().sorts?.[status] || (status === 'planning' ? 'watched' : 'score');
+
+const sortsFor = (status) => SORTS.filter(([v]) => v !== 'score' || status !== 'planning'); // planned films have no rating yet
 
 let finding = false; // the find field stays away until asked for
 
@@ -44,15 +53,15 @@ export default async function library({ query }) {
   const narrowed = genre || decade || score || month || favOnly || unrated;
   const status = STATUSES[query.status] ? query.status : query.status === 'all' || narrowed ? 'all'
     : all.some((e) => e.status === 'planning') ? 'planning' : 'completed';
-  const sorts = SORTS.filter(([v]) => (v !== 'watched' || status === 'completed') && (v !== 'score' || status !== 'planning')); // planned films have no date or rating yet
-  const sort = sorts.some(([v]) => v === query.sort) ? query.sort : defaultSort(status);
+  const sort = [query.sort, defaultSort(status)].find((s) => sortsFor(status).some(([v]) => v === s)) || 'watched';
   const view = settings.libraryView;
   const href = (patch) => {
     const p = new URLSearchParams({ ...query, ...patch });
     for (const [k, v] of [...p]) if (!v) p.delete(k);
-    if (p.get('sort') === defaultSort(p.get('status'))) p.delete('sort');
+    if (p.get('sort') === defaultSort(p.get('status') || status)) p.delete('sort');
     return '#/list' + (p.toString() ? '?' + p : '');
   };
+  const tabHref = (s) => href({ status: s, sort: '', ...(s === 'all' ? {} : { month: '', score: '', unrated: '' }) });
   const unfiltered = () => href({ genre: '', decade: '', score: '', month: '', fav: '', unrated: '', status: query.status === 'all' ? '' : query.status });
 
   const pool = all.filter((e) => (!favOnly || e.favorite)
@@ -66,52 +75,54 @@ export default async function library({ query }) {
   const filterInput = h('input', { type: 'search', placeholder: 'Find in library', 'aria-label': 'Find in library by title, director or note', value: query.q || '', dataset: { focusKey: 'find' } });
   const listHost = h('div.lib-list');
 
-  /** By month for what you've watched, otherwise as one list. */
+  /** One list. Only shows with nothing new to see come after those you're in the middle of. */
   function groupsOf(items) {
-    if (sort !== 'watched') return [{ items }];
-    const months = new Map();
-    for (const e of items) {
-      const key = (e.finishedAt || '').slice(0, 7);
-      if (!months.has(key)) months.set(key, []);
-      months.get(key).push(e);
-    }
-    return [...months].map(([key, group]) => ({ title: key ? monthName(key) : 'No date', items: group }));
+    if (status === 'watching') return [{ items: items.filter((e) => !caughtUp(e)) }, { title: 'Caught up', items: items.filter(caughtUp) }].filter((g) => g.items.length);
+    return [{ items }];
   }
 
   // Titles, directors and notes, spelled as they'd be typed: "amelie" and "spider man" match too.
   const words = new Map();
   const textOf = (e) => words.get(e) ?? words.set(e, norm(`${e.media.title} ${e.media.director} ${e.notes}`)).get(e);
 
+  let shown = []; // what sharing this list sends
   function draw() {
+    shown = [];
     const q = norm(filterInput.value);
     const items = pool.filter((e) => !q || textOf(e).includes(q)).sort(sorters[sort]);
     if (!items.length) {
+      // It may well be on the list you're not looking at.
+      const others = q ? all.filter((e) => textOf(e).includes(q)) : [], on = new Set(others.map((e) => e.status));
+      const where = on.size > 1 ? 'all' : [...on][0];
       listHost.replaceChildren(emptyState(q ? `Nothing here matches “${filterInput.value.trim()}”.` : narrowed ? 'No titles match these filters.' : 'Nothing here yet.',
+        where && h('a.btn-ghost', { href: `#/list?${new URLSearchParams({ status: where, q: filterInput.value.trim() })}` }, `See ${others.length} in ${where === 'all' ? 'your whole library' : statusLabel(where, labelType)}`),
         q && h('a.btn-ghost', { href: `#/search?q=${encodeURIComponent(filterInput.value.trim())}` }, 'Search all movies'),
         narrowed && h('a.btn-ghost', { href: unfiltered() }, 'Clear filters')));
       return;
     }
+    shown = items.map((e) => e.media);
+    const captioned = items.some((e) => yourScore(e) || seenSoFar(e)); // without any, the space under the posters goes too
     let before = 0;
     listHost.replaceChildren(...groupsOf(items).map((g) => {
       const at = { before, name: g.title };
       before += g.items.length;
       return h('section.list-group', g.title && h('h2.group-title', g.title),
-        view === 'rows' ? longList('div.table', g.items, (e) => row(e), rowsTall, at)
-          : longList(`div.grid${status === 'planning' ? '' : '.captioned'}`, g.items, (e) => card(e.media, { caption: status === 'planning' ? null : yourScore(e) }), (n) => gridTall(n, status !== 'planning'), at));
+        view === 'rows' ? longList('div.table', g.items, (e) => row(e, status === 'all'), rowsTall, at)
+          : longList(`div.grid${captioned ? '.captioned' : ''}`, g.items, (e) => card(e.media, { caption: captioned ? yourScore(e) || seenSoFar(e) : null, ticked: status === 'all' }), (n) => gridTall(n, captioned), at));
     }));
   }
 
   const findBar = h('div.find', { hidden: !(finding || query.q) }, filterInput);
+  /** What you typed goes in the address too, so it's still there after opening a title and coming back. */
+  function keepAddress() {
+    history.replaceState(history.state, '', href({}));
+    for (const a of root.querySelectorAll('.active-filters a')) a.href = href({ [a.dataset.filter]: '' });
+    for (const a of root.querySelectorAll('.tabs a')) a.href = tabHref(a.dataset.list);
+  }
   filterInput.addEventListener('input', () => {
     draw();
-    // In the address too, so it's still there after opening a title and coming back.
     query.q = filterInput.value.trim();
-    history.replaceState(history.state, '', href({}));
-    for (const a of root.querySelectorAll('.tabs a, .active-filters a')) {
-      const p = new URLSearchParams(a.hash.split('?')[1]);
-      if (query.q) p.set('q', query.q); else p.delete('q');
-      a.href = `#/list${p.size ? `?${p}` : ''}`;
-    }
+    keepAddress();
   });
   const find = h('button.icon-btn', { type: 'button', 'aria-label': 'Find in library', 'aria-expanded': String(!findBar.hidden), onclick: () => {
     finding = findBar.hidden;
@@ -130,22 +141,25 @@ export default async function library({ query }) {
     month && ['month', `Watched in ${monthName(month)}`],
   ].filter(Boolean);
 
-  // Two lists, and whichever other one you're looking at.
-  const tabs = ['planning', 'completed', ...(['planning', 'completed'].includes(status) ? [] : [status])];
+  // Two lists, what you're in the middle of if there is any, and whichever other one you're looking at.
+  const lists = ['planning', ...(all.some((e) => e.status === 'watching') ? ['watching'] : []), 'completed'];
+  const tabs = lists.includes(status) ? lists : [...lists, status];
+  const shareName = () => (chips.length === 1 && !genre ? chips[0][1] : genre ? `${genre} films` : status === 'planning' ? 'Films to watch' : status === 'completed' ? 'Films I’ve watched' : 'My films');
+  const rateThem = unrated && pool.length > 1 && h('div.row.rate-them', h('a.btn-ghost', { href: '#/rate' }, 'Rate them one by one'));
   const root = h('div.page.library',
     h('header.page-head', h('h1', 'Library'), find,
-      h('button.icon-btn', { type: 'button', 'aria-haspopup': 'dialog', 'aria-label': 'Filter and sort', onclick: () => openFilters({ all, status, sort, view, genre, query, settings, labelType, href }) }, icon('filter'))),
+      h('button.icon-btn', { type: 'button', 'aria-haspopup': 'dialog', 'aria-label': 'Order and filter', onclick: () => openFilters({ share: () => shareList(shareName(), shown), all, status, sort, view, genre, query, settings, labelType, href }) }, icon('filter'))),
     h('nav.tabs', { 'aria-label': 'Lists' }, tabs.map((s) =>
-      h(`a${status === s ? '.on' : ''}`, { href: href({ status: s, sort: '', ...(s === 'all' ? {} : { month: '', score: '', unrated: '' }) }), 'aria-current': status === s ? 'page' : null }, s === 'all' ? 'Everything' : statusLabel(s, labelType)))),
+      h(`a${status === s ? '.on' : ''}`, { href: tabHref(s), dataset: { list: s }, 'aria-current': status === s ? 'page' : null }, s === 'all' ? 'Everything' : statusLabel(s, labelType)))),
     findBar,
-    chips.length ? h('div.active-filters', chips.map(([k, label]) => h('a.filter-chip', { href: href({ [k]: '' }), title: 'Remove filter' }, label, icon('x')))) : null,
-    listHost);
+    chips.length ? h('div.active-filters', chips.map(([k, label]) => h('a.filter-chip', { href: href({ [k]: '' }), title: 'Remove filter', dataset: { filter: k } }, label, icon('x')))) : null,
+    rateThem, listHost);
   draw();
   return root;
 }
 
 /** Everything that changes what the list shows, on one sheet. Nothing moves until Show is pressed. */
-function openFilters({ all, status, sort, view, genre, query, settings, labelType, href }) {
+function openFilters({ share, all, status, sort, view, genre, query, settings, labelType, href }) {
   const count = (s) => all.filter((e) => e.status === s).length;
   const genres = [...new Set([...all.flatMap((e) => e.media.genres || []), ...(genre ? [genre] : [])])].sort();
   const select = (label, value, options) => {
@@ -153,40 +167,44 @@ function openFilters({ all, status, sort, view, genre, query, settings, labelTyp
     return [h('label.field', h('span.field-label', label), el), el];
   };
   const [listField, list] = select('List', status, [...STATUS_ORDER.filter((s) => count(s) || s === status).map((s) => [s, `${statusLabel(s, labelType)} (${count(s)})`]), ['all', `Everything (${all.length})`]]);
+  // The order belongs to the list it's shown with, so choosing another list shows that one's.
+  const [sortField, sortSel] = select('Order', sort, sortsFor(status));
+  let picked = '';
+  sortSel.addEventListener('change', () => { picked = sortSel.value; });
+  list.addEventListener('change', () => {
+    const now = picked || (list.value === status ? sort : defaultSort(list.value)), can = sortsFor(list.value);
+    sortSel.replaceChildren(...can.map(([v, l]) => h('option', { value: v }, l)));
+    sortSel.value = can.some(([v]) => v === now) ? now : 'watched';
+  });
   const [onlyField, only] = select('Only', query.fav === '1' ? 'fav' : query.unrated === '1' ? 'unrated' : '', [['', 'All of them'], ['fav', 'Favorites'], ['unrated', 'Watched, not rated']]);
   const [genreField, genreSel] = select('Genre', genre, [['', 'Any genre'], ...genres.map((g) => [g, g])]);
-  const [sortField, sortSel] = select('Sort by', sort, SORTS);
   const [viewField, viewSel] = select('Show as', view, [['grid', 'Posters'], ['rows', 'List']]);
   const [typeField, typeSel] = select('Type', query.type || '', [['', 'Movies and shows'], ['movie', 'Movies'], ['tv', 'Shows']]);
-  const chosen = sort;
-  const dlg = h('dialog.modal', { 'aria-label': 'Filter and sort' });
-  const close = () => { dlg.close(); dlg.remove(); };
-  dlg.append(h('header.modal-head', h('h2', 'Filter and sort'), h('button.icon-btn', { type: 'button', 'aria-label': 'Close', onclick: close }, icon('x'))),
+  const close = openDialog({ label: 'Order and filter' },
     h('form.sheet-form', { onsubmit: (e) => {
       e.preventDefault();
       close();
       const s = only.value === 'unrated' ? 'completed' : list.value;
+      if (picked && picked === sortSel.value) updateDevice({ sorts: { ...getDevice().sorts, [s]: sortSel.value } }); // a link's own order gives way to yours
       const to = href({ status: s, fav: only.value === 'fav' ? '1' : '', unrated: only.value === 'unrated' ? '1' : '', genre: genreSel.value,
-        sort: sortSel.value === chosen && s !== status ? '' : sortSel.value, ...(settings.showsEnabled ? { type: typeSel.value } : {}) });
+        ...(s === status && !picked ? {} : { sort: '' }), ...(settings.showsEnabled ? { type: typeSel.value } : {}) });
       if (viewSel.value !== view) updateSettings({ libraryView: viewSel.value });
       location.hash = to;
-    } }, listField, onlyField, settings.showsEnabled && typeField, genreField, sortField, viewField,
-    h('button.btn', { type: 'submit' }, 'Show'), h('a.btn-text', { href: '#/stats', onclick: close }, 'See your stats')));
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
-  dlg.addEventListener('cancel', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
+    } }, sortField, listField, onlyField, settings.showsEnabled && typeField, genreField, viewField,
+    h('button.btn', { type: 'submit' }, 'Show'), h('div.row.sheet-links', h('button.btn-text', { type: 'button', onclick: () => { close(); share(); } }, 'Share this list'), h('a.btn-text', { href: '#/stats', onclick: () => close() }, 'See your stats'))));
 }
 
+/** "3 of 62", under a show you're partway through. */
+const seenSoFar = (e) => (e.media.type === 'tv' && e.status === 'watching' && e.media.episodes ? `${e.progress} of ${episodesOut(e.media)}` : '');
 /** Your rating as it stands under a poster or at the end of a row. */
 function yourScore(e) {
   if (!e.score) return '';
   return h('span.your-score', { role: 'img', 'aria-label': `Your rating: ${formatScore(e.score)}` }, icon('star'), getSettings().scoreFormat === 'star5' ? toDisplayScore(e.score) : formatScore(e.score));
 }
 
-function row(e) {
+function row(e, ticked) {
   const m = e.media;
   return h('a.tr', { href: titleHref(m) }, poster(m, 'xs'),
     h('span.cell-title', h('span.t', m.title), h('span.muted.small', timeLeft(e) || (m.type === 'tv' && e.status === 'watching' ? episodesSeen(e) : metaLine(m))), e.notes && h('span.note', e.notes)),
-    yourScore(e));
+    h('span.row-end', yourScore(e), ticked && e.status === 'completed' && h('span.row-seen', { role: 'img', 'aria-label': 'Watched' }, icon('check'))));
 }

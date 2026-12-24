@@ -37,6 +37,18 @@ test('a title removed on one device but changed on another is kept', () => {
   assert.equal(ids(merge(lib([entry(2)]), lib([entry(1, { score: 90, updatedAt: 2000 }), entry(2)]), base)), '1,2');
 });
 
+test('people followed on either device are kept, and one no longer followed goes on both', () => {
+  const person = (id, at) => ({ id, name: `Person ${id}`, photo: '', at });
+  const follows = (...list) => lib([entry(1)], { prefs: { showsEnabled: false, scoreFormat: 'point10', follows: list } });
+  const names = (l) => l.prefs.follows.map((p) => p.id).join();
+  const start = follows(person('a', 1), person('b', 2));
+  assert.equal(names(merge(follows(person('a', 1)), follows(person('b', 2)))), 'b,a');
+  const m = merge(follows(person('b', 2)), follows(person('c', 3), person('a', 1), person('b', 2)), baseOf(start)); // a went here, c came there
+  assert.equal(names(m), 'c,b');
+  // A device with an older Kinora sends no list at all.
+  assert.equal(names(merge(start, lib([entry(1)]), null)), 'a,b');
+});
+
 test('an undo, which puts the older copy back, is synced as the change it is', () => {
   const rated = lib([entry(1, { score: 90, updatedAt: 5000 })]);
   assert.equal(merge(lib([entry(1)]), rated, baseOf(rated)).entries['movie:1'].score, 0);

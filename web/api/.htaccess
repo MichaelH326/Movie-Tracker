@@ -5,7 +5,7 @@
   RewriteRule ^(.*)$ index.php?route=$1 [QSA,L]
 </IfModule>
 # The database settings and helpers are only ever included by the API, never served.
-<FilesMatch "^(account|config|lib|search|sync)\.php$">
+<FilesMatch "^(account|cache|config|find|lib|open|poll|search|sync)\.php$">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>

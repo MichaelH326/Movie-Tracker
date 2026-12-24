@@ -15,14 +15,18 @@ const slim = ({ id, tmdbId, type, title, originalTitle, year, poster, genres, ru
   ({ id, tmdbId, type, title, originalTitle, year, poster, genres, runtime, episodes, seasons, director, popularity });
 const find = async (q) => (await search(q, { types: ['movie', 'tv'] })).items;
 
+let full = false;
+window.addEventListener('kinora:unsaved', () => { full = true; }); // store.js, when the browser refuses to save
 /** Changes the library, then tells the page around us, which redraws and syncs. Browsers tell only the other tabs. */
 function change(fn) {
   store.reload();
+  full = false;
   const out = fn();
+  if (full) throw new Error('There’s no room left in this browser to save it');
   window.dispatchEvent(new StorageEvent('storage', { key: KEY }));
   return out;
 }
-const around = () => ({ theme: store.getSettings().theme, synced: Boolean(store.getSync()), shows: store.getSettings().showsEnabled });
+const around = () => ({ theme: store.themeNow(), synced: Boolean(store.getSync()), shows: store.getSettings().showsEnabled });
 
 const does = {
   async search({ q }) { return (await find(q)).slice(0, 8).map(slim); },

@@ -11,6 +11,8 @@ const days = Number(args[args.indexOf('--days') + 1]) || 7;
 const UA = 'Kinora-trending/0.2 (https://github.com/MichaelH326/Movie-Tracker)';
 const OUT = 'web/data/trending.json';
 const index = JSON.parse(readFileSync('catalog/enwiki.json', 'utf8'));
+// Films added since the catalog was built (scripts/fresh.mjs), when the same run fetched them.
+if (existsSync('catalog/fresh-enwiki.json')) Object.assign(index, JSON.parse(readFileSync('catalog/fresh-enwiki.json', 'utf8')));
 
 const views = new Map();
 let fetched = 0;

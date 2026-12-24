@@ -5,10 +5,13 @@ const CACHE = 'kinora-v4';
 // The build (scripts/build-site.mjs) points this at the bundled script, and fails if a module is missing from the list.
 const SHELL = [
   './', 'css/app.css', 'manifest.webmanifest', 'fonts/archivo-latin.woff2', 'icons/icon.svg', 'icons/app-192.png', 'icons/apple-touch-icon.png',
-  'js/boot.js', 'js/main.js', 'js/store.js', 'js/api.js', 'js/saved.js', 'js/host.js', 'js/match.js', 'js/seed.js', 'js/ui.js', 'js/covers.js', 'js/backup.js', 'js/importer.js',
-  'js/sync.js', 'js/account.js', 'js/drive.js', 'js/firebase-config.js', 'js/merge.js', 'js/move.js', 'js/qr.js', 'js/views/sync.js', 'js/views/account.js', 'js/views/login.js',
+  'js/boot.js', 'js/main.js', 'js/store.js', 'js/api.js', 'js/saved.js', 'js/host.js', 'js/match.js', 'js/numbers.js', 'js/kinds.js', 'js/similar.js', 'js/seed.js', 'js/ui.js', 'js/covers.js', 'js/pull.js', 'js/hold.js', 'js/install.js', 'js/backup.js', 'js/importer.js',
+  'js/sync.js', 'js/account.js', 'js/drive.js', 'js/firebase-config.js', 'js/merge.js', 'js/move.js', 'js/qr.js', 'js/series.js', 'js/share.js', 'js/polls.js', 'js/views/sync.js', 'js/views/account.js', 'js/views/login.js',
   'js/views/home.js', 'js/views/browse.js', 'js/views/genres.js', 'js/views/search.js', 'js/views/detail.js', 'js/views/library.js',
   'js/views/stats.js', 'js/views/settings.js', 'js/views/top.js', 'js/views/people.js', 'js/views/person.js',
+  'js/views/tonight.js', 'js/views/series.js', 'js/views/poll.js', 'js/views/year.js', 'js/views/shared.js',
+  'js/views/start.js', 'js/views/checklists.js', 'js/views/puzzle.js', 'js/views/match.js', 'js/views/privacy.js', 'js/views/rate.js',
+  'data/checklists.json', 'data/series.json',
 ];
 const MAX_IMAGES = 400;
 const IMAGE_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org', 'static.tvmaze.com', 'image.tmdb.org'];
@@ -27,8 +30,12 @@ const isPage = (path) => path === './';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(SHELL.map(async (path) => {
-    const res = await fetch(path, { cache: 'reload' }).catch(() => null);
-    if (res && await isReal(res, isPage(path))) return c.put(path, res);
+    // The visit that installs this has just downloaded most of these, so the browser's copy will do if it's a good one.
+    // Each request saved counts: the free host allows a limited number a day.
+    for (const cache of ['default', 'reload']) {
+      const res = await fetch(path, { cache }).catch(() => null);
+      if (res && await isReal(res, isPage(path))) return c.put(path, res);
+    }
     // Kinora works without an icon, and the host has lost one before. Anything else is tried again on the next visit.
     if (!path.startsWith('icons/')) throw new Error(`${path} didn't arrive`);
   }))).then(() => self.skipWaiting()));

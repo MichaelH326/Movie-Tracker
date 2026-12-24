@@ -1,6 +1,9 @@
-import { subscribe, getSettings, getSync, getDevice, librarySize, updateDevice, backupDue } from './store.js';
-import { h, icon, loading, errorBox, emptyState } from './ui.js';
-import { findByImdb, provider, init as initCatalog } from './api.js';
+import { subscribe, batch, getSettings, getEntries, refreshMedia, getSync, getDevice, librarySize, updateDevice, backupDue, themeNow, libraryDamaged, damagedCopy, today } from './store.js';
+import { h, icon, loading, outline, errorBox, emptyState, toast } from './ui.js';
+import { downloadBackup, saveFile } from './backup.js';
+import './hold.js';
+import './install.js';
+import { findByImdb, provider, titles, init as initCatalog } from './api.js';
 import { arriveOnHttps, leaveHttp } from './move.js';
 import { startSync, readCode, setInvitation, syncStatus, onSyncStatus } from './sync.js';
 import { initial } from './views/account.js';
@@ -16,21 +19,49 @@ import personView from './views/person.js';
 import peopleView from './views/people.js';
 import login from './views/login.js';
 import { accountsHere, arriveFromGoogle } from './account.js';
+import tonight from './views/tonight.js';
+import { seriesView, seriesList } from './views/series.js';
+import { newPoll, pollView } from './views/poll.js';
+import yearView from './views/year.js';
+import shared from './views/shared.js';
+import startView from './views/start.js';
+import { checklists, checklistView } from './views/checklists.js';
+import puzzle from './views/puzzle.js';
+import match from './views/match.js';
+import rateView from './views/rate.js';
+import privacy from './views/privacy.js';
 import genresView, { genreView } from './views/genres.js';
 
+const genreName = (part) => { try { return decodeURIComponent(part); } catch { return ''; } }; // a mistyped address
+
+// Address, page, its tab, and for pages that wait for the catalog the name to show meanwhile and how their posters lie.
 const routes = [
   [/^\/?$/, home, 'home'],
-  [/^\/browse$/, browse, 'search'],
-  [/^\/genres$/, genresView, 'search'],
-  [/^\/genre\/([^/]+)$/, genreView, 'search'],
-  [/^\/top$/, topView, 'search'],
-  [/^\/people$/, peopleView, 'search'],
+  [/^\/browse$/, browse, 'search', '', 'grid'],
+  [/^\/genres$/, genresView, 'search', 'Genres'],
+  [/^\/genre\/([^/]+)$/, genreView, 'search', genreName, 'rail'],
+  [/^\/top$/, topView, 'search', 'Top 100'],
+  [/^\/people$/, peopleView, 'search', 'People', 'grid'],
   [/^\/person\/(person:[a-z0-9-]+)$/, personView, 'search'],
   [/^\/search$/, search, 'search'],
   [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, ''],
-  [/^\/list$/, library, 'list'],
+  [/^\/series$/, seriesList, 'search', 'Series'],
+  [/^\/series\/(Q\d+)$/, seriesView, 'search', '', 'grid'],
+  [/^\/tonight$/, tonight, 'home'],
+  [/^\/poll$/, newPoll, 'home'],
+  [/^\/poll\/([0-9A-Z]{8})$/, pollView, 'home'],
+  [/^\/shared$/, shared, '', '', 'grid'],
+  [/^\/start$/, startView, 'list', 'Seen any of these?', 'grid'],
+  [/^\/checklists$/, checklists, 'search', 'Checklists'],
+  [/^\/checklist\/([a-z-]+)$/, checklistView, 'search', '', 'grid'],
+  [/^\/puzzle$/, puzzle, 'home', 'Guess the film'],
+  [/^\/match$/, match, 'list'],
+  [/^\/year\/(\d{4})$/, yearView, 'list'],
+  [/^\/(?:list|library)$/, library, 'list'],
   [/^\/stats$/, stats, 'list'],
   [/^\/settings$/, settings, 'settings'],
+  [/^\/rate$/, rateView, 'list'],
+  [/^\/privacy$/, privacy, 'settings'],
   [/^\/signin$/, login, ''],
   [/^\/imdb\/(tt\d+)$/, async ({ params: [imdb] }) => {
     const media = await findByImdb(imdb);
@@ -42,10 +73,24 @@ const routes = [
 const NAV = [['home', '#/', 'Home'], ['search', '#/search', 'Search'], ['list', '#/list', 'Library']];
 const TAB_ICONS = { home: 'home', search: 'search', list: 'library', settings: 'gear' };
 
+// Films, people and genres also have an address of their own, for search engines and links (api/open.php). The page then
+// arrives with its content in it and says where in the app it belongs. Its address stays until the first tap or key, and
+// from then on everything is after the # as usual. (Changed on arrival, search engines would take it for Home.)
+const served = document.querySelector('meta[name="kinora-page"]')?.content || '';
+let landed = Boolean(served) && !location.hash;
+if (served) {
+  const settle = () => {
+    for (const type of ['pointerdown', 'keydown', 'click']) removeEventListener(type, settle, true);
+    history.replaceState(history.state, '', `/${location.hash || `#${served}`}`);
+  };
+  for (const type of ['pointerdown', 'keydown', 'click']) addEventListener(type, settle, true);
+}
+
 function parseHash() {
-  const raw = location.hash.replace(/^#/, '') || '/';
+  const raw = location.hash.replace(/^#/, '') || served || '/';
   const [path, qs = ''] = raw.split('?');
-  return { path, query: Object.fromEntries(new URLSearchParams(qs)) };
+  // Some apps write the colon in "movie:Q25188" as %3A when a link is passed on.
+  return { path: path.replace(/%3A/gi, ':'), query: Object.fromEntries(new URLSearchParams(qs)) };
 }
 
 const app = document.getElementById('app');
@@ -69,13 +114,14 @@ function shell() {
     const searching = location.hash.startsWith('#/search');
     if (!q && !searching) return;
     const target = q ? `#/search?q=${encodeURIComponent(q)}` : '#/search';
-    if (location.hash === target) return; // only whitespace changed: nothing new to search
+    if (searching && q === (parseHash().query.q || '').trim()) return; // only whitespace changed: nothing new to search
     if (searching) history.replaceState(null, '', target), render();
     else location.hash = target;
   }
 
   const nav = h('nav.nav', { 'aria-label': 'Main', onclick: scrollTopOnActiveTab }, NAV.map(([key, href, label]) => (navEls[key] = h('a', { href }, label))));
   main = h('main.main', { id: 'main', tabIndex: -1 });
+  if (landed) main.append(...app.querySelector('main').childNodes); // stays up until the app has drawn the same page
   app.replaceChildren(
     h('a.skip', { href: '#main', onclick: (e) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
     h('header.topbar',
@@ -133,7 +179,7 @@ const newKey = () => Math.random().toString(36).slice(2, 10);
 let entryKey = history.state?.k || newKey();
 if (!history.state?.k) history.replaceState({ ...(history.state || {}), k: entryKey }, '');
 function capturePlace() {
-  return { y: window.scrollY, rails: [...document.querySelectorAll('.rail-track')].map((t) => t.scrollLeft) };
+  return { y: window.scrollY, rails: [...document.querySelectorAll('.rail-track, .row-scroll')].map((t) => t.scrollLeft) };
 }
 /**
  * A library change redraws the page under the person's finger. Remember where each row was scrolled sideways, and put
@@ -146,7 +192,7 @@ let touchedRow = '';
 document.addEventListener('pointerdown', (e) => { const row = e.target.closest?.(ROWS); if (row) touchedRow = rowKey(row); }, true);
 function holdPlace() {
   const rows = () => new Map([...main.querySelectorAll(ROWS)].map((el) => [rowKey(el), el]));
-  const track = (el) => el.querySelector('.rail-track');
+  const track = (el) => el.querySelector('.rail-track, .row-scroll');
   const before = [...rows()].map(([key, el]) => ({ key, x: track(el)?.scrollLeft || 0, box: el.getBoundingClientRect() }));
   return () => {
     const now = rows();
@@ -173,8 +219,9 @@ function scrollTopOnActiveTab(e) {
 
 function applySettings() {
   const s = getSettings();
-  document.documentElement.dataset.theme = s.theme;
-  document.querySelector('meta[name="theme-color"]').content = s.theme === 'light' ? '#ffffff' : '#0e0e10'; // the bars around the page
+  const theme = themeNow();
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#ffffff' : '#0e0e10'; // the bars around the page
   try { localStorage.setItem('kinora:theme', s.theme); } catch { /* boot.js then starts dark */ }
   document.documentElement.dataset.shows = s.showsEnabled ? 'on' : 'off';
   searchInput.placeholder = matchMedia('(max-width: 520px)').matches ? 'Search' : s.showsEnabled ? 'Search titles and people' : 'Search movies and people';
@@ -200,16 +247,30 @@ function showWho() {
   navEls.settings.title = label;
 }
 
-let shownPath = '';
+/** What surrounds a page: the back button on pages inside, no top bar where the title is the top of the page. */
+function frame(path) {
+  document.body.classList.toggle('signing-in', path === '/signin');
+  document.body.classList.toggle('deep', !TOP_LEVEL.has(path) && path !== '/search');
+  document.body.classList.toggle('no-bar', path === '/list' || path === '/settings');
+}
+
+async function notFound() {
+  return h('div.page', h('header.page-head', h('h1', 'Page not found')), emptyState('The link may be old or mistyped.', h('a.btn-ghost', { href: '#/' }, 'Go to Home')));
+}
+
+let shownPath = '', arriving = null; // arriving: where to scroll on the page that's still on its way
 async function render({ keepScroll = false, restore = null } = {}) {
   const token = ++renderToken;
   const { path, query } = parseHash();
+  // A library change while the next page is still loading draws that page, which has no place to keep yet.
+  if (!keepScroll) arriving = restore;
+  else if (path !== shownPath) { keepScroll = false; restore = arriving; }
   // Overview, Cast and Episodes are parts of one page: switching leaves you where you are, with the tabs in view.
   const samePage = path === shownPath && path.startsWith('/title/');
-  let view = null, params = [], navKey = '';
-  for (const [re, fn, key] of routes) {
+  let view = notFound, params = [], navKey = '', title = '', posters = '';
+  for (const [re, fn, key, name, kind] of routes) {
     const m = path.match(re);
-    if (m) { view = fn; params = m.slice(1); navKey = key; break; }
+    if (m) { view = fn; params = m.slice(1); navKey = key; title = typeof name === 'function' ? name(params[0]) : name; posters = kind; break; }
   }
 
   const mark = (a, on) => { a.classList.toggle('active', on); a.toggleAttribute('aria-current', on); if (on) a.setAttribute('aria-current', 'page'); };
@@ -220,11 +281,23 @@ async function render({ keepScroll = false, restore = null } = {}) {
   if (document.activeElement !== searchInput) searchInput.value = path === '/search' ? query.q || '' : '';
   document.body.classList.toggle('searching', path === '/search' || (document.activeElement === searchInput && document.body.classList.contains('searching')));
 
-  if (!view) { main.replaceChildren(h('div.page', h('header.page-head', h('h1', 'Page not found')), emptyState('The link may be old or mistyped.', h('a.btn-ghost', { href: '#/' }, 'Go to Home')))); return; }
-
   const scrollY = window.scrollY;
   // Only show a spinner when loading is actually slow, so re-renders don't flash.
-  const spin = setTimeout(() => { if (token === renderToken && !keepScroll) main.replaceChildren(loading()); }, 150);
+  // A page that can already show part of itself does that instead (`preview`).
+  let previewed = false;
+  // Pages fade in as you move around, but the first one is simply there. Browsers don't count what starts out invisible as
+  // painted, so with a fade the page had no "largest contentful paint" and speed tests answered with errors (NO_LCP).
+  const opening = !shownPath;
+  const spin = setTimeout(() => {
+    if (token !== renderToken || keepScroll || landed) return;
+    const early = samePage ? null : view.preview?.({ params, query });
+    main.replaceChildren(early || (title || posters ? h('div.page', h('header.page-head', title ? h('h1', title) : h('div.name-outline')), posters === 'rail' ? [outline('rail'), outline('rail')] : posters ? outline() : loading()) : loading()));
+    frame(path); // with the way back in place, a slow page can be left again
+    if (!early || restore) return;
+    previewed = true;
+    if (!opening) early.classList.add('view-enter');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, 150);
   let node;
   try {
     node = await view({ params, query });
@@ -234,13 +307,15 @@ async function render({ keepScroll = false, restore = null } = {}) {
   }
   clearTimeout(spin);
   if (token !== renderToken) return;
-  if (!keepScroll && !restore && !samePage && node instanceof Element) node.classList.add('view-enter');
+  if (!opening && !keepScroll && !restore && !samePage && !landed && !previewed && node instanceof Element) node.classList.add('view-enter');
   // An update in place keeps keyboard focus on the control that caused it.
   const focusKey = keepScroll && main.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
   const settle = keepScroll ? holdPlace() : null;
   main.replaceChildren(node);
   const name = path === '/' ? '' : main.querySelector('h1')?.textContent;
-  document.title = name ? `${name} · Kinora` : 'Kinora';
+  // A landing page keeps the fuller title it came with for as long as it keeps its address: search engines read it.
+  if (!served || location.hash) document.title = name ? `${name} · Kinora` : 'Kinora: keep track of the films you watch';
+  landed = false;
   // The link that brought you here is gone, so screen readers and the keyboard continue from the new page's start.
   if (shownPath && shownPath !== path && document.activeElement === document.body) main.focus({ preventScroll: true });
   shownPath = path;
@@ -249,14 +324,12 @@ async function render({ keepScroll = false, restore = null } = {}) {
     el?.focus({ preventScroll: true });
     if (el?.matches('input[type=search]')) el.setSelectionRange(el.value.length, el.value.length);
   }
-  document.body.classList.toggle('signing-in', path === '/signin');
-  document.body.classList.toggle('deep', !TOP_LEVEL.has(path) && path !== '/search');
-  document.body.classList.toggle('no-bar', path === '/list' || path === '/settings'); // on phones their title is the top of the page
+  frame(path);
   if (restore) {
     window.scrollTo({ top: restore.y, behavior: 'instant' });
-    document.querySelectorAll('.rail-track').forEach((t, i) => { if (restore.rails[i]) t.scrollLeft = restore.rails[i]; });
+    document.querySelectorAll('.rail-track, .row-scroll').forEach((t, i) => { if (restore.rails[i]) t.scrollLeft = restore.rails[i]; });
   } else {
-    window.scrollTo({ top: keepScroll || samePage ? scrollY : 0, behavior: 'instant' });
+    window.scrollTo({ top: previewed ? window.scrollY : keepScroll || samePage ? scrollY : 0, behavior: 'instant' });
     if (!keepScroll && query.at) document.getElementById(query.at)?.scrollIntoView({ behavior: 'instant' }); // a link to one part of a page
   }
   settle?.();
@@ -289,7 +362,8 @@ shell();
 applySettings();
 showWho();
 onSyncStatus(showWho);
-const slowStart = setTimeout(() => main.replaceChildren(loading()), 150);
+document.documentElement.dataset.app = 'on'; // boot.js: it has arrived
+const slowStart = setTimeout(() => { if (!landed) main.replaceChildren(loading()); }, 150);
 await initCatalog();
 clearTimeout(slowStart);
 let catalogKey = catalogSettingsKey();
@@ -321,6 +395,30 @@ subscribe(debounce(async () => {
 }, 30));
 render();
 startSync();
+setTimeout(catchUp, 4000); // the page they came for goes first
+
+/** Once a day, what's still to watch gets the catalog's news: a poster, another date, new episodes. So does what's saved without a poster. */
+async function catchUp() {
+  if (provider() !== 'kinora' || getDevice().caughtUp === today()) return;
+  const open = getEntries().filter((e) => (e.status !== 'completed' && e.status !== 'dropped') || !e.media.poster).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 240);
+  const news = await titles(open.map((e) => e.id)).catch(() => null);
+  if (!news) return;
+  batch(() => { updateDevice({ caughtUp: today() }); refreshMedia(news); });
+}
+
+// A film in the library keeps the poster's address from the day it was added. When that one is gone, the catalog may have another.
+const askedAgain = new Set();
+let withoutPoster = [];
+window.addEventListener('kinora:no-poster', ({ detail: id }) => {
+  if (provider() !== 'kinora' || askedAgain.has(id) || !getEntries().some((e) => e.id === id)) return;
+  askedAgain.add(id);
+  if (withoutPoster.push(id) > 1) return;
+  setTimeout(async () => {
+    const ids = withoutPoster.splice(0);
+    const news = await titles(ids).catch(() => null);
+    if (news) batch(() => refreshMedia(news));
+  }, 1000);
+});
 
 // After an error: from its button, or by itself once the phone is back online.
 async function retry() {
@@ -329,11 +427,24 @@ async function retry() {
 }
 window.addEventListener('kinora:retry', retry);
 window.addEventListener('kinora:redraw', () => render({ keepScroll: true }));
+// Left open overnight: today's puzzle, what's out and "on this day" have changed.
+let drawnOn = today();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || drawnOn === today()) return;
+  drawnOn = today();
+  if (!document.querySelector('dialog[open], .picker') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) render({ keepScroll: true });
+});
 window.addEventListener('pageshow', (e) => { if (e.persisted) render({ keepScroll: true }); }); // Back from Google's page: its button works again
-window.addEventListener('online', () => { if (main.querySelector('.error-box')) retry(); });
+window.addEventListener('online', () => { if (main.querySelector('.error-box, .film-rest, .from-library, .no-ideas')) retry(); });
 
 // iPhones only show the pressed look of buttons and cards on pages that listen for touches.
 document.addEventListener('touchstart', () => {}, { passive: true });
+
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', applySettings); // the device went dark or light
+
+// Nothing is lost without a word: the browser refused to save, or what it had saved can't be read.
+window.addEventListener('kinora:unsaved', () => setTimeout(() => toast('This browser is out of space, so your last change will be gone when you close Kinora.', { action: 'Download backup', onAction: downloadBackup, about: 'unsaved', stay: 20000 }))); // after the change's own message, which clears the others
+if (libraryDamaged() && damagedCopy()) toast('Your saved library couldn’t be read, so Kinora started a new one. The old one is kept.', { action: 'Download it', onAction: () => saveFile('kinora-unreadable.json', damagedCopy()), about: 'damaged', stay: 30000 });
 
 window.addEventListener('kinora:search', openSearch); // “Add a movie” on Home
 
@@ -342,8 +453,30 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     searchInput.focus();
   }
+  // Down from the search field goes through the results, and up from the first one goes back to it.
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.altKey && !document.querySelector('.picker, dialog[open]')) {
+    const stops = [searchInput, ...main.querySelectorAll('.result-link')], at = stops.indexOf(document.activeElement);
+    const next = at < 0 ? null : stops[at + (e.key === 'ArrowDown' ? 1 : -1)];
+    if (!next) return;
+    e.preventDefault();
+    next.focus({ preventScroll: next === searchInput });
+  }
 });
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && location.hostname !== 'localhost') {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  const { serviceWorker } = navigator;
+  const registered = serviceWorker.register(served ? '/sw.js' : './sw.js').catch(() => null);
+  // On a phone's home screen Kinora can stay open for days, and would go on running the version it was opened with. So it
+  // looks for a new one when someone comes back to it, and moves to it the next time they do. Never while they're in the
+  // middle of something that a reload would lose.
+  let controlled = Boolean(serviceWorker.controller), updated = false, leftAt = 0;
+  serviceWorker.addEventListener('controllerchange', () => { updated ||= controlled; controlled = true; });
+  const busy = () => document.querySelector('dialog[open], .rate-prompt, .picker, .toast-action') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)
+    || /^\/(signin|settings|start|poll|puzzle)/.test(parseHash().path);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { leftAt = Date.now(); return; }
+    const away = Date.now() - leftAt;
+    if (updated && away > 60e3 && navigator.onLine !== false && !busy()) location.reload();
+    else if (away > 30 * 60e3) registered.then((r) => r?.update()).catch(() => {});
+  });
 }

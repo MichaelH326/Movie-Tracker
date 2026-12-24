@@ -1,0 +1,25 @@
+// What Kinora keeps, where, and how to get rid of it, in plain words. Change it together with whatever it describes:
+// store.js and sync.js (the library), account.js (sign-in), polls.js (polls), api.js (pictures and the catalog).
+import { h } from '../ui.js';
+import { accountsHere } from '../account.js';
+
+const CONTACT = 'contact.kinoraapp@gmail.com';
+const part = (title, ...text) => h('section', h('h2', title), text.filter(Boolean).map((t) => h('p', t)));
+
+export default async function privacy() {
+  const accounts = accountsHere();
+  return h('div.page.prose', h('header.page-head', h('h1', 'Privacy')),
+    h('p', 'Kinora is for keeping track of films. It has no ads, no visitor tracking and nothing for sale, and you can use it without an account.'),
+    part('Your library', 'The films you add, with your ratings, dates and notes, are saved in your browser on your own device. Without an account or a sync code, they stay there.'),
+    accounts && part('With an account', 'Signing in uses Google’s Firebase, which keeps your email address, and your name if you continue with Google. Your password never reaches Kinora’s own server.',
+      'A copy of your library is then saved on Kinora’s server, so your other devices can show it. It’s stored under a code made from your account, without your name or email. It isn’t encrypted there, so keep anything truly secret out of your notes.'),
+    part('With a sync code', 'The same copy is saved under your code instead. Anyone who has the code can open and change that library.'),
+    part('Polls and links', 'Votes are anonymous: a poll shows only totals. So you can change your vote later, your device sends a random number that says nothing about you. Polls are deleted after 60 days.',
+      'A film, list or taste match you share is in the link itself. Whoever has the link can see it.'),
+    part('Other companies', 'Posters, photos and episode names come straight from Wikimedia and TVmaze, so they see your internet address, as any website does. A trailer comes from YouTube, and only once you press Trailer. The company that hosts Kinora sets a cookie to tell browsers from bots, and may keep ordinary visit logs.',
+      accounts && 'If you save a backup to Google Drive, Kinora can only see the file it made there.'),
+    h('section', h('h2', 'Deleting everything'),
+      h('p', accounts ? 'Manage account, in Settings, deletes your account and the library saved with it. ' : '', 'Clear library, under Backup in Settings, empties this browser. ', 'Before that, you can download everything as one file.'),
+      h('p', h('a.btn-ghost', { href: '#/settings' }, 'Open Settings'))),
+    h('section', h('h2', 'Questions'), h('p', 'Write to ', h('a.link', { href: `mailto:${CONTACT}` }, CONTACT), '.')));
+}

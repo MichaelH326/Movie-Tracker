@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 // People: actors, directors, creators and crew, with their own pages.
 // buildPeople() derives everyone from the catalog itself (cast lists, directors, creators, staff), so it needs
 // no network and can be re-run after any ingest. Enrichment (photos, dates, bios) comes from scripts/ingest/people.mjs.
@@ -9,7 +11,14 @@ const ROLE_GROUP = {
 };
 export const groupOf = (role) => ROLE_GROUP[role] || 'Crew';
 
-export const personId = (name) => 'person:' + name.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+// What someone is known as. Directing a film is a year's work and producing one may be a phone call, so counted alike
+// Spielberg is a producer, Kurosawa a writer and Tarantino an actor. Much more, and Bruce Lee is a director. (web/js/api.js has the same.)
+const WEIGHT = { Directing: 2.5, Production: 0.5 };
+const weight = ([group, n]) => n * (WEIGHT[group] || 1);
+export const departmentOf = (roles) => roles.reduce((a, b) => (weight(b) > weight(a) ? b : a))[0];
+
+/** `who`: the title's extra.who, for people who share their name with someone better known (scripts/ingest/namesakes.mjs). */
+export const personId = (name, who) => who?.[name] || 'person:' + name.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
   .replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export const PEOPLE_SCHEMA = `
@@ -44,15 +53,57 @@ CREATE INDEX IF NOT EXISTS credits_title ON credits(title_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS people_fts USING fts5(id UNINDEXED, name, tokenize = 'unicode61 remove_diacritics 2');
 `;
 
+/** "Komaram Bheem, a Gond tribal leader who …" → "Komaram Bheem": the rest is the plot, and often how it ends. */
+export const characterName = (text = '') => {
+  const name = text.replace(/\[\d+\]/g, '').trim();
+  const told = name.length > 60 || (name.length > 40 && /[,;] ([a-z]|.*['’]s )/.test(name)); // but "Georgiana Cavendish, Duchess of Devonshire" is a name
+  return told ? name.split(/[,;–—]| who | the last /)[0].trim().slice(0, 80) : name;
+};
+
+/** Film sources credit companies as producers, and sometimes in the cast. They're no people: no page, no photo, no search result. Bands stay. */
+export const isCompany = (name = '') => /\b(Television|Pictures|Studios?|Productions?|Entertainment|Films?|Film4|Animation|Cine Vision|Film Festival)\b/.test(name)
+  || /^(Netflix|HBO|BBC|TF1|NBC|CBS|ITV|Televisión Española|Roc-A-Fella Records|The (Walt Disney|Jim Henson) Company|Percept Picture Company|The Cannon Group|SHOWBOX Co\., Ltd\.)$/.test(name);
+
+// Two people under one name have no page of their own to go to.
+const DUOS = { 'Coen brothers': ['Joel Coen', 'Ethan Coen'], 'the Wachowskis': ['Lana Wachowski', 'Lilly Wachowski'], 'Russo brothers': ['Anthony Russo', 'Joe Russo'], 'Sherman Brothers': ['Robert B. Sherman', 'Richard M. Sherman'],
+  'The Hageman Brothers': ['Dan Hageman', 'Kevin Hageman'], 'Hughes brothers': ['Albert Hughes', 'Allen Hughes'], 'Safdie brothers': ['Josh Safdie', 'Benny Safdie'], 'Dardenne brothers': ['Jean-Pierre Dardenne', 'Luc Dardenne'],
+  'Pang brothers': ['Oxide Pang Chun', 'Danny Pang Phat'], 'Thomas brothers': ['Jim Thomas', 'John Thomas'], 'The Duffer Brothers': ['Matt Duffer', 'Ross Duffer'] };
+/** "Phil Lord and Christopher Miller" and "Paolo and Vittorio Taviani" are two people each. "Huey Lewis and the News" is a band. */
+export function each(name) {
+  if (DUOS[name]) return DUOS[name];
+  const two = /^(\p{Lu}\S*(?: \S+)*) and (\p{Lu}\S* \S.*)$/u.exec(name || '');
+  if (!two || /^(The|A) /.test(two[2])) return [name];
+  if (two[1].includes(' ')) return [two[1], two[2]];
+  return [`${two[1]} ${two[2].slice(two[2].indexOf(' ') + 1)}`, two[2]];
+}
+const wrong = (name) => isCompany(name) || each(name).length > 1;
+
 /** Rebuild people and credits from the catalog. Enrichment fields of existing people are kept. */
 export function buildPeople(db) {
   db.exec(PEOPLE_SCHEMA);
+  // Names are divided by commas, so "George Tillman, Jr." would be two people.
+  for (const jr of ['Jr.', 'Sr.']) db.prepare("UPDATE titles SET director = REPLACE(director, ', ' || ?1, ' ' || ?1) WHERE director LIKE '%, ' || ?1 || '%'").run(jr);
+  const recast = db.prepare('UPDATE titles SET cast_json = ? WHERE id = ?');
+  for (const { id, cast_json } of db.prepare("SELECT id, cast_json FROM titles WHERE type = 'movie' AND cast_json LIKE '%\"character\"%'").all()) {
+    const tidy = JSON.stringify(JSON.parse(cast_json).map((c) => (c.character ? { ...c, character: characterName(c.character) } : c)));
+    if (tidy !== cast_json) recast.run(tidy, id);
+  }
+  const recredit = db.prepare('UPDATE titles SET cast_json = ?, director = ?, extra = ? WHERE id = ?');
+  for (const t of db.prepare('SELECT id, cast_json, director, extra FROM titles').all()) {
+    const cast = JSON.parse(t.cast_json || '[]'), directors = (t.director || '').split(', '), extra = t.extra ? JSON.parse(t.extra) : {};
+    if (![...cast, ...(extra.staff || [])].some((p) => wrong(p.name)) && !directors.some(wrong)) continue;
+    const people = (list) => list.flatMap((p) => (isCompany(p.name) ? [] : each(p.name).map((name) => ({ ...p, name }))))
+      .filter((p, i, all) => all.findIndex((o) => o.name === p.name && o.role === p.role && o.character === p.character) === i);
+    if (extra.staff) extra.staff = people(extra.staff);
+    recredit.run(JSON.stringify(people(cast)), [...new Set(directors.filter((d) => !isCompany(d)).flatMap(each))].join(', '), t.extra ? JSON.stringify(extra) : t.extra, t.id);
+  }
+
   const people = new Map(); // id -> { name, score, credits, roles: Map, photo }
   const credits = [];
-  const add = (name, titleId, role, character, ord, popularity, photo) => {
+  const add = (who, name, titleId, role, character, ord, popularity, photo) => {
     name = (name || '').trim();
     if (!name || name.length > 80) return;
-    const id = personId(name);
+    const id = personId(name, who);
     if (id === 'person:') return;
     const p = people.get(id) || { name, score: 0, credits: 0, roles: new Map(), photo: '' };
     // Leads of popular titles count most; a long tail of small parts still adds up.
@@ -67,10 +118,10 @@ export function buildPeople(db) {
 
   for (const t of db.prepare('SELECT id, type, popularity, cast_json, director, extra FROM titles').iterate()) {
     const cast = JSON.parse(t.cast_json || '[]');
-    cast.forEach((c, i) => add(c.name, t.id, c.voice ? 'Voice' : 'Actor', c.character, i, t.popularity, c.photo));
-    for (const name of (t.director || '').split(', ')) add(name, t.id, t.type === 'tv' ? 'Creator' : 'Director', null, 0, t.popularity);
-    const extra = t.extra ? JSON.parse(t.extra) : {};
-    (extra.staff || []).forEach((s, i) => add(s.name, t.id, s.role, null, i, t.popularity * 0.6));
+    const extra = t.extra ? JSON.parse(t.extra) : {}, { who } = extra;
+    cast.forEach((c, i) => add(who, c.name, t.id, c.voice ? 'Voice' : 'Actor', c.character, i, t.popularity, c.photo));
+    for (const name of (t.director || '').split(', ')) add(who, name, t.id, t.type === 'tv' ? 'Creator' : 'Director', null, 0, t.popularity);
+    (extra.staff || []).forEach((s, i) => add(who, s.name, t.id, s.role, null, i, t.popularity * 0.6));
   }
 
   db.exec('BEGIN');
@@ -82,7 +133,7 @@ export function buildPeople(db) {
       ON CONFLICT(id) DO UPDATE SET name = excluded.name, department = excluded.department, score = excluded.score,
         credits = excluded.credits, photo = COALESCE(people.photo, excluded.photo)`);
     for (const [id, p] of people) {
-      const department = [...p.roles].sort((a, b) => b[1] - a[1])[0][0];
+      const department = departmentOf([...p.roles]);
       up.run(id, p.name, department, Math.round(p.score * 10) / 10, p.credits, p.photo || null);
     }
     // People no longer credited anywhere.
@@ -113,10 +164,14 @@ export function popularPeople(db, { department = '', page = 1, size = 30 } = {})
   return { items: rows.map(personCard), page: p, totalPages: Math.max(1, Math.ceil(total / size)), total };
 }
 
+const MOVED = JSON.parse(readFileSync(new URL('../web/api/moved-people.json', import.meta.url), 'utf8'));
 /** Everything for a person page; titles come back through toMedia so cards render as usual. */
 export function personDetail(db, id, toMedia) {
   const p = db.prepare('SELECT * FROM people WHERE id = ?').get(id);
-  if (!p) return null;
+  if (!p) { // someone whose name is spelled another way now, so old links and people followed keep working
+    const to = MOVED[id.slice(7)];
+    return to ? personDetail(db, `person:${to}`, toMedia) : null;
+  }
   const rows = db.prepare(`SELECT c.role, c.character, c.ord, t.* FROM credits c JOIN titles t ON t.id = c.title_id
     WHERE c.person_id = ? ORDER BY t.date DESC`).all(id);
   const credits = rows.map((r) => ({ role: r.role, group: groupOf(r.role), character: r.character || '', billing: r.ord, media: toMedia(r) }));
