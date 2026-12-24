@@ -45,7 +45,9 @@ body { margin: 0; background: var(--bg); color: var(--text); font: var(--t-m)/1.
    right side on a computer. Both stay put while the page scrolls, so they are drawn once. Only the site has them, not the extension. */
 :root { --wall: 0.74; --clear: 47%; --thick: 96%; --tile: 820px; --lean: perspective(80vmax) rotateX(26deg) rotateY(-18deg) rotate(-13deg) scale(1.2); }
 [data-theme='light'] { --wall: 0.48; --clear: 52%; --thick: 97%; }
-body[data-wall] { --muted: #cdcdd4; --surface-3: #5c5c64; --raised: color-mix(in srgb, var(--heading) 9%, transparent); --glass: color-mix(in srgb, var(--bg) 80%, transparent); }
+body[data-wall] {
+  --thin: color-mix(in srgb, var(--bg) var(--clear), transparent); --solid: color-mix(in srgb, var(--bg) var(--thick), transparent);
+  --muted: #cdcdd4; --surface-3: #5c5c64; --raised: color-mix(in srgb, var(--heading) 9%, transparent); --glass: color-mix(in srgb, var(--bg) 80%, transparent); }
 [data-theme='light'] body[data-wall] { --raised: color-mix(in srgb, var(--heading) 7%, transparent); --muted: #57575f; --surface-3: #cfcfd5; }
 body[data-wall]::before { /* its spare edges stay off the screen; softer whites, because they're what makes words hard to read */
   content: ''; position: fixed; inset: -30vmax; z-index: -2; background: url('../icons/wall.webp') center / var(--tile) auto; opacity: var(--wall);
@@ -54,7 +56,6 @@ body[data-wall]::before { /* its spare edges stay off the screen; softer whites,
 [data-theme='light'] body[data-wall]::before { filter: blur(1px); }
 body[data-wall]::after {
   content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  --thin: color-mix(in srgb, var(--bg) var(--clear), transparent); --solid: color-mix(in srgb, var(--bg) var(--thick), transparent);
   background: linear-gradient(192deg, var(--thin) 10%, var(--solid) 56%);
 }
 body[data-wall] :is(.topbar, .tabbar, .stick) { background: var(--glass); backdrop-filter: blur(24px) saturate(1.6); }
@@ -63,6 +64,16 @@ body[data-wall] .topbar { box-shadow: 0 1px 0 var(--line); }
   :root { --tile: 1050px; }
   body[data-wall]::after { background: linear-gradient(0deg, color-mix(in srgb, var(--bg) 60%, transparent), transparent 26%), linear-gradient(100deg, var(--solid) 36%, color-mix(in srgb, var(--thin), var(--solid)) 64%, var(--thin)); }
 }
+/* Home: the carousel and every other row have a calm ground from edge to edge, and the posters come up between them. */
+body[data-wall]:has(.home)::after { background: var(--thin); }
+body[data-wall] .home :is(.next, .none-next, .welcome, .band) { position: relative; z-index: 0; }
+body[data-wall] .home :is(.next, .none-next, .welcome, .band)::before {
+  content: ''; position: absolute; top: calc(-1 * var(--topbar) - var(--s6)); bottom: calc(-0.75 * var(--section)); left: 50%; z-index: -1; width: 100vw; translate: -50%;
+  background: linear-gradient(var(--bg) calc(100% - 200px), transparent); pointer-events: none;
+}
+body[data-wall] .home .more { color: var(--heading); }
+body[data-wall] .home .band { background: none; box-shadow: none; clip-path: none; }
+body[data-wall] .home .band::before { top: -28px; bottom: -28px; --ground: color-mix(in srgb, var(--surface-2) 84%, transparent); background: linear-gradient(transparent, var(--ground) 72px calc(100% - 72px), transparent); }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   body[data-wall]:is(*, .signing-in)::before { display: none; }
   body[data-wall] { --glass: var(--bg); }
