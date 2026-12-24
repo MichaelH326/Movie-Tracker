@@ -1,7 +1,7 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
 import { getEntry, getSettings, updateSettings, saveEntry, refreshMedia, statusLabel, caughtUp, episodesOut, today } from '../store.js';
-import { h, icon, sideways, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, episodeName, allSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, byHand, formatScore, drawnBefore, restOutline, textOutline, outline, emptyState } from '../ui.js';
+import { h, icon, sideways, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, episodeName, allSeen, timeLeft, goOn, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, byHand, formatScore, drawnBefore, restOutline, textOutline, outline, emptyState } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
 import { isFresh } from '../motion.js';
 import { seriesOf } from '../series.js';
@@ -118,10 +118,14 @@ function entryBar(media) {
   let steps;
   if (!entry) steps = [button('btn', 'plus', statusLabel('planning', media.type), set('planning')), !unreleased(media) && (isTv ? start('btn-ghost') : watched('btn-ghost'))];
   else if (entry.status === 'planning') steps = [unreleased(media) ? calendarLink(media) || planned(media) : isTv ? start('btn') : watched('btn')];
+  else if (entry.status === 'paused' && goOn(entry)) steps = [goOn(entry, 'btn', set('watching'))];
   else if (entry.status === 'paused' || (isTv && entry.status === 'completed' && episodesOut(media) > entry.progress)) steps = [button('btn', 'play', 'Carry on watching', set('watching'))]; // finished, and then a new season came
   else if (entry.status === 'completed' || caughtUp(entry)) steps = [entry.score ? h('button.btn-ghost.rated', { type: 'button', 'aria-label': `Your rating: ${formatScore(entry.score)}. Change it`, onclick: () => ratePrompt(media) }, icon('star'), formatScore(entry.score))
     : button('btn', 'star', 'Rate', () => ratePrompt(media))];
-  else if (entry.status === 'watching') steps = [isTv ? plusOne(entry) : watched('btn')];
+  else if (entry.status === 'watching') {
+    const link = goOn(entry); // the page they were watching it on, from the browser extension
+    steps = link ? [link, isTv ? plusOne(entry, 'btn-ghost') : watched('btn-ghost')] : [isTv ? plusOne(entry) : watched('btn')];
+  }
   else steps = [planned(media)];
   steps = steps.filter(Boolean);
   steps[0].dataset.focusKey = 'entry-step'; // a change redraws the page, and the keyboard stays where it was
@@ -144,6 +148,7 @@ function calendarLink(m) {
 /** What you've logged beyond the score: when you watched it, how often, and your notes. Opens the editor. */
 function logLine(media, entry) {
   const facts = [
+    timeLeft(entry),
     entry.status === 'paused' && statusLabel('paused', media.type),
     entry.status === 'completed' && entry.finishedAt ? `${statusLabel('completed', media.type)} ${fmtDate(entry.finishedAt)}`
       : entry.status !== 'planning' && entry.startedAt && `Started ${fmtDate(entry.startedAt)}`,

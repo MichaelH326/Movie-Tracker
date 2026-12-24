@@ -1,0 +1,34 @@
+/* The question about what's playing: the card over a page, and the top of the popup. Colors and controls are app.css's. */
+.card-page { --raised: var(--surface-3); background: var(--overlay); overflow: hidden; font-size: var(--t-s); }
+.card-page #card > * { padding: var(--s4); }
+.a-head { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin-bottom: var(--s3); }
+.a-head h1 { font-size: var(--t-l); }
+.a-head .icon-btn { width: 32px; height: 32px; margin: -4px -6px -4px 0; }
+.a-film { display: flex; align-items: center; gap: var(--s3); min-width: 0; text-align: left; }
+.a-film .poster { flex: none; width: 44px; }
+.a-names { display: grid; gap: 2px; min-width: 0; }
+.a-names strong { color: var(--heading); font-size: var(--t-m); line-height: 1.25; overflow-wrap: anywhere; }
+.a-episode { display: flex; gap: var(--s3); margin-top: var(--s3); }
+.a-number { flex: 1; display: grid; gap: var(--s1); color: var(--muted); font-size: var(--t-xs); }
+.a-number input { width: 100%; height: 40px; }
+.a-actions { display: flex; gap: var(--s2); margin-top: var(--s4); }
+.a-actions button { flex: 1; height: 42px; padding: 0 var(--s3); font-size: var(--t-s); }
+.a-quiet { display: flex; justify-content: space-between; margin: var(--s2) calc(-1 * var(--s2)) calc(-1 * var(--s2)); }
+.a-quiet .btn-text { min-height: 32px; font-size: 13px; }
+.a-list { margin: var(--s2) calc(-1 * var(--s2)) 0; padding: 0; list-style: none; }
+.a-list li.muted { padding: var(--s2); }
+.a-pick { display: block; width: 100%; padding: 6px var(--s2); border: 0; border-radius: var(--r-2); background: none; cursor: pointer; }
+.a-pick:hover, .a-pick:focus-visible { background: var(--raised); }
+.a-pick .poster { width: 32px; }
+.a-pick .a-names strong { font-size: var(--t-s); }
+#card input[type='search'], .p-now input[type='search'] { width: 100%; }
+.a-said { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.a-said .btn-text { flex: none; min-height: 36px; color: var(--heading); font-weight: 600; }
+.a-problem { margin: 0; color: var(--danger); }
+.card-page .a-problem { padding-top: 0; }
+.a-bar { height: 4px; margin-top: var(--s3); border-radius: 2px; background: var(--surface-3); overflow: hidden; }
+.a-bar span { display: block; height: 100%; background: var(--heading); }
+.a-rate { margin-top: var(--s4); }
+.a-rate .rate-cells { gap: 3px; }
+.a-rate .rate-cell { min-width: 0; height: 34px; padding: 0; font-size: 13px; }
+.a-others { margin: 10px 0 0; color: var(--muted); }

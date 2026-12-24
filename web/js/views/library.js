@@ -1,7 +1,7 @@
 // Library: your films as posters, in two lists, what to watch and what you've watched, each in the order you like. Finding
 // is behind the first button at the top; the order, filters, the other lists, the row view and sharing are behind the second.
 import { getEntries, getSettings, updateSettings, getDevice, updateDevice, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore, caughtUp, episodesOut, seenDay } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, card, scoreBucket, longList, rowsTall, gridTall, emptyState, emptyLibrary, openDialog } from '../ui.js';
+import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, timeLeft, card, scoreBucket, longList, rowsTall, gridTall, emptyState, emptyLibrary, openDialog } from '../ui.js';
 import { shareList } from '../share.js';
 import { norm } from '../match.js';
 
@@ -205,6 +205,6 @@ function yourScore(e) {
 function row(e, ticked) {
   const m = e.media;
   return h('a.tr', { href: titleHref(m) }, poster(m, 'xs'),
-    h('span.cell-title', h('span.t', m.title), h('span.muted.small', m.type === 'tv' && e.status === 'watching' ? episodesSeen(e) : metaLine(m)), e.notes && h('span.note', e.notes)),
+    h('span.cell-title', h('span.t', m.title), h('span.muted.small', timeLeft(e) || (m.type === 'tv' && e.status === 'watching' ? episodesSeen(e) : metaLine(m))), e.notes && h('span.note', e.notes)),
     h('span.row-end', yourScore(e), ticked && e.status === 'completed' && h('span.row-seen', { role: 'img', 'aria-label': 'Watched' }, icon('check'))));
 }

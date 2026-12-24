@@ -2,7 +2,7 @@
 // Kinora catalog API for PHP + MySQL hosting. Same routes and JSON as server/index.mjs:
 //   /api/meta  /api/genres?type=  /api/section/:type/:key  /api/discover/:type  /api/top/:type
 //   /api/search?q=&types=&typos=&page=  /api/title/:id  /api/find/imdb/:tt  /api/people  /api/person/:id  /api/covers?ids=
-//   /api/sync (POST; sync.php)  /api/poll (POST; poll.php)  /api/match (POST; find.php)  /api/calendar/:code  /api/open/… (pages for search engines and shared links; open.php)
+//   /api/sync (POST; sync.php)  /api/poll (POST; poll.php)  /api/match (POST; find.php)  /api/watched (POST; watched.php)  /api/calendar/:code  /api/open/… (pages for search engines and shared links; open.php)
 // .htaccess rewrites /api/<route> to index.php?route=<route>.
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
@@ -18,6 +18,7 @@ try {
   // ---- party polls, and the pages with an address of their own ----
   if ($route === 'poll') { require __DIR__ . '/poll.php'; poll_api(); }
   if (preg_match('#^calendar/([0-9A-HJKMNP-TV-Z]{8})$#D', $route, $m)) { require __DIR__ . '/poll.php'; poll_calendar($m[1]); }
+  if ($route === 'watched') { require __DIR__ . '/watched.php'; watched_api(); } // the browser extension's
   if (str_starts_with($route, 'open/')) { require __DIR__ . '/open.php'; open_link(substr($route, 5)); }
 
   // ---- many titles at once, for imports ----

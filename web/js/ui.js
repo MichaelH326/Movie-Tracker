@@ -2,7 +2,7 @@
 
 import {
   STATUS_ORDER, statusLabel, getEntry, saveEntry, removeEntry, getSettings,
-  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today, episodeAt, caughtUp, goesOn, episodesOut, nextEpisodeOn,
+  SCORE_FORMATS, toDisplayScore, fromDisplayScore, formatScore, bumpProgress, undoable, today, episodeAt, caughtUp, goesOn, episodesOut, nextEpisodeOn, isLink,
 } from './store.js';
 import { attachCover } from './covers.js';
 import { pullToClose } from './pull.js';
@@ -270,19 +270,35 @@ export function metaLine(media) {
   return bits.join(' ⋅ ');
 }
 
+/** Where someone stopped in what they're watching: "S1 E3, 24m left", or '' when that isn't known. */
+export function timeLeft(entry) {
+  const r = entry?.resume;
+  if (!r?.of || r.at < 60) return '';
+  return `${r.e ? `S${r.s} E${r.e}, ` : ''}${runtime(Math.max(1, Math.round((r.of - r.at) / 60)))} left`;
+}
+
+/** Back to the page where they were watching it, or null when that isn't known. */
+export function goOn(entry, cls = 'btn', then) {
+  if (!isLink(entry?.link) || (entry.status !== 'watching' && entry.status !== 'paused')) return null;
+  const host = new URL(entry.link).host.replace(/^www\./, '');
+  return h(`a.${cls}`, { href: entry.link, target: '_blank', rel: 'noopener noreferrer', title: `On ${host}`, 'aria-label': `Continue ${entry.media.title} on ${host}`, onclick: then }, cls === 'btn' && icon('play'), 'Continue');
+}
+
 export const runtime = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`);
 
 /**
  * A film anywhere but its own page is its poster, and tapping it opens the film. Nothing sits on top of it except a
- * tick on what you've watched and how far you are into a show. `caption` adds a line under it, on Library.
+ * tick on what you've watched and how far you are into what you're watching. `caption` adds a line under it, on Library.
  */
 export function card(media, { caption, ticked = caption === undefined } = {}) {
   const entry = getEntry(media.id);
   const seen = entry?.status === 'completed' && ticked;
   const said = caption?.getAttribute ? caption.getAttribute('aria-label') || caption.textContent : caption; // a rating, a date
+  // How far into it: a show by its episodes, a film by the time, if the browser extension has kept that.
+  const part = entry?.status !== 'watching' ? null : media.type === 'tv' ? (media.episodes ? entry.progress / (episodesOut(entry.media) || 1) : null) : entry.resume ? entry.resume.at / entry.resume.of : null;
   return h('a.card', { href: titleHref(media), 'aria-label': [media.title, media.year, seen && 'watched', said].filter(Boolean).join(', '), title: media.title },
     h('span.card-art', poster(media), seen && h(`span.seen${isFresh(media.id) ? '.fresh' : ''}`, icon('check')),
-      entry && media.type === 'tv' && media.episodes && entry.status === 'watching' ? h('span.card-progress', h('span', { style: { width: `${Math.min(100, (entry.progress / (episodesOut(entry.media) || 1)) * 100)}%` } })) : null),
+      part !== null ? h('span.card-progress', h('span', { style: { width: `${Math.min(100, part * 100)}%` } })) : null),
     caption != null && h('span.card-caption', caption));
 }
 
@@ -633,9 +649,9 @@ export const allSeen = (media) => (goesOn(media) ? 'caught up' : statusLabel('co
 const episodeSaid = (media, n) => episodeName(media, n).replace(/^S(\d+) E(\d+)$/, 'season $1 episode $2');
 
 /** Marks the next episode watched, and says which one that is. */
-export function plusOne(entry) {
+export function plusOne(entry, cls = 'btn') {
   const next = Math.min(entry.progress + 1, episodesOut(entry.media) || Infinity);
-  return h('button.btn', {
+  return h(`button.${cls}`, {
     type: 'button', title: `Mark ${episodeName(entry.media, next)} watched`, 'aria-label': `Mark ${episodeSaid(entry.media, next)} of ${entry.media.title} watched`,
     onclick: (e) => { e.preventDefault(); e.stopPropagation();
       const episodes = episodesOut(entry.media), n = entry.progress + 1;

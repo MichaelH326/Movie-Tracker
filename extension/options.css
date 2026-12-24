@@ -1,0 +1,10 @@
+/* The extension's settings page. Rows and switches are app.css's. */
+.options { max-width: 640px; margin: 0 auto; padding: 48px 20px 80px; }
+.options h1 { margin-bottom: var(--s5); font-size: 28px; }
+.options section { margin-top: 36px; }
+.options section h2 { margin-bottom: var(--s2); font-size: var(--t-l); }
+.options .setting { border-top: 1px solid var(--line); padding: var(--s3) 0; }
+.options .setting select { flex: none; width: 170px; }
+.options .setting .muted { margin-top: 2px; }
+.options .site { overflow-wrap: anywhere; }
+.options .setting[hidden] { display: none; }
