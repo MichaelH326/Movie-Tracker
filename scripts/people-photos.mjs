@@ -3,11 +3,11 @@
 //   node scripts/people-photos.mjs FOUND.json     { "person:name": ["https://…", "credit"], … }; no credit: null
 // Then: npm run build:site and a deploy, which loads the new version of the catalog.
 //
-// How the 29,000 of 2026-12-24 were found, in this order:
+// How the 28,000 of 2026-12-24 were found, in this order:
 //   1. The person's image on Wikidata, for whoever has the same name and is credited on the same film there. Files on
 //      Wikimedia Commons only, with their author and license. No graves, plaques, statues or logos.
 //   2. TVmaze's photo, if the birthday is the same as on Wikidata, or they worked on the same show.
-//   3. The photo in their own article, in one of 15 Wikipedias.
+//   3. The photo in their own article, in one of 15 Wikipedias, if it's under a free license.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';

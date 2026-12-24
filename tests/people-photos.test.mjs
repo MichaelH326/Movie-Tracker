@@ -32,7 +32,7 @@ test("the catalog's photos come from the two hosts the site allows, in sizes the
   const { counts } = JSON.parse(readFileSync('catalog/mysql/manifest.json', 'utf8'));
   assert.equal(people.length, counts.people);
   const shown = people.filter((p) => p.photo);
-  assert.ok(shown.length > 78000, `${shown.length} with a photo`);
+  assert.ok(shown.length > 77000, `${shown.length} with a photo`);
   for (const p of people) {
     assert.notEqual(p.photo_credit, 'none', p.id);
     if (!p.photo) continue;
