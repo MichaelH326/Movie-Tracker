@@ -97,40 +97,87 @@ const whereYouAre = (e) => {
   return next.startsWith('S') ? `Next: ${next}` : episodesSeen(e);
 };
 
-/** Your next films side by side. The one in the middle is large, with its name under it; its own page has the rest. */
+/**
+ * Your next films in a ring: the one in the middle is large, with its name under it, and there is always one before and
+ * one after it. The row repeats the films and stands still in its own middle: once a swipe has come to rest, the posters
+ * that were left behind move over to the other end. Those are far out of sight, so nobody sees the seam.
+ */
 function upNext(list) {
+  const count = list.length;
+  const size = count > 1 ? Math.ceil(60 / count) * count : 1; // about 30 each way, further than a swipe goes
+  const center = size >> 1;
   // A film that has been watched meanwhile is gone from the list, so the one after it takes its place.
   const found = list.findIndex((e) => e.id === place.id);
-  let at = found >= 0 ? found : Math.min(place.at, list.length - 1);
-  const items = list.map((e, i) => h('a.next-art', {
-    href: titleHref(e.media), 'aria-label': e.media.title,
-    onclick: (ev) => { if (i !== at) { ev.preventDefault(); show(i); } }, // one at the side comes to the middle first
-    onfocus: () => { if (i !== at && items[i].matches(':focus-visible')) show(i); },
-  }, poster(e.media, 'lg')));
-  const track = h('div.next-track', items);
+  const first = found >= 0 ? found : Math.min(place.at, count - 1);
+  let at = center;
+  const items = Array.from({ length: size }, (_, i) => {
+    const film = (((first + i - center) % count) + count) % count, m = list[film].media;
+    const el = h('a.next-art', {
+      href: titleHref(m), 'aria-label': m.title,
+      onclick: (ev) => { const i = items.findIndex((x) => x.el === el); if (i !== at) { ev.preventDefault(); show(i); } }, // one at the side comes to the middle first
+    }, poster(m, 'lg'));
+    return { el, film };
+  });
+  const track = h('div.next-track', items.map((x) => x.el));
   const about = h('div.next-about', { 'aria-live': 'polite' });
-  const middle = (el) => el.offsetLeft + el.offsetWidth / 2 - track.clientWidth / 2;
+  const middle = ({ el }) => el.offsetLeft + el.offsetWidth / 2 - track.clientWidth / 2;
   const show = (i, behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') => track.scrollTo({ left: middle(items[i]), behavior });
-  const arrow = (dir, cls, label) => h(`button.icon-btn.ring.next-arrow${cls}`, { type: 'button', 'aria-label': label, onclick: () => show(Math.max(0, Math.min(list.length - 1, at + dir))) }, icon('chevron'));
-  const back = arrow(-1, '.back', 'Previous film'), ahead = arrow(1, '.ahead', 'Next film');
+  const recenter = () => {
+    const off = at - center;
+    if (!off || !track.clientWidth) return;
+    const { el } = items[at], x = el.getBoundingClientRect().left;
+    if (off > 0) {
+      const moved = items.splice(0, off);
+      items.push(...moved);
+      track.append(...moved.map((m) => m.el));
+    } else {
+      const moved = items.splice(off);
+      items.unshift(...moved);
+      track.prepend(...moved.map((m) => m.el));
+    }
+    at = center;
+    track.scrollLeft += el.getBoundingClientRect().left - x; // the same poster stays where it was
+  };
+  const step = (dir) => {
+    if (at < 3 || at > size - 4) recenter(); // many quick presses, without a rest between them
+    show(at + dir);
+  };
+  const arrow = (dir, cls, label) => h(`button.icon-btn.ring.next-arrow${cls}`, { type: 'button', 'aria-label': label, onclick: () => step(dir) }, icon('chevron'));
   const draw = () => {
-    const e = list[at], m = e.media;
-    place = { id: e.id, at };
-    items.forEach((el, i) => el.classList.toggle('on', i === at));
-    back.disabled = at === 0;
-    ahead.disabled = at === list.length - 1;
+    const { film } = items[at], e = list[film], m = e.media;
+    place = { id: e.id, at: film };
+    const focused = track.contains(document.activeElement);
+    // Only the film in the middle can be reached with Tab or a screen reader: a ring of links would have no way out.
+    items.forEach(({ el }, i) => {
+      el.classList.toggle('on', i === at);
+      el.tabIndex = i === at ? 0 : -1;
+      el.setAttribute('aria-hidden', i !== at);
+    });
+    if (focused) items[at].el.focus({ preventScroll: true });
     about.replaceChildren(
       h('h2.title', h('a', { href: titleHref(m) }, m.title)),
       h('p.facts', m.type === 'tv' && e.status === 'watching' ? whereYouAre(e) : metaLine(m)));
   };
-  track.addEventListener('scroll', () => {
-    const near = items.reduce((best, el, i) => (Math.abs(middle(el) - track.scrollLeft) < Math.abs(middle(items[best]) - track.scrollLeft) ? i : best), 0);
-    if (near !== at) { at = near; draw(); }
-  }, { passive: true });
   draw();
-  requestAnimationFrame(() => show(at, 'instant'));
+  // The middle one is in place from the first frame, and stays there when the window changes size.
+  new ResizeObserver(() => { if (track.clientWidth) show(at, 'instant'); }).observe(track);
+  if (count > 1) {
+    let rest, touching = false;
+    const settle = () => { clearTimeout(rest); if (!touching) rest = setTimeout(recenter, 150); }; // not every Safari has scrollend
+    track.addEventListener('scroll', () => {
+      const near = items.reduce((best, x, i) => (Math.abs(middle(x) - track.scrollLeft) < Math.abs(middle(items[best]) - track.scrollLeft) ? i : best), 0);
+      if (near !== at) { at = near; draw(); }
+      settle();
+    }, { passive: true });
+    track.addEventListener('touchstart', () => { touching = true; clearTimeout(rest); }, { passive: true });
+    for (const end of ['touchend', 'touchcancel']) track.addEventListener(end, (ev) => { touching = ev.touches.length > 0; settle(); }, { passive: true });
+    track.addEventListener('keydown', (ev) => {
+      const dir = { ArrowLeft: -1, ArrowRight: 1 }[ev.key];
+      if (dir && !ev.altKey && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); step(dir); }
+    });
+  }
   return h('section.next', { 'aria-label': 'Up next' },
-    h('div.next-stage', track, list.length > 1 && [back, ahead]),
+    h('div.next-stage', track, count > 1 && [arrow(-1, '.back', 'Previous film'), arrow(1, '.ahead', 'Next film')]),
     about);
 }
 
