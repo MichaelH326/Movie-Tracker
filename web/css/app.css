@@ -43,17 +43,22 @@ body { margin: 0; background: var(--bg); color: var(--text); font: var(--t-m)/1.
 /* The poster wall: posters of Top rated films in black and white behind every page, with a sheet of frosted glass between them and the
    page. The glass is as wide as the page, which is the whole screen except on very large ones; there the posters show clearly
    beside it. Both stay put while the page scrolls, so they are drawn once. Only the site has them, not the extension. */
-:root { --wall: 0.34; --frost: 58%; --blur: 4px; }
-[data-theme='light'] { --wall: 0.3; --frost: 68%; }
-body[data-wall] { --raised: color-mix(in srgb, var(--heading) 9%, transparent); --glass: color-mix(in srgb, var(--bg) 72%, transparent); }
-[data-theme='light'] body[data-wall] { --raised: color-mix(in srgb, var(--heading) 7%, transparent); --muted: #5d5d66; }
-body[data-wall]::before { content: ''; position: fixed; inset: 0; z-index: -2; background: url('../icons/wall.webp') center top / 900px auto; opacity: var(--wall); pointer-events: none; }
+:root { --wall: 0.34; --frost: 64%; --blur: 5px; }
+[data-theme='light'] { --wall: 0.3; --frost: 71%; }
+body[data-wall] { --muted: #a9a9b1; --raised: color-mix(in srgb, var(--heading) 9%, transparent); --glass: color-mix(in srgb, var(--bg) 80%, transparent); }
+[data-theme='light'] body[data-wall] { --raised: color-mix(in srgb, var(--heading) 7%, transparent); --muted: #57575f; }
+body[data-wall]::before { /* it leans, so its columns never compete with a page's own rows of posters; the spare edges stay off the screen */
+  content: ''; position: fixed; inset: -30vmax; z-index: -2; background: url('../icons/wall.webp') center / 900px auto; opacity: var(--wall);
+  rotate: -9deg; pointer-events: none;
+}
 body[data-wall]::after {
   content: ''; position: fixed; inset: 0; z-index: -1; width: 100%; max-width: calc(var(--page) + 1px); margin: 0 auto; pointer-events: none;
-  background: color-mix(in srgb, var(--bg) var(--frost), transparent); backdrop-filter: blur(var(--blur));
+  /* thinner at the top, where the words are large, and thicker further down */
+  background: linear-gradient(color-mix(in srgb, var(--bg) var(--frost), transparent), color-mix(in srgb, var(--bg) calc(var(--frost) + 16%), transparent) 85%);
+  backdrop-filter: blur(var(--blur));
 }
-body[data-wall] :is(.topbar, .tabbar, .stick) { background: var(--glass); backdrop-filter: blur(20px) saturate(1.6); }
-@media (min-width: 900px) { :root { --blur: 6px; } }
+body[data-wall] :is(.topbar, .tabbar, .stick) { background: var(--glass); backdrop-filter: blur(24px) saturate(1.6); }
+body[data-wall] .topbar { box-shadow: 0 1px 0 var(--line); }
 @media (min-width: 1921px) {
   body[data-wall]::after { box-shadow: 0 0 0 1px var(--line), 0 0 60px rgb(0 0 0 / 0.25); }
   body[data-wall] .home .band { clip-path: inset(0 calc(-1 * var(--gutter))); } /* its ground ends where the glass does */
@@ -82,7 +87,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .link { color: var(--heading); font-weight: 500; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 4px; }
 button.link { padding: 0; border: 0; background: none; cursor: pointer; }
 .container { width: 100%; max-width: var(--page); margin: 0 auto; padding: 0 var(--gutter); }
-.page { width: 100%; max-width: var(--page); margin: 0 auto; padding: var(--s3) var(--gutter) var(--s6); }
+.page { width: 100%; max-width: var(--page); margin: 0 auto; padding: var(--s4) var(--gutter) var(--s6); }
 #app { display: flex; flex-direction: column; min-height: 100vh; padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom)); }
 .main { flex: 1 0 auto; min-width: 0; padding-top: var(--topbar); outline: none; }
 
@@ -285,7 +290,7 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .rail-btn { display: none; }
 
 /* ============================== home ============================== */
-.home { padding-top: var(--s2); }
+.home { padding-top: var(--s4); }
 /* Every other row has a slightly lighter ground, from edge to edge. */
 .home .band { --ground: color-mix(in srgb, var(--surface-2) 55%, transparent); padding-block: var(--s4) var(--s5); background: var(--ground); box-shadow: 0 0 0 100vmax var(--ground); clip-path: inset(0 -100vmax); }
 .film-head { display: grid; justify-items: center; gap: var(--s5); text-align: center; }
@@ -913,15 +918,18 @@ html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='pre
   .nav a:is(:hover, .active) { color: var(--heading); }
   .search, body.searching .search { display: flex; flex: 0 1 320px; margin-left: auto; }
   .nav-gear { display: inline-grid; margin: 0 -10px 0 -16px; }
-  .page { padding-top: var(--s5); }
+  .page { padding-top: var(--s6); }
+  .page.home { padding-top: var(--s5); }
+  .stats { max-width: 1120px; }
   /* the film beside its words */
-  .film-head { grid-template-columns: 260px minmax(0, 1fr); justify-items: start; align-items: center; column-gap: var(--s7); text-align: left; }
+  .film-head { grid-template-columns: 260px minmax(0, 1fr); justify-items: start; align-items: start; column-gap: var(--s7); text-align: left; }
   :is(.film-art, .person .film-art) { width: 260px; }
   :is(.film-copy, .entry-bar), .film-copy > div:has(> .media-desc) { justify-items: start; }
   .next { --next-w: min(240px, 34vh); }
   .next-track { -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
   .next-arrow, .next .next-arrow { position: absolute; top: 50%; z-index: 2; display: grid; translate: 0 -50%; clip-path: none; pointer-events: auto; }
   .next-arrow.back { left: calc(50% - var(--next-w) / 2 - 72px); }
+  body[data-wall] .next-arrow { background: var(--glass); backdrop-filter: blur(12px); } /* it lies on a poster */
   .next-arrow.ahead { right: calc(50% - var(--next-w) / 2 - 72px); }
   .next-arrow.back .icon { transform: rotate(90deg); }
   .next-arrow.ahead .icon { transform: rotate(-90deg); }
@@ -953,6 +961,8 @@ html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='pre
 }
 @media (min-width: 1440px) {
   :root { --card-w: 172px; }
+  .film-head { grid-template-columns: 300px minmax(0, 1fr); }
+  :is(.film-art, .person .film-art) { width: 300px; }
 }
 
 /* ============================== motion with a mouse ============================== */
