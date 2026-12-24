@@ -383,7 +383,7 @@ export function showMore({ page, totalPages, load, add, hrefFor, label = () => '
     }
     button.disabled = false;
   } }, label(page));
-  const nav = h('div.pager', button);
+  const nav = h(endless ? 'div.pager.endless' : 'div.pager', button);
   const near = endless && 'IntersectionObserver' in window && new IntersectionObserver((seen) => { if (seen.at(-1).isIntersecting) button.click(); }, { rootMargin: '1500px 0px' });
   if (near) near.observe(nav);
   return nav;
