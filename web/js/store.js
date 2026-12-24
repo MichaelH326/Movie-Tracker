@@ -73,9 +73,15 @@ export function usableEntries(saved) {
     for (const k of Object.keys(fixed)) if (e[k] === undefined || e[k] === fixed[k]) delete fixed[k];
     const wrong = ['genres', 'perSeason', 'ahead'].filter((k) => e.media[k] !== undefined && !Array.isArray(e.media[k]));
     const media = wrong.length ? { ...e.media, ...Object.fromEntries(wrong.map((k) => [k, []])) } : e.media;
-    return [id, Object.keys(fixed).length || media !== e.media ? { ...e, ...fixed, media } : e];
+    const whole = Object.keys(fixed).length || media !== e.media ? { ...e, ...fixed, media } : e;
+    if (whole.link === undefined || isLink(whole.link)) return [id, whole];
+    const { link: _bad, ...rest } = whole;
+    return [id, rest];
   }));
 }
+
+/** Where a title is being watched: a page on the web, and nothing else a file or another device might have there. */
+export const isLink = (url) => typeof url === 'string' && url.length <= 1000 && /^https?:\/\/[^\s/]/i.test(url);
 
 let damaged = false;
 /** Whether the saved library couldn't be read when the app opened. The unreadable copy is then still there (damagedCopy). */
@@ -277,6 +283,11 @@ export function saveEntry(media, patch, { quiet = false, undated = false } = {})
     if (entry.media.type === 'tv' && total) entry.progress = Math.max(entry.progress, episodesOut(entry.media));
     if (!entry.finishedAt && !undated && prev?.status !== 'completed') entry.finishedAt = today(); // seen before, day unknown: it stays unknown
   }
+  // How far into it they are ({ at, of } in seconds, and s, e for a show; the browser extension keeps it). It's about
+  // what's being watched now, so it goes once that's finished, by hand or not.
+  if (entry.resume && (entry.status !== 'watching' && entry.status !== 'paused' || (prev && prev.progress !== entry.progress && !patch.resume))) delete entry.resume;
+  // link: the page they're watching it on, kept by the extension too. A show keeps it from one episode to the next.
+  if (entry.link && entry.status !== 'watching' && entry.status !== 'paused') delete entry.link;
   // A film starts and ends the same day, so moving that day moves both. Seeing it again keeps the first date.
   if (entry.media.type === 'movie' && prev?.startedAt && prev.startedAt === prev.finishedAt && entry.startedAt === prev.startedAt && entry.rewatches === prev.rewatches) entry.startedAt = entry.finishedAt;
   if ((entry.status === 'watching' || (entry.status === 'completed' && !undated)) && !entry.startedAt) {

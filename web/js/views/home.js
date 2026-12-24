@@ -1,11 +1,11 @@
 // Home answers one question, "what do I watch next?": your next films to swipe through, then rows of ideas: some picked
 // from what you liked, then what everyone is watching, what's new, what's coming and the best there is.
 import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows, today, isOut, caughtUp, seenDay } from '../store.js';
-import { h, icon, poster, titleHref, shelf, outline, metaLine, episodesSeen, episodeName } from '../ui.js';
+import { h, icon, poster, titleHref, shelf, outline, metaLine, episodesSeen, episodeName, goOn } from '../ui.js';
 import { section, sectionsFor, provider, top, trending, details, person } from '../api.js';
 import { accountsHere } from '../account.js';
 
-let place = { id: '', at: 0 }; // which of your next films is in the middle; kept while you're in the app
+let place = { id: '', at: 0, watching: '' }; // which of your next films is in the middle; kept while you're in the app
 
 export default async function home() {
   const { showsEnabled } = getSettings();
@@ -105,6 +105,9 @@ function upNext(list) {
   const count = list.length;
   const size = count > 1 ? Math.ceil(60 / count) * count : 1; // about 30 each way, further than a swipe goes
   const center = size >> 1;
+  // What you've put on since you were here comes to the middle, ahead of what you've planned.
+  const watching = list[0].status === 'watching' ? list[0].id : '';
+  if (watching && watching !== place.watching) place = { id: watching, at: 0 };
   // A film that has been watched meanwhile is gone from the list, so the one after it takes its place.
   const found = list.findIndex((e) => e.id === place.id);
   const first = found >= 0 ? found : Math.min(place.at, count - 1);
@@ -150,7 +153,7 @@ function upNext(list) {
   const arrow = (dir, cls, label) => h(`button.icon-btn.ring.next-arrow${cls}`, { type: 'button', 'aria-label': label, onclick: () => step(dir) }, icon('chevron'));
   const draw = () => {
     const { film } = items[at], e = list[film], m = e.media;
-    place = { id: e.id, at: film };
+    place = { id: e.id, at: film, watching };
     const focused = track.contains(document.activeElement);
     // Only the film in the middle can be reached with Tab or a screen reader: a ring of links would have no way out.
     items.forEach(({ el }, i) => {
@@ -161,7 +164,7 @@ function upNext(list) {
     if (focused) items[at].el.focus({ preventScroll: true });
     about.replaceChildren(
       h('h2.title', h('a', { href: titleHref(m) }, m.title)),
-      h('p.facts', m.type === 'tv' && e.status === 'watching' ? whereYouAre(e) : metaLine(m)));
+      h('p.facts', m.type === 'tv' && e.status === 'watching' ? whereYouAre(e) : metaLine(m), goOn(e) && ' ⋅ ', goOn(e, 'link')));
   };
   draw();
   // The middle one is in place from the first frame, and stays there when the window changes size.

@@ -85,6 +85,7 @@ await writeFile('dist/site/robots.txt', `# Search engines run the app to read a 
 User-agent: *
 Disallow: /api/sync
 Disallow: /api/poll
+Disallow: /api/watched
 Disallow: /api/calendar/
 Disallow: /api/install.php
 ${home && process.env.KINORA_API === '1' ? `\nSitemap: ${home}/sitemap.xml\n` : ''}`);
