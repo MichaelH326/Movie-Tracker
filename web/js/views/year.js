@@ -1,5 +1,6 @@
 // Your year in film: a few cards to swipe through, and one picture of it to share. Everything comes from the library on
 // this device; nothing is sent anywhere.
+import { calm } from '../motion.js';
 import { getEntries, statusLabel } from '../store.js';
 import { h, icon, poster, titleHref, runtime, toast, emptyState } from '../ui.js';
 import { minutesWatched } from './stats.js';
@@ -67,7 +68,7 @@ export default async function yearView({ params: [year] }) {
   const track = h('div.y-track.rail-track', { tabIndex: 0, 'aria-label': `Your ${year} in film` }, cards);
   const dots = h('div.y-dots', { 'aria-hidden': 'true' }, cards.map(() => h('span')));
   const at = () => Math.round(track.scrollLeft / (track.scrollWidth / cards.length));
-  const go = (d) => cards[Math.max(0, Math.min(cards.length - 1, at() + d))].scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
+  const go = (d) => cards[Math.max(0, Math.min(cards.length - 1, at() + d))].scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
   const back = h('button.icon-btn.ring.next-arrow.back', { type: 'button', 'aria-label': 'Previous', onclick: () => go(-1) }, icon('chevron'));
   const ahead = h('button.icon-btn.ring.next-arrow.ahead', { type: 'button', 'aria-label': 'Next', onclick: () => go(1) }, icon('chevron'));
   const sync = () => { const i = at(); [...dots.children].forEach((d, n) => d.classList.toggle('on', n === i)); back.disabled = i <= 0; ahead.disabled = i >= cards.length - 1; };

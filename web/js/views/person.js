@@ -1,7 +1,7 @@
 // Person page, laid out as a film's: who they are, what they're known for, everything they've been in, and the rest
 // of what we know folded away.
 import { getSettings, getEntry, follow, unfollow, isFollowed } from '../store.js';
-import { h, icon, jobName, sideways, poster, titleHref, personCard, shelf, fold, onImageFail, emptyState, toast, loading, personBefore } from '../ui.js';
+import { h, icon, jobName, sideways, poster, titleHref, personCard, shelf, fold, onImageFail, emptyState, toast, restOutline, textOutline, personBefore } from '../ui.js';
 import { person } from '../api.js';
 
 const GROUP_ORDER = ['Acting', 'Voice', 'Directing', 'Creating', 'Writing', 'Production', 'Music', 'Camera', 'Editing', 'Crew'];
@@ -97,13 +97,15 @@ export default async function personView({ params: [id], query }) {
 function face(p) {
   const img = p.photo && h('img', { src: p.photo, alt: '' });
   if (img) onImageFail(img, () => img.remove());
-  return h('div.person-face', h('span', p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('')), img);
+  const box = h('div.person-face', h('span', p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('')), img);
+  if (img && !img.complete) { box.classList.add('asking'); img.addEventListener('load', () => box.classList.remove('asking'), { once: true }); }
+  return box;
 }
 
 /** The face and name from the page you came from, while the rest is on its way. */
 personView.preview = ({ params: [id] }) => {
   const p = personBefore(id);
-  return p ? h('div.page.film.person', h('section.film-head', h('div.film-art', face(p)), h('div.film-copy', h('h1.title', p.name))), loading()) : null;
+  return p ? h('div.page.film.person', h('section.film-head', h('div.film-art', face(p)), h('div.film-copy', h('h1.title', p.name), textOutline('o-facts', 2), textOutline('o-button'), textOutline('o-story', 3))), restOutline()) : null;
 };
 
 /** Following someone puts their new films on Home. */
