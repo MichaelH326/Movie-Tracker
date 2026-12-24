@@ -245,6 +245,7 @@ switches visitors to the new version only once everything else is in place.
 - **What's listed:** well-known films and people with a text and a picture (`LISTED_FILM`, `LISTED_PERSON`). Others open normally but ask not to be indexed.
 - **Address:** `KINORA_URL=https://… npm run build:site` names the site's own address for search engines and link previews, and points `robots.txt` to the sitemap.
 - **Ready-made answers:** `web/api/cache.php` keeps catalog answers in `api/cache/` (at most 4096 files). An answer there never opens the database, and an old one is served when the database doesn't answer. Browsers keep answers for an hour.
+- **Typos:** `web/api/near.php` keeps what typos are compared with as text files in the same folder (about 50 MB), written by the first misspelled search after the catalog changes, which takes a second longer.
 - **Tests:** `KINORA_PAGES_URL=http://127.0.0.1:8788 node --test tests/pages.test.mjs`, with the PHP API running as below.
 
 ### The full catalog on PHP + MySQL hosting

@@ -108,9 +108,20 @@ test('search: the PHP API scores every title the same', { skip: php.status !== 0
   }));
 });
 
+test('search: the PHP API’s first look for typos misses none', { skip: php.status !== 0 && 'needs PHP with mysqli, mbstring and intl' }, () => {
+  const words = ['jaws', 'alien', 'matrix', 'godfather', 'spiderman', 'shawshankredemption', 'lordoftherings', 'dicaprio', 'шрек', 'миядзаки', 'унесенныепризраками', 'amelie'];
+  const run = spawnSync('php', [new URL('./php-near.php', import.meta.url).pathname], { input: JSON.stringify(words), encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+  assert.deepEqual(JSON.parse(run.stdout), []);
+});
+
 test('aliases: other names, not the same one again', () => {
   assert.deepEqual(aliasesOf('Zootopia', null, [{ kind: 'de', name: 'Zoomania' }, { kind: 'a', name: 'Zootropolis' }, { kind: 'fr', name: 'Zootopie' }, { kind: 'es', name: 'Zootopia' }]), ['Zootropolis', 'Zoomania', 'Zootopie']);
   assert.deepEqual(aliasesOf('Spirited Away', '千と千尋の神隠し', [{ kind: 'r', name: 'Sen to Chihiro no Kamikakushi' }, { kind: 'o', name: '千と千尋の神隠し' }]), ['Sen to Chihiro no Kamikakushi']);
   assert.deepEqual(aliasesOf('Spirited Away', null, [{ kind: 'ru', name: 'Унесённые призраками' }, { kind: 'hi', name: 'स्पिरिटेड अवे' }, { kind: 'w', name: 'Chihiro' }]), ['Chihiro', 'Унесённые призраками'], 'in letters search can read');
   assert.deepEqual(aliasesOf('Heat', null, [{ kind: 'de', name: 'Heat (Film)' }]), []);
+  // Notes that tell articles or seasons apart aren't part of a name, but what else is in brackets may be.
+  assert.deepEqual(aliasesOf('The Fury', null, [{ kind: 'fa', name: 'خشم (فیلم ۱۹۷۸)' }, { kind: 'pt', name: 'A Fúria (filme de 1978)' }, { kind: 'ja', name: 'フューリー (映画)' }, { kind: 'ko', name: '더 퓨리 시즌 1' }, { kind: 'it', name: 'Fury (il ritorno)' }]),
+    ['Fury (il ritorno)', 'A Fúria', 'خشم', 'フューリー', '더 퓨리']);
+  assert.deepEqual(aliasesOf('Spectre', null, [{ kind: 'vi', name: 'Ma' }]), []);
 });

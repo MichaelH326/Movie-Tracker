@@ -2,6 +2,7 @@
 // Search for the PHP catalog API: web/js/match.js in PHP, so the bundled catalog and this API give the same results.
 // Change both together (tests/search.test.mjs runs the same queries against each). The rules are explained there.
 declare(strict_types=1);
+require_once __DIR__ . '/near.php';
 
 const SEARCH_POP = 0.35;
 const SEARCH_EXACT = 88;
@@ -196,14 +197,14 @@ function finder(): string {
 /** Titles that could match a reading as typed; name_tier and strict_tier then score them. */
 function strict_candidates(array $r, array $types, ?int $year = null): array {
   $ph = implode(',', array_fill(0, count($types), '?'));
-  $words = implode(' AND ', array_fill(0, count($r['words']), 'search_text LIKE ?'));
-  $like = array_map(fn($w) => '% ' . addcslashes($w, '%_\\') . '%', $r['words']);
+  $words = implode(' AND ', array_fill(0, count($r['words']), 'LOCATE(?, BINARY search_text)')); // byte by byte, twice as fast as LIKE
+  $have = array_map(fn($w) => " $w", $r['words']);
   $run = addcslashes($r['run'], '%_\\');
   $when = $year === null ? '' : ' AND year BETWEEN ? AND ?';
   // Names that start with the words come first, so a short query keeps them inside the limit.
-  return array_map('title_doc', q('SELECT ' . TITLE_COLS . ' FROM {T}' . finder() . " WHERE (($words) OR REPLACE(search_title, ' ', '') LIKE ?) AND type IN ($ph)$when
+  return array_map('title_doc', q('SELECT ' . TITLE_COLS . ' FROM {T}' . finder() . " WHERE (($words) OR LOCATE(?, REPLACE(BINARY search_title, ' ', ''))) AND type IN ($ph)$when
     ORDER BY (search_title LIKE ? OR search_title LIKE ? OR search_title LIKE ? OR REPLACE(search_title, ' ', '') LIKE ?) DESC, popularity DESC LIMIT " . SEARCH_MOST,
-    array_merge($like, ["%$run%"], $types, $year === null ? [] : [$year - 1, $year + 1],
+    array_merge($have, [$r['run']], $types, $year === null ? [] : [$year - 1, $year + 1],
       [" {$r['text']}%", " the {$r['text']}%", " a {$r['text']}%", "$run%"])));
 }
 
@@ -219,25 +220,23 @@ function search_catalog(string $text, array $types, bool $typos = true, int $pag
   $items = ranked($docs, fn($d) => best_tier($query, $d, 'strict_tier'), SEARCH_MOST);
   if (!$items && $dated) $items = ranked(strict_candidates($dated, $types), fn($d) => strict_tier($dated, $d), SEARCH_MOST);
 
-  $like = array_map(fn($w) => '% ' . addcslashes($w, '%_\\') . '%', $who['words']);
   $faces = ranked(array_map('person_doc', q('SELECT id, search_name, score FROM {T}people WHERE ('
-    . implode(' AND ', array_fill(0, count($like), 'search_name LIKE ?')) . ") OR REPLACE(search_name, ' ', '') LIKE ? ORDER BY score DESC LIMIT 400",
-    array_merge($like, ['%' . addcslashes($who['run'], '%_\\') . '%']))), fn($d) => person_tier($who, $d['names'][0]), 8);
+    . implode(' AND ', array_fill(0, count($who['words']), 'LOCATE(?, BINARY search_name)')) . ") OR LOCATE(?, REPLACE(BINARY search_name, ' ', '')) ORDER BY score + 0 DESC LIMIT 400", // + 0: going through them by the index on score takes six times as long
+    array_merge(array_map(fn($w) => " $w", $who['words']), [$who['run']]))), fn($d) => person_tier($who, $d['names'][0]), 8);
 
   $strict = count($items) + count($faces);
   if ($typos && (reset($items)[1] ?? 0) < SEARCH_STRONG && (reset($faces)[0] ?? 0) < SEARCH_EXACT) {
-    // Typos can be anywhere in a word, which SQL can't look up: compare every title (about 40,000) here.
-    $all = function () use ($types, $ph) {
-      foreach (rows('SELECT ' . TITLE_COLS . ' FROM {T}' . finder() . " WHERE type IN ($ph)", $types) as $r) yield title_doc($r);
+    // Typos can be anywhere in a word, which SQL can't look up: near.php finds what's worth comparing.
+    $some = function (array $r) use ($types, $items) {
+      foreach (Near::docs(preg_match('/[^\x00-\x7f]/', $r['run']) ? 'titles-other' : 'titles', $r) as $d) if (in_array($d['type'], $types, true) && !isset($items[$d['id']])) yield $d;
     };
-    $near = ranked($all(), fn($d) => isset($items[$d['id']]) ? 0 : best_tier($query, $d, 'close_tier'), 20);
-    if (!$near && $dated) $near = ranked($all(), fn($d) => isset($items[$d['id']]) ? 0 : close_tier($dated, $d), 20);
+    $near = ranked((function () use ($some, $query, $dated) { yield from $some($query['full']); if ($dated) yield from $some($dated); })(), fn($d) => best_tier($query, $d, 'close_tier'), 20);
+    if (!$near && $dated) $near = ranked($some($dated), fn($d) => close_tier($dated, $d), 20);
     $items += $near;
     uasort($items, fn($a, $b) => $b[1] <=> $a[1]);
     $items = array_slice($items, 0, SEARCH_MOST, true);
     if (!$faces) {
-      $everyone = function () { foreach (rows('SELECT id, search_name, score FROM {T}people') as $r) yield person_doc($r); };
-      $faces = ranked($everyone(), fn($d) => close_tier($who, $d), 8);
+      $faces = ranked(Near::docs('people', $who), fn($d) => close_tier($who, $d), 8);
     }
   }
   return ['items' => in_order('titles', array_slice(array_keys($items), ($page - 1) * SEARCH_SIZE, SEARCH_SIZE)), 'people' => in_order('people', array_keys($faces)),
