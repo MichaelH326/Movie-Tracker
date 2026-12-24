@@ -79,7 +79,7 @@ function toMedia(r, { full = false } = {}) {
     ...m,
     description: r.description || '',
     director: r.director || '',
-    cast: JSON.parse(r.cast_json || '[]').map((c) => ({ ...c, personId: personId(c.name, who), photo: c.photo || photoOf(personId(c.name, who)) })),
+    cast: JSON.parse(r.cast_json || '[]').map((c) => ({ ...c, personId: personId(c.name, who), photo: photoOf(personId(c.name, who)) || c.photo || '' })),
     crew: (r.director || '').split(', ').filter(Boolean).map((name) => ({ name, role: r.type === 'tv' ? 'Creator' : 'Director', personId: personId(name, who), photo: photoOf(personId(name, who)) })),
     seasonList: r.season_json ? JSON.parse(r.season_json) : [],
     episodeList: r.episode_json ? JSON.parse(r.episode_json) : [],

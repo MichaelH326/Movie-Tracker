@@ -182,7 +182,7 @@ function catalogPanel(s, covers) {
   const counts = meta?.counts ? [meta.counts.movie && `${meta.counts.movie.toLocaleString()} movies`, meta.counts.tv && `${meta.counts.tv.toLocaleString()} shows`].filter(Boolean).join(' ⋅ ') : '';
 
   return fold('data', 'About the movie data',
-    h('p.muted', 'Built from open sources: Wikidata for movies, Wikipedia for summaries and free-licensed images, and TVmaze for shows.'),
+    h('p.muted', 'Built from open sources: Wikidata for movies, Wikipedia for summaries, and TVmaze for shows. Most posters belong to the studios and networks. ', h('a.link', { href: '#/privacy' }, 'About the pictures')),
     h('div.catalog-status', { style: { '--c': color } }, h('span', `Using: ${label}`, counts && h('span.muted', ` ⋅ ${counts}`))),
     h('details.more-details', h('summary', 'Sources and licenses'),
       meta?.sources && h('ul.source-list.small', meta.sources.map((src) =>

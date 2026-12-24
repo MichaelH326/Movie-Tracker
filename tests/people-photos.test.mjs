@@ -27,6 +27,16 @@ test('people without a photo get one, and nothing else changes', () => {
   assert.equal(withPhotos(out, {}), out);
 });
 
+test('with swap, a photo that is not free makes way for one that is, or for none', () => {
+  const kept = ['https://upload.wikimedia.org/wikipedia/commons/a/ab/C.jpg', '© Cee · CC BY 2.0 · via Wikimedia Commons'];
+  const people = [['a', 'https://static.tvmaze.com/a.jpg', null], ['b', 'https://upload.wikimedia.org/wikipedia/en/a/ab/B.jpg', '© its copyright holder · via Wikipedia'], ['c', ...kept], ['d', 'https://static.tvmaze.com/d.jpg', null], ['e', null, null]]
+    .map(([id, photo, photo_credit]) => ({ id, name: id, photo, photo_credit }));
+  const sql = [...inserts('people', COLUMNS.people, people)].join(BETWEEN) + '\n', added = [], free = ['https://upload.wikimedia.org/wikipedia/commons/a/ab/New.jpg', 'N · CC0'];
+  const out = withPhotos(sql, { a: free, b: null, c: free, e: free }, added, true);
+  assert.deepEqual(rows(out).map((p) => [p.id, p.photo, p.photo_credit]), [['a', ...free], ['b', '', ''], ['c', ...kept], ['d', 'https://static.tvmaze.com/d.jpg', ''], ['e', ...free]]);
+  assert.deepEqual(added, ['a', 'b', 'e']);
+});
+
 test("the catalog's photos come from the two hosts the site allows, in sizes they have", () => {
   const people = readdirSync('catalog/mysql').filter((f) => f.endsWith('.gz')).flatMap((f) => rows(gunzipSync(readFileSync(`catalog/mysql/${f}`)).toString()));
   const { counts } = JSON.parse(readFileSync('catalog/mysql/manifest.json', 'utf8'));
@@ -38,5 +48,6 @@ test("the catalog's photos come from the two hosts the site allows, in sizes the
     if (!p.photo) continue;
     assert.match(p.photo, /^https:\/\/(static\.tvmaze\.com|upload\.wikimedia\.org)\/\S+$/, p.id);
     assert.equal(img(p.photo), p.photo, p.id);
+    assert.doesNotMatch(p.photo_credit, /^© its copyright holder/, p.id);
   }
 });

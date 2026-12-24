@@ -809,6 +809,17 @@ const JOB = { Acting: 'Actor', Voice: 'Voice actor', Directing: 'Director', Crea
 /** What someone of a department is called: a director, not "Directing". */
 export const jobName = (department) => JOB[department] || department || '';
 
+/** A picture's page at Wikimedia, which has its author and license. The same as picture_credit() in web/api/open.php. */
+export function picturePage(url) {
+  const [, wiki, file] = /^https:\/\/upload\.wikimedia\.org\/wikipedia\/(\w+)\/(?:thumb\/)?\w\/\w\w\/([^/?]+)/.exec(url || '') || [];
+  return file ? `https://${wiki === 'commons' ? 'commons.wikimedia' : `${wiki}.wikipedia`}.org/wiki/File:${file}` : '';
+}
+/** Where a picture comes from, for a page's Details. Empty without a picture. */
+export function pictureCredit(url, credit) {
+  const text = url ? credit || (/^https:\/\/static\.tvmaze\.com\//.test(url) ? 'Via TVmaze' : '') : '', page = picturePage(url);
+  return page ? h('a', { href: page, target: '_blank', rel: 'noopener' }, text || 'Via Wikimedia') : text;
+}
+
 /** Person tile: portrait photo (or initials), name, and what they're known for. */
 export function personCard(p, sub) {
   if (p.id) drawnPeople.set(p.id, p);

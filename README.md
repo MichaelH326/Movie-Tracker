@@ -91,6 +91,7 @@ Deliberately not used:
 
 - **Every title has art.** Titles without an image get a generated poster: a palette from the main genre, one of four layouts, and the title, year and director. Real images that fail to load fall back to it.
 - **Shows** use TVmaze images.
+- **Credits:** Details on a film's or person's page says where the picture comes from and links to its page at Wikimedia, which has the author and license (`pictureCredit` in `web/js/ui.js`, `picture_credit` in `web/api/open.php`). The Privacy page says how to ask for a picture to be taken down.
 - **Movie posters from Wikipedia (free, no key):** `npm run ingest -- --wiki-posters` stores the link to each film's Wikipedia infobox image, which is nearly always the theatrical poster. It uses Wikipedia's public API (no key, no scraping), batches 50 films per request, goes most popular first, and resumes. Only the link is stored; images load from Wikimedia's servers.
   - **Copyright:** most of these posters are *not* freely licensed. Wikipedia hosts them as non-free files under fair use (low resolution, for identification). They're stored with the credit "© its copyright holder · via Wikipedia" and their own source key, separate from free Commons posters. Showing them is the deployer's decision; `npm run ingest -- --remove-wiki-posters` takes them all out again.
 - **TMDB cover links (optional, needs a TMDB key):** with a TMDB key, Kinora gets each title's poster and backdrop links from TMDB's official API (no scraping) and **stores the links in the catalog**, so the app serves them from our database without calling any third-party API. Only the links are stored; the images stay on TMDB's image CDN, and the app shows TMDB's attribution. Lookups use each title's TMDB or IMDb ID (from Wikidata), not title searches, so matches are exact. There are two ways to fill them:
@@ -110,10 +111,13 @@ Every actor, director, creator and credited crew member has a page. It shows the
   - **Facts** come from Wikidata (CC0): description, birth and death dates, birthplace and occupations.
   - **Photos** come from Wikimedia Commons, free licenses only, with each file's author and license confirmed and shown.
   - **Bios** come from the intro of the person's English Wikipedia article (CC BY-SA).
-  - Show actors also get their TVmaze photos.
+  - Show actors without one get their TVmaze photo, whose license TVmaze doesn't state.
   - `node scripts/people-photos.mjs FOUND.json` puts photos straight into `catalog/mysql/` for people who have none, without a
     full export. On 2026-12-24 it added about 28,000; its first lines say where they came from.
     Copyrighted portraits shown by a Wikipedia were left out.
+    With `--swap` it also replaces photos that aren't under a free license. On 2026-12-24 that put free photos in place of
+    3,944 from TVmaze and took out the 101 copyrighted portraits.
+  - In a cast, the person's own photo goes before the one TVmaze has for the show.
 
 ### Trailers and where to watch
 
