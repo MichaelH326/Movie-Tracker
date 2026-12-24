@@ -7,6 +7,7 @@ import { gunzipSync } from 'node:zlib';
 import { openDb, rebuildSearch, setMeta, transaction, DB_PATH } from '../server/db.mjs';
 import { PEOPLE_SCHEMA } from '../server/people.mjs';
 import { rememberCounted } from './ingest/views.mjs';
+import { isNames, savedNames } from './names.mjs';
 import { BETWEEN, corrected, unesc, valuesIn } from './mysql-rows.mjs';
 
 if (existsSync(DB_PATH)) throw new Error(`${DB_PATH} is there already; move it away first`);
@@ -18,7 +19,8 @@ const ADDED = { titles: { updated_at: now }, sources: { source_id: '', fetched_a
 const has = (table) => new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
 
 const { chunks, builtAt, counts } = JSON.parse(readFileSync('catalog/mysql/manifest.json', 'utf8'));
-for (const { file } of chunks) {
+const others = savedNames(); // the names each title also goes by: those in its row, and the ones names.mjs adds
+for (const { file } of chunks.filter((c) => !isNames(c.file))) {
   const sql = gunzipSync(readFileSync(`catalog/mysql/${file}`)).toString();
   transaction(db, () => {
     for (const statement of sql.trimEnd().split(BETWEEN)) {
@@ -32,6 +34,10 @@ for (const { file } of chunks) {
       const insert = db.prepare(`INSERT OR IGNORE INTO ${table} (${names.join(', ')}) VALUES (${names.map(() => '?').join(', ')})`);
       for (const row of rows) {
         const values = valuesIn(row).map(([from, to]) => { const v = row.slice(from, to); return v === 'NULL' ? null : v[0] === "'" ? unesc(v) : Number(v); });
+        if (table === 'titles') {
+          const id = values[cols.indexOf('id')], has = values[cols.indexOf('search_text')].split('|').slice(1).map((n) => n.trim());
+          if (has.length) others[id] = [...has, ...(others[id] || [])];
+        }
         insert.run(...kept.map(([, i]) => values[i]), ...Object.values(extra));
       }
     }
@@ -39,8 +45,9 @@ for (const { file } of chunks) {
 }
 const right = db.prepare('UPDATE titles SET title = ?, original_title = ?, extra = ? WHERE id = ?');
 transaction(db, () => {
-  for (const r of db.prepare("SELECT id, title, original_title, extra FROM titles WHERE type = 'movie'").all()) {
+  for (const r of db.prepare("SELECT id, title, original_title, extra FROM titles").all()) {
     const now = corrected(r);
+    if (others[r.id]) now.extra = JSON.stringify({ ...JSON.parse(now.extra || '{}'), altTitles: others[r.id] });
     if (now.title !== r.title || now.extra !== r.extra) right.run(now.title, now.original_title, now.extra, r.id);
   }
 });

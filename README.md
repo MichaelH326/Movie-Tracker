@@ -148,7 +148,7 @@ Four things about films are settled from Wikipedia rather than Wikidata, because
 
 "Film" there includes television films and specials, and short films (`NARROWER` in `wikidata.mjs`): High School Musical, A Charlie Brown Christmas, Sherlock Jr.
 
-Two more things are kept for search and lists. Other names (`aliases.mjs`): Zootropolis is Zootopia, and Letterboxd's Se7en is Seven. Languages (`languageOf` in `genres.mjs`): a film in Korean is under Korean, as a row in `title_genres` that isn't one of its own genres. English isn't listed, being most of the catalog.
+Two more things are kept for search and lists. Other names (`aliases.mjs`): Zootropolis is Zootopia, Letterboxd's Se7en is Seven, and Унесённые призраками is Spirited Away. They come from Wikidata, in about 30 languages, and from Wikipedia. `scripts/names.mjs` keeps the ones found after the last export in `catalog/names.json` and installs them as chunks of their own. Languages (`languageOf` in `genres.mjs`): a film in Korean is under Korean, as a row in `title_genres` that isn't one of its own genres. English isn't listed, being most of the catalog.
 
 Useful options (see `scripts/ingest/index.mjs`):
 
@@ -164,6 +164,7 @@ npm run snapshot                                      # refresh web/data/snapsho
 node scripts/series.mjs                               # refresh web/data/series.json, the film series
 node scripts/import-mysql.mjs                         # data/kinora.db from catalog/mysql/, to add to the catalog the repository has
 node scripts/fill-summaries.mjs                       # summaries that are missing, straight into catalog/mysql/ (no database needed)
+node scripts/names.mjs                                # more names titles go by, for search, without a new export
 node scripts/lists.mjs                                # refresh the checklists (also after each Oscars) and add daily puzzles; --show prints them
 ```
 
@@ -173,7 +174,7 @@ database (`install.php`, step `fresh`). Films already there get their new date, 
 them stays. The 300 best known shows that changed on TVmaze this week (`catalog/shows.json`) get their new seasons and
 episodes. Titles without a poster are looked up again, and those in `catalog/posters.json` (posters from other
 Wikipedias, with their credit) get theirs. Films whose title Wikidata has wrong are in `catalog/titles.json`: add one
-there and the next daily update puts it right (`scripts/titles.mjs`). If a source doesn't answer, the site goes on with the films it has.
+there and run `node scripts/names.mjs --chunk`, and the next deploy puts it right (`scripts/titles.mjs`). If a source doesn't answer, the site goes on with the films it has.
 
 Set `KINORA_CONTACT` to a URL or email address of your own so the APIs' operators can reach you, as Wikimedia's user-agent policy asks. Behind an HTTPS proxy, run with `NODE_USE_ENV_PROXY=1`.
 

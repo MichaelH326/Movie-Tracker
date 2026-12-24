@@ -1,8 +1,8 @@
 // Titles that Wikidata has wrong: misspelled, translated by a machine, in another language although the film came out
 // under an English name, or somebody's joke. catalog/titles.json has them, each compared with the film's Wikipedia
 // article (2026-12-24): id → { title, original (what it's called in its own language), also (a name people may search for) }.
-// Everything that writes the catalog goes through corrected(). The daily run (scripts/fresh.mjs) puts them on the live
-// site with titleStatements(), so nothing here changes the files in catalog/mysql/.
+// Everything that writes the catalog goes through corrected(). names.mjs and the daily run (fresh.mjs) put them on the live
+// site with titleStatements(), so the rows in catalog/mysql/ stay as they are.
 import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { BETWEEN, COLUMNS, TITLES, corrected, esc, norm, unesc, valuesIn } from './mysql-rows.mjs';

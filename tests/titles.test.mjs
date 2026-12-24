@@ -1,8 +1,11 @@
 // Films whose title Wikidata has wrong: catalog/titles.json, and what puts them right (scripts/titles.mjs, mysql-rows.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { openDb, upsertTitle } from '../server/db.mjs';
 import { COLUMNS, TITLES, corrected, inserts, rowsOf } from '../scripts/mysql-rows.mjs';
+import { isNames, nameStatements, savedNames } from '../scripts/names.mjs';
 import { allTitleStatements, titleStatements } from '../scripts/titles.mjs';
 
 const known = { 'movie:Q1': { title: "It's Lockdown", also: 'Lock-in' }, 'movie:Q2': { title: 'Rabbit', original: 'Hase' } };
@@ -39,4 +42,20 @@ test('every title in the list is one the site can show', () => {
   }
   assert.equal(TITLES['movie:Q2892281'].title, 'The Turbo Charged Prelude for 2 Fast 2 Furious'); // it was "wassa"
   assert.ok(allTitleStatements().every((s) => !s.includes('\n--;;\n') && s.indexOf('{P}') === s.lastIndexOf('{P}')));
+});
+
+test('more names are added to the rows that are there, once', () => {
+  const [sql, ...more] = nameStatements({ 'movie:Q1': ['Унесённые призраками', "L'Été"], 'tv:tvm2': ['Money Heist'] });
+  assert.equal(more.length, 0);
+  assert.ok(sql.startsWith("INSERT INTO {P}titles (id, type, title, genres, search_text) VALUES\n('movie:Q1','','','','| унесенные призраками | l ete ')"));
+  assert.match(sql, /ON DUPLICATE KEY UPDATE search_text = IF\(LOCATE\(/);
+  assert.ok(nameStatements({ a: ['x'], b: ['y'] }, 10).length === 2, 'split when long');
+});
+
+test('the names and titles in the catalog’s last chunks are the ones in the lists', () => {
+  const { chunks } = JSON.parse(readFileSync('catalog/mysql/manifest.json', 'utf8'));
+  const last = chunks.filter((c) => isNames(c.file));
+  assert.deepEqual(chunks.slice(-last.length), last);
+  const sql = last.map((c) => gunzipSync(readFileSync(`catalog/mysql/${c.file}`)).toString().trimEnd()).join('\n--;;\n');
+  assert.equal(sql, [...allTitleStatements(), ...nameStatements(savedNames())].join('\n--;;\n'), 'run node scripts/names.mjs --chunk');
 });

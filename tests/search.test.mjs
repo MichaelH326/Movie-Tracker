@@ -60,7 +60,7 @@ test('search: titles named by the words come before people and passing matches',
 });
 
 // Other names a film goes by, which the catalog has and the test needs whatever is in the snapshot.
-const ALSO = { Zootopia: ['Zootropolis', 'Zoomania'], 'Edge of Tomorrow': ['Live Die Repeat'] };
+const ALSO = { Zootopia: ['Zootropolis', 'Zoomania', 'Zveropolis', 'Зверополис', 'Zootopie', 'Zwierzogrod', 'Zooutopia', 'Zveropolisas', 'Zoo a', 'Megapolis', '疯狂动物城'], 'Edge of Tomorrow': ['Live Die Repeat'] };
 const also = (t) => ALSO[t.title] || [];
 test('search: a film is found by the other names it goes by', () => {
   const docs = [...movies, titleDoc({ title: 'Zootopia', year: 2016, popularity: 80 }, [], ['Zootropolis'])];
@@ -96,7 +96,7 @@ test('search: edits counts a swap of neighbours as one', () => {
 const php = spawnSync('php', ['-r', 'exit(extension_loaded("mysqli") && extension_loaded("mbstring") && extension_loaded("intl") ? 0 : 1);']);
 test('search: the PHP API scores every title the same', { skip: php.status !== 0 && 'needs PHP with mysqli, mbstring and intl' }, () => {
   const queries = ['spiderman', 'spider-man', 'godfathr', 'godfather 1972', 'godfather 1973', 'star', 'the star', 'the up', 'tom hanks', 'leonardo dicapro', 'teh godfather',
-    'shawshenk redemtion', 'wall e', 'et', 'it', 'up', 'amélie', 'fast & furious', 'jwas', 'blade runner 2049', 'miyazki', 'nolan inception', '千と千尋', 'zootropolis', 'live die repeat', 'zotropolis'];
+    'shawshenk redemtion', 'wall e', 'et', 'it', 'up', 'amélie', 'fast & furious', 'jwas', 'blade runner 2049', 'miyazki', 'nolan inception', '千と千尋', 'zootropolis', 'live die repeat', 'zotropolis', 'зверополис', 'звереполис', 'megapolls'];
   const titles = snap.titles.map((t) => ({ id: t.id, title: t.title, original_title: t.originalTitle || null, year: t.year, people: cast(t).join(' '), also: also(t) }));
   const run = spawnSync('php', [new URL('./php-fit.php', import.meta.url).pathname], { input: JSON.stringify({ queries, titles }), maxBuffer: 1 << 28, encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr || run.stdout);
@@ -111,5 +111,6 @@ test('search: the PHP API scores every title the same', { skip: php.status !== 0
 test('aliases: other names, not the same one again', () => {
   assert.deepEqual(aliasesOf('Zootopia', null, [{ kind: 'de', name: 'Zoomania' }, { kind: 'a', name: 'Zootropolis' }, { kind: 'fr', name: 'Zootopie' }, { kind: 'es', name: 'Zootopia' }]), ['Zootropolis', 'Zoomania', 'Zootopie']);
   assert.deepEqual(aliasesOf('Spirited Away', '千と千尋の神隠し', [{ kind: 'r', name: 'Sen to Chihiro no Kamikakushi' }, { kind: 'o', name: '千と千尋の神隠し' }]), ['Sen to Chihiro no Kamikakushi']);
+  assert.deepEqual(aliasesOf('Spirited Away', null, [{ kind: 'ru', name: 'Унесённые призраками' }, { kind: 'hi', name: 'स्पिरिटेड अवे' }, { kind: 'w', name: 'Chihiro' }]), ['Chihiro', 'Унесённые призраками'], 'in letters search can read');
   assert.deepEqual(aliasesOf('Heat', null, [{ kind: 'de', name: 'Heat (Film)' }]), []);
 });

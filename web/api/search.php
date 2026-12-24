@@ -6,6 +6,7 @@ declare(strict_types=1);
 const SEARCH_POP = 0.35;
 const SEARCH_EXACT = 88;
 const SEARCH_OTHER = 10;
+const SEARCH_NEAR = 8;
 const SEARCH_STRONG = 60;
 const SEARCH_SIZE = 40; // titles at a time
 const SEARCH_MOST = 400; // and altogether: PAGES in match.js
@@ -134,7 +135,17 @@ function words_edits(array $words, string $text): ?int {
   }
   return $sum;
 }
+/** Only the first few other names in the same kind of letters: likeTyped in match.js. */
+function like_typed(array $r, array $doc): array {
+  if (empty($doc['others'])) return $doc;
+  $mine = !preg_match('/[^\x00-\x7f]/', $r['run']); $others = [];
+  foreach ($doc['others'] as $n) if (!preg_match('/[^\x00-\x7f]/', $n) === $mine) { $others[] = $n; if (count($others) === SEARCH_NEAR) break; }
+  $doc['text'] = explode('| ', $doc['text'], 2)[0] . implode('', array_map(fn($n) => "| $n ", $others));
+  $doc['others'] = $others;
+  return $doc;
+}
 function close_tier(array $r, array $doc): int {
+  $doc = like_typed($r, $doc);
   $t = 0; $len = mb_strlen($r['run']); $k = slack($len); $bytes = strlen($r['run']);
   $said = isset($doc['text']) ? words_edits($r['words'], $doc['text']) : 0; // the names are in there too, so most titles need no more than this
   foreach (array_merge($doc['names'], $doc['others'] ?? []) as $i => $name) {
