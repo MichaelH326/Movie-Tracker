@@ -4,6 +4,7 @@ import { getEntry, getSettings, updateSettings, saveEntry, refreshMedia, statusL
 import { h, icon, sideways, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, episodeName, allSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, formatScore, drawnBefore, loading, emptyState } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
 import { seriesOf } from '../series.js';
+import { storyOf } from '../story.js';
 import { details, titles, episodeNames, showCast, coverSource, personSlug, peopleAvailable } from '../api.js';
 
 const LINK_NAMES = { imdb: 'IMDb', wikipedia: 'Wikipedia', wikidata: 'Wikidata', tvmaze: 'TVmaze' };
@@ -87,10 +88,15 @@ function names(list, who) {
 
 function description(text) {
   if (!text) return null;
-  const p = h('p.media-desc', text);
+  const story = storyOf(text); // who made it is just above; More has the whole description
+  const p = h('p.media-desc', story);
   if (text.length < 180) return p;
   p.classList.add('clamped');
-  const more = h('button.btn-text.read-more', { type: 'button', onclick: () => { p.classList.toggle('clamped'); more.textContent = p.classList.contains('clamped') ? 'More' : 'Less'; } }, 'More');
+  const more = h('button.btn-text.read-more', { type: 'button', onclick: () => {
+    const short = p.classList.toggle('clamped');
+    p.textContent = short ? story : text;
+    more.textContent = short ? 'More' : 'Less';
+  } }, 'More');
   return h('div', p, more);
 }
 
@@ -175,14 +181,14 @@ function specRows(media, staff) {
   ].filter((r) => r && r[1] !== '' && r[1] != null && r[1] !== 0);
 }
 
-/** "Watch on Netflix · Prime Video": the service pages, as one quiet line under the summary. */
+/** The trailer, and the film's own page on a few services. We don't know if they have it today, so the line says to check. */
 function watchLine(media) {
   const x = media.extra || {};
   const watch = [...(x.watch || [])].sort((a, b) => WATCH_ORDER.indexOf(a.name) - WATCH_ORDER.indexOf(b.name)).slice(0, 3);
   if (!watch.length && !x.freeVideo && !x.trailer) return null;
   return h('div.watch', x.trailer && h('button.link', { type: 'button', onclick: () => openTrailer(media) }, 'Trailer'),
-    watch.map((w) => h('a.link', { href: w.url, target: '_blank', rel: 'noopener' }, w.name)),
-    x.freeVideo && h('a.link', { href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(x.freeVideo)}`, target: '_blank', rel: 'noopener' }, 'Free on Wikimedia Commons'));
+    x.freeVideo && h('a.link', { href: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(x.freeVideo)}`, target: '_blank', rel: 'noopener' }, 'Free on Wikimedia Commons'),
+    watch.length > 0 && h('div.watch-on', h('span.muted.small', 'Check if it’s on'), watch.map((w) => h('a.link', { href: w.url, target: '_blank', rel: 'noopener' }, w.name))));
 }
 
 /** Links and data sources, small, at the end of the page. */

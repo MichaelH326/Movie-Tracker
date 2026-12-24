@@ -47,14 +47,14 @@ const routes = [
   [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, ''],
   [/^\/series$/, seriesList, 'search', 'Series'],
   [/^\/series\/(Q\d+)$/, seriesView, 'search', '', 'grid'],
-  [/^\/tonight$/, tonight, 'home'],
-  [/^\/poll$/, newPoll, 'home'],
-  [/^\/poll\/([0-9A-Z]{8})$/, pollView, 'home'],
+  [/^\/tonight$/, tonight, 'search'],
+  [/^\/poll$/, newPoll, 'search'],
+  [/^\/poll\/([0-9A-Z]{8})$/, pollView, 'search'],
   [/^\/shared$/, shared, '', '', 'grid'],
   [/^\/start$/, startView, 'list', 'Seen any of these?', 'grid'],
   [/^\/checklists$/, checklists, 'search', 'Checklists'],
   [/^\/checklist\/([a-z-]+)$/, checklistView, 'search', '', 'grid'],
-  [/^\/puzzle$/, puzzle, 'home', 'Guess the film'],
+  [/^\/puzzle$/, puzzle, 'search', 'Guess the film'],
   [/^\/match$/, match, 'list'],
   [/^\/year\/(\d{4})$/, yearView, 'list'],
   [/^\/(?:list|library)$/, library, 'list'],
@@ -258,6 +258,7 @@ async function notFound() {
   return h('div.page', h('header.page-head', h('h1', 'Page not found')), emptyState('The link may be old or mistyped.', h('a.btn-ghost', { href: '#/' }, 'Go to Home')));
 }
 
+let litTab = ''; // the tab last shown as current
 let shownPath = '', arriving = null; // arriving: where to scroll on the page that's still on its way
 async function render({ keepScroll = false, restore = null } = {}) {
   const token = ++renderToken;
@@ -272,6 +273,9 @@ async function render({ keepScroll = false, restore = null } = {}) {
     const m = path.match(re);
     if (m) { view = fn; params = m.slice(1); navKey = key; title = typeof name === 'function' ? name(params[0]) : name; posters = kind; break; }
   }
+
+  if (path.startsWith('/year/') && litTab === 'search') navKey = 'search'; // it's opened from Search and from Stats
+  litTab = navKey || litTab;
 
   const mark = (a, on) => { a.classList.toggle('active', on); a.toggleAttribute('aria-current', on); if (on) a.setAttribute('aria-current', 'page'); };
   for (const [k, el] of Object.entries(navEls)) mark(el, k === navKey);

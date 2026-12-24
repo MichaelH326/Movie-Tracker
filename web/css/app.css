@@ -263,6 +263,9 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .name-list a { display: flex; align-items: center; min-height: 52px; color: var(--heading); font-weight: 500; font-size: var(--t-l); }
 .fold .name-list a { min-height: 44px; font-size: var(--t-m); color: var(--text); }
 .genres-page > .name-list { margin-bottom: var(--s6); }
+/* Search's shortcuts: two short rows, so the films start high on the screen */
+.explore > .name-list { grid-template-columns: repeat(4, auto); justify-content: space-between; column-gap: 6px; margin-bottom: var(--s4); }
+.explore > .name-list a { min-height: 44px; font-size: var(--t-s); white-space: nowrap; }
 .genre-page > p { margin: calc(-1 * var(--s3)) 0 var(--s5); }
 
 /* ============================== title page ============================== */
@@ -282,7 +285,8 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .media-desc.clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .read-more { justify-self: start; padding: 0; }
 .watch { display: flex; flex-wrap: wrap; gap: 0 var(--s5); }
-.watch > * { min-height: 44px; display: inline-flex; align-items: center; }
+.watch :is(.link, .muted) { min-height: 44px; display: inline-flex; align-items: center; }
+.watch-on { display: flex; flex-wrap: wrap; gap: 0 var(--s4); flex-basis: 100%; }
 .m-section { margin-bottom: var(--section); }
 .fold { border-top: 1px solid var(--line); }
 .fold h2 { font-size: inherit; }
@@ -725,6 +729,7 @@ button.pill { border: 0; cursor: pointer; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: var(--s4); }
   .people-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   .name-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .explore > .name-list { justify-content: start; column-gap: var(--s7); }
   .filter-chips { display: flex; }
   .filter-chips select { width: auto; }
   .page-head > .segmented { order: 0; flex-basis: auto; margin: 0 var(--s3) 0 0; }
