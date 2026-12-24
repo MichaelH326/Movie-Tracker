@@ -22,7 +22,7 @@
   --font: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
 
   --notch: max(env(safe-area-inset-left), env(safe-area-inset-right)); /* a phone held sideways */
-  --gutter: max(20px, var(--notch)); --page: 1240px; --topbar: 52px; --tabbar: 56px; --section: 40px;
+  --gutter: max(20px, var(--notch)); --page: 1920px; --topbar: 52px; --tabbar: 56px; --section: 40px;
   --card-w: 116px; --rail-gap: 12px;
   --shadow: 0 12px 40px rgb(0 0 0 / 0.5);
   --glide: cubic-bezier(0.2, 0.8, 0.2, 1); --spring: cubic-bezier(0.3, 1.35, 0.5, 1); /* how things move: arriving, and a small answer to a tap */
@@ -41,8 +41,8 @@
 html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; scroll-padding-top: calc(var(--topbar) + 12px); }
 body { margin: 0; background: var(--bg); color: var(--text); font: var(--t-m)/1.5 var(--font); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow-x: clip; }
 /* The poster wall: posters of Top rated films in black and white behind every page, with a sheet of frosted glass between them and the
-   page. On a phone the glass covers the screen; on a computer it's as wide as the page, and the posters show clearly beside
-   it. Both stay put while the page scrolls, so they are drawn once. Only the site has them, not the extension. */
+   page. The glass is as wide as the page, which is the whole screen except on very large ones; there the posters show clearly
+   beside it. Both stay put while the page scrolls, so they are drawn once. Only the site has them, not the extension. */
 :root { --wall: 0.34; --frost: 58%; --blur: 4px; }
 [data-theme='light'] { --wall: 0.3; --frost: 68%; }
 body[data-wall] { --raised: color-mix(in srgb, var(--heading) 9%, transparent); --glass: color-mix(in srgb, var(--bg) 72%, transparent); }
@@ -53,8 +53,8 @@ body[data-wall]::after {
   background: color-mix(in srgb, var(--bg) var(--frost), transparent); backdrop-filter: blur(var(--blur));
 }
 body[data-wall] :is(.topbar, .tabbar, .stick) { background: var(--glass); backdrop-filter: blur(20px) saturate(1.6); }
-@media (min-width: 900px) { :root { --blur: 10px; } }
-@media (min-width: 1240px) {
+@media (min-width: 900px) { :root { --blur: 6px; } }
+@media (min-width: 1921px) {
   body[data-wall]::after { box-shadow: 0 0 0 1px var(--line), 0 0 60px rgb(0 0 0 / 0.25); }
   body[data-wall] .home .band { clip-path: inset(0 calc(-1 * var(--gutter))); } /* its ground ends where the glass does */
 }
@@ -949,6 +949,10 @@ html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='pre
 /* ============================== wide: 1200px and up ============================== */
 @media (min-width: 1200px) {
   .grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
+  .top-page .rank-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); column-gap: var(--s7); max-width: none; }
+}
+@media (min-width: 1440px) {
+  :root { --card-w: 172px; }
 }
 
 /* ============================== motion with a mouse ============================== */

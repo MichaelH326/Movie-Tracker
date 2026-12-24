@@ -338,7 +338,7 @@ const ROW = 88; // a library row
 export const rowsTall = (n) => n * ROW;
 /** As the .grid rules in app.css lay cards out. */
 export function gridTall(n, captioned) {
-  const wide = Math.min(window.innerWidth, 1240), side = window.innerWidth < 600 ? 40 : window.innerWidth < 900 ? 56 : 80;
+  const wide = Math.min(window.innerWidth, 1920), side = window.innerWidth < 600 ? 40 : window.innerWidth < 900 ? 56 : 80;
   const [cols, gap] = window.innerWidth < 600 ? [3, 12] : [Math.floor((wide - side + 16) / ((window.innerWidth < 1200 ? 128 : 148) + 16)), 16];
   return Math.ceil(n / cols) * (((wide - side - gap * (cols - 1)) / cols) * 1.5 + gap + (captioned ? 28 : 0));
 }
