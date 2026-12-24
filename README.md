@@ -276,13 +276,16 @@ Then open `chrome://extensions`, turn on Developer mode, click **Load unpacked**
 - Starting in the middle of a show counts the episodes before it, as ticking one on its page does.
 - In the popup, Continue opens the page where you stopped. That address is only kept in the extension.
 - When a video starts well before the place where you stopped, on the same site or another, the card offers to continue there. That place is kept until ten minutes have been watched from the earlier one, or you press Start over. (No jump button on Netflix, whose player breaks when anything else moves it.)
+- **Track without asking** (Options in the popup, off at first): when the name, the length and the year, or for a show the episode, all agree and no other title fits, it starts by itself after half a minute of playing. The card then only offers Undo.
+- The toolbar button counts shows with an episode that came out after you had seen them all. It looks every six hours, and opening the popup clears it.
+- **Recognize videos together** (on at first): once you've confirmed a video and watched a fifth of it, Kinora's server learns what it is. After three people on three networks said the same about a video of that length, and no more than one in four something else, the next person gets it as the question. It's never tracked on that alone. See `web/api/watched.php`.
 - Disney+ is followed by the time on its progress bar, because its video's own clock is wrong.
 - Where a site plays every episode at the same address, it asks whether this is the next one.
 - The next time, the same video isn't asked about, nor the next episode of a show on the same site. "Not a movie or show" and "Never ask on this site" are remembered too. On video-sharing sites, a video without a match is only asked about from 40 minutes.
 
 **Whose library.** The one on kinora.xo.je in the same browser. `src/bridge.js` runs on the site inside a hidden frame (an offscreen document) and saves there with the site's own `store.js`; the site then syncs as usual, so the extension never handles a sign-in. When the host's visitor check has run out, a Kinora tab opens in the background for a few seconds. What can't be saved waits in the extension.
 
-**What leaves the browser.** For a video of 40 minutes or more that has loaded, or a shorter long one that's playing, the names on its page that might be its title (up to six), to Kinora's own search. Nothing about other pages, and nothing on sites set to never ask.
+**What leaves the browser.** For a video of 40 minutes or more that has loaded, or a shorter long one that's playing, the names on its page that might be its title (up to six), to Kinora's own search. With **Recognize videos together** on, also a hash of the video's address and its length, and once you've confirmed and watched it, the title, with a random number that differs per video. The server adds a hash of your network that only works for that video. Addresses on a home network and front pages are left out. Nothing about other pages, and nothing on sites set to never ask.
 
 | File in `extension/src/` | |
 |---|---|

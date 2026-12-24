@@ -16,3 +16,8 @@ body.popup { width: 380px; min-height: 440px; max-height: 590px; overflow-y: aut
 .p-actions { display: flex; gap: 6px; flex: none; }
 .popup .empty { padding: 28px 0; text-align: center; color: var(--muted); }
 .p-note { margin: 16px 0 0; }
+.p-new { margin-right: 8px; color: var(--heading); }
+.p-options { margin-top: 14px; border-top: 1px solid var(--line); }
+.p-options summary { padding: 12px 0 8px; color: var(--muted); font-weight: 600; cursor: pointer; }
+.p-option { display: flex; align-items: center; gap: 16px; padding: 8px 0; cursor: pointer; }
+.p-option > span:first-child { flex: 1; display: grid; gap: 2px; }

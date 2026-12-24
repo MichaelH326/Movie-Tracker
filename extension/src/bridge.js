@@ -2,8 +2,9 @@
 // person's own library is: the one they see on the site, synced with their account or code if they have one. So the
 // extension never sees a password or a sign-in, and the site's own sync carries what's saved here to other devices.
 import * as store from '../../web/js/store.js';
-import { init, search, details } from '../../web/js/api.js';
-import { pick } from './pick.js';
+import { init, search, details, titles, provider, serverBase } from '../../web/js/api.js';
+import { hostFetch } from '../../web/js/host.js';
+import { pick, lengthFit } from './pick.js';
 import { applyWatch, putBack, episodeNumber, nextEpisode } from './rules.js';
 
 const KEY = 'kinora:v1';
@@ -30,10 +31,17 @@ const around = () => ({ theme: store.themeNow(), synced: Boolean(store.getSync()
 
 const does = {
   async search({ q }) { return (await find(q)).slice(0, 8).map(slim); },
-  async identify({ clues, minutes }) {
-    const { media, options } = await pick(clues, find, minutes);
-    return { media: media && slim(media), options: options.map(slim), next: media && await does.next({ media }) };
+  /** video: a hash of its address, to ask what others said it is; '' not to. */
+  async identify({ clues, minutes, video }) {
+    const [own, others] = await Promise.all([pick(clues, find, minutes), video ? saidByOthers(video, minutes).catch(() => null) : null]);
+    const agree = !others || !own.media || own.media.id === others.media.id;
+    const media = own.media || others?.media || null;
+    // The page's own words go first. What others say is then one of the options.
+    const options = [...(agree ? [] : [others.media]), ...own.options.filter((m) => m.id !== others?.media.id)];
+    return { media: media && slim(media), options: options.map(slim), sure: own.sure && agree, others: Boolean(others && agree), at: agree && others?.e ? { s: others.s, e: others.e } : null, next: media && await does.next({ media }) };
   },
+  /** action: confirm or withdraw. See web/api/watched.php. */
+  watched(message) { return watched(message); },
   /** Which episode someone would be on, to fill in when the page doesn't say. */
   async next({ media }) {
     if (media.type !== 'tv') return null;
@@ -59,19 +67,47 @@ const does = {
   resume({ id }) { store.reload(); return store.getEntry(id)?.resume; },
   undo({ id, before }) { change(() => putBack(store, id, before)); },
   rate({ id, score }) { change(() => { const e = store.getEntry(id); if (e) store.saveEntry(e.media, { score }); }); },
-  set({ media, status }) { return change(() => store.saveEntry(media, { status })); },
+  set({ media, status }) {
+    return change(() => store.batch(() => {
+      if (media.type === 'tv' && !store.getSettings().showsEnabled) store.updateSettings({ showsEnabled: true });
+      return store.saveEntry(media, { status });
+    }));
+  },
   bump({ id }) { change(() => store.bumpProgress(id, 1)); return store.getEntry(id); },
-  library() {
+  /** The shows they're in the middle of. refresh: ask the catalog first, as the site does once a day when it's open. */
+  async news({ refresh }) {
+    store.reload();
+    const shows = () => store.getEntries().filter((e) => e.media.type === 'tv' && e.status === 'watching');
+    if (refresh && shows().length && store.getDevice().caughtUp !== store.today()) {
+      await (ready ||= init());
+      const news = provider() === 'kinora' && await titles(shows().slice(0, 120).map((e) => e.id)).catch(() => null);
+      if (news) change(() => store.refreshMedia(news));
+    }
+    return shows().map((e) => ({ id: e.id, out: store.episodesOut(e.media), seen: e.progress }));
+  },
+  /** first: ids to start with. */
+  library({ first = [] }) {
     store.reload();
     const all = store.getEntries();
     const by = (status, key) => all.filter((e) => e.status === status).sort((a, b) => b[key] - a[key]);
-    return { ...around(), watching: by('watching', 'updatedAt').slice(0, 20), planning: by('planning', 'createdAt').slice(0, 5), status: Object.fromEntries(all.map((e) => [e.id, e.status])) };
+    return { ...around(), watching: by('watching', 'updatedAt').sort((a, b) => first.includes(b.id) - first.includes(a.id)).slice(0, 20), planning: by('planning', 'createdAt').slice(0, 5), status: Object.fromEntries(all.map((e) => [e.id, e.status])) };
   },
 };
 
+async function watched(message) {
+  const res = await hostFetch(`${serverBase()}/api/watched`, { method: 'POST', body: JSON.stringify(message), cache: 'no-store', signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`Request failed (${res.status})`);
+  return res.json();
+}
+async function saidByOthers(video, minutes) {
+  const { title, s, e } = await watched({ action: 'look', video, of: Math.round(minutes * 60) });
+  const media = title && await details(title);
+  return media && lengthFit(media, minutes) >= 0 ? { media, s, e } : null; // a film of another length is a mistake, or a joke
+}
+
+let ready = null;
 async function start() {
   const port = chrome.runtime.connect({ name: 'kinora' });
-  let ready = null;
   port.onMessage.addListener(async ({ n, does: name, args }) => {
     try {
       if (name === 'search' || name === 'identify') await (ready ||= init());

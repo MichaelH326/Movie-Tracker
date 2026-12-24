@@ -7,9 +7,9 @@ globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) 
 globalThis.window = { addEventListener() {} };
 
 const store = await import('../web/js/store.js');
-const { parseTitle, readClues, videoKey } = await import('../extension/src/clues.js');
+const { isPublic, parseTitle, readClues, videoKey } = await import('../extension/src/clues.js');
 const { pick } = await import('../extension/src/pick.js');
-const { stoppedAt, applyWatch, putBack, episodeNumber, nextEpisode, atTheEnd, reallyWatched, timeToLook, timeToAskBlind } = await import('../extension/src/rules.js');
+const { stoppedAt, applyWatch, putBack, episodeNumber, nextEpisode, atTheEnd, reallyWatched, newEpisodes, timeToLook, timeToAskBlind } = await import('../extension/src/rules.js');
 const { searchDocs, titleDoc } = await import('../web/js/match.js');
 
 const parsed = (t) => { const { title, year, s, e } = parseTitle(t); return [title, year, s, e]; };
@@ -156,6 +156,24 @@ test('where someone stopped is offered only when it fits', () => {
   assert.equal(stoppedAt({ ...r, s: 1, e: 2 }, { at: 10, of: 6000, s: 1, e: 3 }), 0);
   assert.equal(stoppedAt({ ...r, s: 1, e: 2 }, { at: 10, of: 6000, s: 1, e: 2 }), 3000);
   assert.equal(stoppedAt(undefined, { at: 10, of: 6000 }), 0);
+});
+test('a new episode counts once they had seen them all, until they have looked or watched it', () => {
+  const at = (out, seen) => [{ id: 'tv:a', out, seen }];
+  let s = newEpisodes({}, at(8, 3));
+  assert.equal(s['tv:a'].isNew, false); // in the middle of it
+  s = newEpisodes(s, at(9, 3));
+  assert.equal(s['tv:a'].isNew, false);
+  s = newEpisodes(newEpisodes(s, at(9, 9)), at(10, 9));
+  assert.deepEqual([s['tv:a'].isNew, s['tv:a'].told], [true, false]);
+  s = newEpisodes({ 'tv:a': { ...s['tv:a'], told: true } }, at(10, 9));
+  assert.deepEqual([s['tv:a'].isNew, s['tv:a'].told], [true, true]);
+  assert.equal(newEpisodes(s, at(11, 9))['tv:a'].told, false); // and another
+  assert.equal(newEpisodes(s, at(10, 10))['tv:a'].isNew, false);
+  assert.deepEqual(newEpisodes(s, []), {});
+});
+test('only addresses anyone can open are shared, and no front pages', () => {
+  for (const url of ['https://www.netflix.com/watch/81234567?trackId=1', 'https://a.example.co.uk/film/x', 'https://www.youtube.com/watch?v=abc']) assert.equal(isPublic(videoKey(url)), true, url);
+  for (const url of ['http://localhost/film', 'http://192.168.1.4/film', 'http://media.example.com:8096/web/#/details?id=1', 'http://nas/film', 'http://nas.local/film', 'http://[::1]/film', 'https://example.com/', 'http://tv.lan/x']) assert.equal(isPublic(videoKey(url)), false, url);
 });
 test('undo puts a title back as it was', () => {
   store.saveEntry(movie, { status: 'planning', notes: 'from Ana' });

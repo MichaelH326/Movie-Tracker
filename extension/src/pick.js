@@ -13,7 +13,8 @@ export function lengthFit(media, minutes) {
 
 /**
  * clues: from readClues(). search(text) gives catalog titles, best first. minutes: how long the video is.
- * Returns { media, options }: media is the guess to confirm, or null for no idea; options are others it might be.
+ * Returns { media, options, sure }: media is the guess to confirm, or null for no idea; options are others it might be.
+ * sure: the name, the length and the year (or for a show, the episode) all agree, and with no other title.
  */
 export async function pick(clues, search, minutes) {
   const options = new Map();
@@ -31,7 +32,8 @@ export async function pick(clues, search, minutes) {
       // Small hints, for titles that share a name: "Company" isn't "The Company", a show has the season that's playing,
       // and something this long without an episode number is more often a film.
       const hint = (norm(m.title) === norm(name.text) ? 1.5 : 0) - (clues.s > 1 && m.seasons && m.seasons < clues.s ? 4 : 0) + (!clues.e && minutes >= 75 && m.type === 'movie' ? 2 : 0);
-      return { m, fit, yearFit, typeFit, score: fit * 4 + yearFit * 5 + typeFit * 4 + hint + (m.popularity || 0) / 30 };
+      const all = fit === 1 && typeFit >= 0 && (m.type === 'movie' ? yearFit === 1 && !clues.e : yearFit >= 0 && clues.e > 0);
+      return { m, fit, yearFit, typeFit, all, score: fit * 4 + yearFit * 5 + typeFit * 4 + hint + (m.popularity || 0) / 30 };
     }).sort((a, b) => b.score - a.score);
     for (const { m } of scored) options.set(m.id, m);
     // A film called "Home" isn't playing just because a page has that heading: weak clues need the length or year to agree.
@@ -40,8 +42,10 @@ export async function pick(clues, search, minutes) {
     const agrees = (x) => x.fit + x.yearFit + (clues.e && x.m.type === 'tv' ? 1 : 0);
     const top = scored.find((x) => x.yearFit >= 0 && x.typeFit >= 0 && x.fit >= 0
       && agrees(x) >= need + (need && (x.m.popularity || 0) < 40 ? 1 : 0)); // and a film few have heard of needs both
-    if (top) return { media: top.m, options: [...options.values()].filter((m) => m !== top.m).slice(0, 6) };
+    // Two shows of one name can both fit; two films from about the same year as well.
+    const sure = Boolean(top?.all) && scored.filter((x) => x.typeFit >= 0 && x.fit >= 0 && (x.m.type === 'movie' ? x.yearFit === 1 : x.yearFit >= 0 && clues.e > 0)).length === 1;
+    if (top) return { media: top.m, sure, options: [...options.values()].filter((m) => m !== top.m).slice(0, 6) };
     if (name.sure && options.size < 6) for (const m of items.slice(0, 4)) options.set(m.id, m);
   }
-  return { media: null, options: [...options.values()].slice(0, 6) };
+  return { media: null, sure: false, options: [...options.values()].slice(0, 6) };
 }

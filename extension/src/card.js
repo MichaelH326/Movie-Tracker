@@ -14,7 +14,7 @@ for (const what of ['pointermove', 'keydown', 'wheel']) addEventListener(what, (
  * It goes away by itself; a question stays on the toolbar button. Not while someone is using it, but a click leaves the
  * focus and the mouse on it, so those alone say nothing.
  */
-function countDown(w, after = w?.rate ? 20000 : STAY[w?.card]) {
+function countDown(w, after = w?.rate ? 20000 : w?.auto && w.card === 'tracking' ? 10000 : STAY[w?.card]) {
   clearTimeout(leave);
   if (!w?.card) return;
   leave = setTimeout(() => {

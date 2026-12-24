@@ -54,13 +54,22 @@ async function visit() {
   await new Promise((r) => setTimeout(r, 1000));
   if (tab) await chrome.tabs.remove(tab.id).catch(() => {});
 }
-async function open() {
-  if (await frame() && !hello.stale) return;
+/** quiet: not worth a tab opening. It then does with the library as it was last loaded, or fails. */
+async function open(quiet) {
+  if (await frame() && (quiet || !hello.stale)) return;
+  if (quiet) throw new Error('Kinora didn’t open');
   if (await visit() === false || !await frame()) throw new Error('Kinora didn’t open');
 }
 
-export async function kinora(does, args) {
-  if (!port) await (opening ||= open().finally(() => { opening = null; }));
+export async function kinora(does, args, { quiet = false } = {}) {
+  if (opening?.quiet && !quiet) await opening.catch(() => {});
+  if (!port || (hello.stale && !quiet && !(Date.now() - visited < VISIT_AGAIN))) {
+    if (!opening) {
+      opening = open(quiet).finally(() => { opening = null; });
+      opening.quiet = quiet;
+    }
+    await opening;
+  }
   chrome.runtime.sendMessage({ type: 'stay' }).catch(() => {}); // to frame.js
   clearTimeout(idle);
   idle = setTimeout(() => { if (!waiting.size) shut(); }, IDLE);

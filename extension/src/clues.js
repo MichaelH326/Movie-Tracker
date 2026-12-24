@@ -131,3 +131,8 @@ export function videoKey(href) {
   const hash = /^#!?\//.test(u.hash) ? u.hash.replace(/&?(X-Plex-Token|token|api_key)=[^&]*/gi, '') : '';
   return `${u.host}${u.pathname}${keep.length ? `?${keep.join('&')}` : ''}${hash}`.slice(0, 400);
 }
+/** Whether others may know the video by this key: not one on a home network, and not a site's front page. */
+export function isPublic(key) {
+  const [, host, rest] = key.match(/^([^/]*)\/(.*)$/s) || [];
+  return Boolean(rest) && /^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/i.test(host) && !/\.(local|localhost|lan|home|internal|intranet|corp|test|arpa|ts\.net)$/i.test(host); // so no addresses in numbers and no ports either
+}

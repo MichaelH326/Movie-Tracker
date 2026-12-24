@@ -73,6 +73,18 @@ export function stoppedAt(resume, w) {
   return Math.abs(resume.of - w.of) < w.of * 0.05 && resume.at > w.at + 2 * 60 && resume.at < w.of * 0.95 ? resume.at : 0;
 }
 
+/**
+ * Which shows have an episode they haven't seen that wasn't there when they had seen everything. before: what this gave
+ * last time. shows: [{ id, out, seen }], episodes that are out and episodes watched. told: they've looked since.
+ */
+export function newEpisodes(before, shows) {
+  return Object.fromEntries(shows.map(({ id, out, seen }) => {
+    const was = before[id], caught = out > 0 && seen >= out;
+    const isNew = !caught && Boolean(was && ((was.caught && out > was.out) || was.isNew));
+    return [id, { out, caught, isNew, told: isNew && Boolean(was.told) && out <= was.out }];
+  }));
+}
+
 /** Puts a title back exactly as it was before(), or takes it out if it wasn't there. */
 export function putBack(store, id, before) {
   const now = store.getEntry(id);

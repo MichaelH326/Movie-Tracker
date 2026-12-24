@@ -31,3 +31,4 @@
 .a-rate { margin-top: var(--s4); }
 .a-rate .rate-cells { gap: 3px; }
 .a-rate .rate-cell { min-width: 0; height: 34px; padding: 0; font-size: 13px; }
+.a-others { margin: 10px 0 0; color: var(--muted); }

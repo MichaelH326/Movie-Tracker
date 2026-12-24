@@ -41,6 +41,7 @@ export function askView(host, { tabId, inPopup = false, onChange = () => {} }) {
     const val = (x) => (x ? Math.max(1, Math.floor(Number(x.querySelector('input').value)) || 1) : 0);
     return h('form', { onsubmit: (ev) => { ev.preventDefault(); answer('yes', { media, s: val(s), e: val(e) }); } },
       head(heading), film(media, [tv ? 'Show' : '', metaLine(media)].filter(Boolean).join(' · ')),
+      w.others && media === w.guess && h('p.a-others.small', 'Other people watching this said so.'),
       tv && h('div.a-episode', s, e),
       h('div.a-actions', h('button.btn', { type: 'submit' }, 'Yes, track it'), button('btn-ghost', 'Something else', () => { searching = true; picked = null; draw(); })),
       quiet());
