@@ -350,6 +350,7 @@ function syncBar() {
     document.body.classList.toggle('bar-hidden', y > lastY && y > 160 && !document.body.classList.contains('searching'));
     lastY = y;
   }
+  document.body.classList.toggle('scrolled', y > 8);
 }
 window.addEventListener('scroll', syncBar, { passive: true });
 

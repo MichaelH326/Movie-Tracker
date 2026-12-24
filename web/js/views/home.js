@@ -3,7 +3,6 @@
 import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows, today, isOut, caughtUp, seenDay } from '../store.js';
 import { h, icon, poster, titleHref, shelf, outline, metaLine, episodesSeen, episodeName } from '../ui.js';
 import { section, sectionsFor, provider, top, trending, details, person } from '../api.js';
-import { yearToLookBack } from './year.js';
 import { accountsHere } from '../account.js';
 
 let place = { id: '', at: 0 }; // which of your next films is in the middle; kept while you're in the app
@@ -23,8 +22,6 @@ export default async function home() {
   if (!librarySize()) page.append(welcome());
   else {
     page.append(next.length ? upNext(next) : h('section.none-next', h('h2.title', 'What will you watch next?'), h('p.muted', 'Films you plan to watch wait for you here.')));
-    const year = yearToLookBack();
-    page.append(h('div.actions.home-actions', h('a.btn-ghost', { href: '#/tonight' }, 'Pick for me'), h('a.btn-ghost', { href: '#/puzzle' }, 'Puzzle'), year && h('a.btn-ghost', { href: `#/year/${year}` }, `Your ${year}`)));
     const then = onThisDay(entries);
     if (then) page.append(then);
   }
@@ -120,8 +117,13 @@ function upNext(list) {
   });
   const track = h('div.next-track', items.map((x) => x.el));
   const about = h('div.next-about', { 'aria-live': 'polite' });
+  const glow = h('div.next-glow', { 'aria-hidden': 'true' });
   const middle = ({ el }) => el.offsetLeft + el.offsetWidth / 2 - track.clientWidth / 2;
-  const show = (i, behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') => track.scrollTo({ left: middle(items[i]), behavior });
+  const show = (i, behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') => {
+    cancelAnimationFrame(rest); // it's about to move, so it isn't at rest
+    track.scrollTo({ left: middle(items[i]), behavior });
+  };
+  let rest, goal = null; // where the arrows are on their way to
   const recenter = () => {
     const off = at - center;
     if (!off || !track.clientWidth) return;
@@ -137,12 +139,45 @@ function upNext(list) {
     }
     at = center;
     track.scrollLeft += el.getBoundingClientRect().left - x; // the same poster stays where it was
+    turn();
   };
   const step = (dir) => {
-    if (at < 3 || at > size - 4) recenter(); // many quick presses, without a rest between them
-    show(at + dir);
+    const lead = Math.max(-24, Math.min(24, (goal ?? at) - at + dir)); // quick presses add up, also before the first has arrived
+    if (at + lead < 2 || at + lead > size - 3) recenter();
+    goal = at + lead;
+    show(goal);
   };
   const arrow = (dir, cls, label) => h(`button.icon-btn.ring.next-arrow${cls}`, { type: 'button', 'aria-label': label, onclick: () => step(dir) }, icon('chevron'));
+  // How far each poster is from the middle, in posters: the stylesheet turns and shades them by it, like a ring seen from outside.
+  const turn = () => {
+    const all = items.map((x) => (middle(x) - track.scrollLeft) / (items[0].el.offsetWidth || 1));
+    items.forEach(({ el }, i) => {
+      const far = Math.max(-4, Math.min(4, all[i])), near = Math.max(-1, Math.min(1, far));
+      if (el.far === far) return;
+      el.far = far;
+      el.style.setProperty('--far', far.toFixed(3));
+      el.style.setProperty('--turn', near.toFixed(3));
+      el.style.setProperty('--away', Math.abs(near).toFixed(3));
+      el.style.zIndex = 9 - Math.round(Math.abs(far) * 2);
+    });
+  };
+  let lighting;
+  /** The light behind the ring is the three posters in front, far out of focus. It follows once a swipe slows down. */
+  const light = (wait = 160) => {
+    clearTimeout(lighting);
+    lighting = setTimeout(() => {
+      const next = h('div', [at - 1, at, at + 1].map((i) => {
+        const src = items[i] && list[items[i].film].media.poster;
+        return h('span', src && h('img', { src, alt: '', decoding: 'async', onload: (e) => e.target.classList.add('lit') }));
+      }));
+      const old = [...glow.children];
+      glow.append(next);
+      next.getBoundingClientRect(); // so that it fades in
+      next.classList.add('lit');
+      for (const el of old) el.classList.remove('lit');
+      setTimeout(() => { for (const el of old) el.remove(); }, 900);
+    }, wait);
+  };
   const draw = () => {
     const { film } = items[at], e = list[film], m = e.media;
     place = { id: e.id, at: film };
@@ -154,29 +189,42 @@ function upNext(list) {
       el.setAttribute('aria-hidden', i !== at);
     });
     if (focused) items[at].el.focus({ preventScroll: true });
+    light();
     about.replaceChildren(
       h('h2.title', h('a', { href: titleHref(m) }, m.title)),
       h('p.facts', m.type === 'tv' && e.status === 'watching' ? whereYouAre(e) : metaLine(m)));
   };
   draw();
   // The middle one is in place from the first frame, and stays there when the window changes size.
-  new ResizeObserver(() => { if (track.clientWidth) show(at, 'instant'); }).observe(track);
+  new ResizeObserver(() => { if (track.clientWidth) { show(at, 'instant'); turn(); } }).observe(track);
   if (count > 1) {
-    let rest, touching = false;
-    const settle = () => { clearTimeout(rest); if (!touching) rest = setTimeout(recenter, 150); }; // not every Safari has scrollend
+    let touching = false;
+    // At rest means twelve frames in one place. Not a time: a slow phone can take long over one frame. And not scrollend,
+    // which older Safaris don't have and which also comes between two quick presses.
+    const settle = (last, still = 0) => {
+      cancelAnimationFrame(rest);
+      if (touching) return;
+      rest = requestAnimationFrame(() => {
+        const now = track.scrollLeft;
+        if (now !== last || still < 12) { settle(now, now === last ? still + 1 : 0); return; }
+        goal = null;
+        recenter();
+      });
+    };
     track.addEventListener('scroll', () => {
       const near = items.reduce((best, x, i) => (Math.abs(middle(x) - track.scrollLeft) < Math.abs(middle(items[best]) - track.scrollLeft) ? i : best), 0);
       if (near !== at) { at = near; draw(); }
+      turn();
       settle();
     }, { passive: true });
-    track.addEventListener('touchstart', () => { touching = true; clearTimeout(rest); }, { passive: true });
+    track.addEventListener('touchstart', () => { touching = true; goal = null; cancelAnimationFrame(rest); }, { passive: true });
     for (const end of ['touchend', 'touchcancel']) track.addEventListener(end, (ev) => { touching = ev.touches.length > 0; settle(); }, { passive: true });
     track.addEventListener('keydown', (ev) => {
       const dir = { ArrowLeft: -1, ArrowRight: 1 }[ev.key];
       if (dir && !ev.altKey && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); step(dir); }
     });
   }
-  return h('section.next', { 'aria-label': 'Up next' },
+  return h('section.next', { 'aria-label': 'Up next' }, glow,
     h('div.next-stage', track, count > 1 && [arrow(-1, '.back', 'Previous film'), arrow(1, '.ahead', 'Next film')]),
     about);
 }
