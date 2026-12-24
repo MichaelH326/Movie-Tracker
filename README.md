@@ -172,7 +172,8 @@ Wikidata and Wikipedia for films released in the last four months or still to co
 database (`install.php`, step `fresh`). Films already there get their new date, summary and poster; everything else about
 them stays. The 300 best known shows that changed on TVmaze this week (`catalog/shows.json`) get their new seasons and
 episodes. Titles without a poster are looked up again, and those in `catalog/posters.json` (posters from other
-Wikipedias, with their credit) get theirs. If a source doesn't answer, the site goes on with the films it has.
+Wikipedias, with their credit) get theirs. Films whose title Wikidata has wrong are in `catalog/titles.json`: add one
+there and the next daily update puts it right (`scripts/titles.mjs`). If a source doesn't answer, the site goes on with the films it has.
 
 Set `KINORA_CONTACT` to a URL or email address of your own so the APIs' operators can reach you, as Wikimedia's user-agent policy asks. Behind an HTTPS proxy, run with `NODE_USE_ENV_PROXY=1`.
 

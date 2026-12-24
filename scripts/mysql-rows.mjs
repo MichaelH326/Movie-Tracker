@@ -1,5 +1,6 @@
 // How catalog rows become MySQL statements, shared by the full export (export-mysql.mjs) and the daily one
 // (fresh.mjs). {P} stands for the table prefix, which web/api/install.php fills in.
+import { readFileSync } from 'node:fs';
 import { personId } from '../server/people.mjs';
 
 // Search text: lower case, accents stripped, punctuation to spaces, padded so "% word" matches a word start.
@@ -61,7 +62,24 @@ const compact = (extra) => {
   return JSON.stringify(Object.fromEntries(kept.map(([k, v]) => [k, k === 'settings' ? v.slice(0, 4) : v])));
 };
 
-function titleRow(r) {
+/** The right titles of films Wikidata has wrong (scripts/titles.mjs says more). */
+export const TITLES = JSON.parse(readFileSync(new URL('../catalog/titles.json', import.meta.url), 'utf8'));
+/** A row of titles with its own name put right, and those of the films before and after it. */
+export function corrected(r, known = TITLES) {
+  const right = known[r.id], out = { ...r };
+  if (right) {
+    const original = right.original || r.original_title;
+    out.title = right.title;
+    // As in ingest/wikidata.mjs: not when it only repeats the start of the title.
+    out.original_title = original && !right.title.toLowerCase().startsWith(original.toLowerCase()) ? original : null;
+  }
+  const extra = JSON.parse(r.extra || '{}'), next = ['prequel', 'sequel'].filter((k) => known[extra[k]?.id]);
+  if (next.length) out.extra = JSON.stringify({ ...extra, ...Object.fromEntries(next.map((k) => [k, { ...extra[k], title: known[extra[k].id].title }])) });
+  return out;
+}
+
+function titleRow(row) {
+  const r = corrected(row), also = TITLES[r.id]?.also;
   const cast = JSON.parse(r.cast_json || '[]'), { who, altTitles = [] } = JSON.parse(r.extra || '{}');
   return {
     // Person ids are computed here (Unicode normalisation in PHP varies by host) so cast and crew link reliably.
@@ -70,7 +88,7 @@ function titleRow(r) {
     crew_json: JSON.stringify((r.director || '').split(', ').filter(Boolean)
       .map((name) => ({ name, role: r.type === 'tv' ? 'Creator' : 'Director', personId: personId(name, who) }))),
     search_title: norm(`${r.title} ${r.original_title || ''}`),
-    search_text: norm(`${r.title} ${r.original_title || ''} ${r.director || ''} ${cast.slice(0, 6).map((c) => c.name).join(' ')}`) + altTitles.map((n) => `|${norm(n)}`).join(''), // the names it also goes by, for search.php
+    search_text: norm(`${r.title} ${r.original_title || ''} ${r.director || ''} ${cast.slice(0, 6).map((c) => c.name).join(' ')}`) + [...altTitles, ...(also ? [also] : [])].map((n) => `|${norm(n)}`).join(''), // the names it also goes by, for search.php
   };
 }
 

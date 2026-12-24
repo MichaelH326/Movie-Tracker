@@ -1,7 +1,7 @@
 // What the scripts that build web/data/*.json share: asking Wikidata, and reading the films out of catalog/mysql/.
 import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { unesc } from './mysql-rows.mjs';
+import { TITLES, unesc } from './mysql-rows.mjs';
 
 /** One answer from Wikidata, as rows. */
 export async function ask(query, tries = 4) {
@@ -47,7 +47,7 @@ for (const f of readdirSync('catalog/mysql').filter((x) => x.endsWith('.gz')).so
     for (const m of part.matchAll(/(?<=^|\n)\('movie:/g)) {
       const r = rowAt(part, m.index), extra = r[at.extra] === 'NULL' ? {} : JSON.parse(unesc(`'${r[at.extra]}'`));
       films.set(r[at.id].slice(6), { date: r[at.date] === 'NULL' ? '9999' : r[at.date], popularity: Number(r[at.popularity]),
-        title: unesc(`'${r[at.title]}'`), poster: r[at.poster] !== 'NULL' && r[at.poster] !== '',
+        title: TITLES[r[at.id]]?.title || unesc(`'${r[at.title]}'`), poster: r[at.poster] !== 'NULL' && r[at.poster] !== '',
         runtime: Number(r[at.runtime]) || 0, studios: extra.studios || [],
         next: [extra.prequel, extra.sequel].filter(Boolean).map((x) => x.id.replace('movie:', '')) });
     }

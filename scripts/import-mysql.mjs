@@ -7,7 +7,7 @@ import { gunzipSync } from 'node:zlib';
 import { openDb, rebuildSearch, setMeta, transaction, DB_PATH } from '../server/db.mjs';
 import { PEOPLE_SCHEMA } from '../server/people.mjs';
 import { rememberCounted } from './ingest/views.mjs';
-import { BETWEEN, unesc, valuesIn } from './mysql-rows.mjs';
+import { BETWEEN, corrected, unesc, valuesIn } from './mysql-rows.mjs';
 
 if (existsSync(DB_PATH)) throw new Error(`${DB_PATH} is there already; move it away first`);
 const db = openDb();
@@ -37,6 +37,13 @@ for (const { file } of chunks) {
     }
   });
 }
+const right = db.prepare('UPDATE titles SET title = ?, original_title = ?, extra = ? WHERE id = ?');
+transaction(db, () => {
+  for (const r of db.prepare("SELECT id, title, original_title, extra FROM titles WHERE type = 'movie'").all()) {
+    const now = corrected(r);
+    if (now.title !== r.title || now.extra !== r.extra) right.run(now.title, now.original_title, now.extra, r.id);
+  }
+});
 setMeta(db, 'built_at', builtAt);
 rememberCounted(db); // the popularity in the files
 rebuildSearch(db);

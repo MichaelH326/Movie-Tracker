@@ -3,7 +3,7 @@
 // (summaries, genres, cast, recommendations) with no server: static hosting, the extension offline, previews.
 //   npm run snapshot -- --movies 400 --shows 150
 import { SUBGENRE_NAMES } from './ingest/genres.mjs';
-import { img as imgUrl } from './mysql-rows.mjs';
+import { corrected, img as imgUrl } from './mysql-rows.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { openDb, LICENSES, getMeta } from '../server/db.mjs';
 import { PEOPLE_SCHEMA, personId } from '../server/people.mjs';
@@ -39,7 +39,7 @@ for (const id of stars) for (const r of starTitles.all(id, today)) if (!picked.h
 // Leads plus any stars; voice casts of animated films are kept whole (up to 14), they're the whole cast.
 const castOf = (r) => JSON.parse(r.cast_json || '[]').filter((c, i) => i < 8 || (c.voice && i < 14) || starSet.has(personId(c.name, JSON.parse(r.extra || '{}').who))).slice(0, 14);
 
-const titles = [...movies, ...upcoming, ...recent, ...shows, ...extraTitles].map((r) => ({
+const titles = [...movies, ...upcoming, ...recent, ...shows, ...extraTitles].map((r) => corrected(r)).map((r) => ({
   id: r.id, type: r.type, title: r.title, originalTitle: r.original_title || undefined, year: r.year, date: r.date || undefined,
   overview: trim(r.overview || r.description, 700), genres: JSON.parse(r.genres || '[]'), subgenres: r.subgenres ? JSON.parse(r.subgenres) : undefined, director: r.director || undefined,
   cast: castOf(r).map(({ name, character, voice }) => ({ name, character, ...(voice ? { voice: true } : {}) })),
