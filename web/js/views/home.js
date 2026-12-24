@@ -1,7 +1,7 @@
 // Home answers one question, "what do I watch next?": your next films to swipe through, then rows of ideas: some picked
 // from what you liked, then what everyone is watching, what's new, what's coming and the best there is.
 import { getEntries, getEntry, getSettings, librarySize, getSync, getFollows, today, isOut, caughtUp, seenDay } from '../store.js';
-import { h, icon, poster, titleHref, shelf, outline, metaLine, episodesSeen, episodeName } from '../ui.js';
+import { h, icon, poster, titleHref, card, shelf, outline, metaLine, episodesSeen, episodeName } from '../ui.js';
 import { section, sectionsFor, provider, top, trending, details, person } from '../api.js';
 import { accountsHere } from '../account.js';
 
@@ -58,25 +58,53 @@ async function rows(entries, demo, showsEnabled) {
   const ideas = new Map();
   for (let i = 0; ideas.size < 20 && similar.some((l) => l[i]); i++) for (const l of similar) if (l[i]?.poster && !known(l[i])) ideas.set(l[i].id, l[i]); // in turn, so they mix
 
+  // The two charts keep their places, so the numbers are true. What's in them isn't in another row as well.
+  const charts = hot ? hot.slice(0, 10) : [], ranked = best.slice(0, 15), now = today();
+  const shown = new Set([...charts, ...ranked].map((m) => m.id)); // a film is in one row only
   const out = [];
-  const shown = new Set(); // a film is in one row only
-  for (const [title, items, href] of [
+  for (const [title, items, href, draw = shelf] of [
     ['From people you follow', fromPeople, '#/people'],
-    ['For you', [...ideas.values()]],
-    hot ? ['Trending', hot] : ['Popular', popular, '#/browse?section=popular'],
-    ['New releases', recent, '#/browse?section=recent'],
-    ['Coming soon', upcoming, '#/browse?section=upcoming'],
+    ['For you', [...ideas.values()], '', large],
+    hot ? ['Trending', charts, '', numbered] : ['Popular', popular, '#/browse?section=popular', large],
+    ['New releases', recent, '#/browse?section=recent', named],
+    ['Coming soon', upcoming.filter((m) => m.date > now), '#/browse?section=upcoming', dated],
     ['Popular shows', shows, '#/browse?type=tv'],
-    ['Top rated', best, '#/top'],
-    ['Award winners', acclaimed, '#/browse?section=acclaimed'],
+    ['Top rated', ranked, '#/top', chart],
+    ['Award winners', acclaimed, '#/browse?section=acclaimed', golden],
   ]) {
-    const row = items.filter((m) => m.poster && !shown.has(m.id)).slice(0, 20);
+    const whole = items === charts || items === ranked;
+    const row = whole ? items : items.filter((m) => m.poster && !shown.has(m.id)).slice(0, 20);
     if (row.length < (items === fromPeople ? 1 : 4)) continue;
     for (const m of row) shown.add(m.id);
-    out.push(shelf(title, row, href));
+    out.push(draw(title, row, href));
   }
   return out;
 }
+
+// Every row on Home has a look that says what it is, so they can be told apart without reading their names.
+const looks = (cls, row) => { row.classList?.add(...cls.split(' ')); return row; };
+/** Picked for you: the largest posters. */
+const large = (title, items, href) => looks('shelf-large', shelf(title, items, href));
+/** On gold. */
+const golden = (title, items, href) => looks('band gold', shelf(title, items, href));
+/** What's new is what you may not know yet, so with its name. */
+const named = (title, items, href) => looks('named', shelf(title, items, href, (m) => card(m, { caption: m.title, ticked: true })));
+/** The ten most looked up, each beside its place. */
+const numbered = (title, items, href) => looks('band numbered', shelf(title, items, href, (m, i) => h('div.place', h('span.place-number', { 'aria-hidden': 'true' }, i + 1), card(m))));
+/** Soonest first, led by the day. */
+const dated = (title, items, href) => looks('dated', shelf(title, [...items].sort((a, b) => a.date.localeCompare(b.date)), href, (m) => {
+  const [year, month, day] = m.date.split('-').map(Number), exact = day && !(month === 1 && day === 1); // a film with only a year is saved as January 1
+  return h('a.date-card', { href: titleHref(m) },
+    h('span.date-words',
+      h('span.date-day', exact ? new Date(year, month - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : year),
+      exact && h('span.muted.small', year), h('span.t', m.title)),
+    poster(m));
+}));
+/** The best there is, as a list. */
+const chart = (title, items, href) => looks('chart', shelf(title, items, href, (m, i) => h('a.chart-row', { href: titleHref(m) },
+  h('span.chart-place', i + 1), poster(m, 'sm'),
+  h('span.cell-title', h('span.t', m.title), h('span.muted.small', [m.year, m.director?.split(', ')[0]].filter(Boolean).join(' ⋅ '))),
+  getEntry(m.id)?.status === 'completed' && h('span.sr-only', 'Watched'), getEntry(m.id)?.status === 'completed' && icon('check'))));
 
 /** What the people you follow have coming, soonest first, and then what came out in the last year. */
 async function followedFilms(showsEnabled) {
@@ -117,7 +145,6 @@ function upNext(list) {
   });
   const track = h('div.next-track', items.map((x) => x.el));
   const about = h('div.next-about', { 'aria-live': 'polite' });
-  const glow = h('div.next-glow', { 'aria-hidden': 'true' });
   const middle = ({ el }) => el.offsetLeft + el.offsetWidth / 2 - track.clientWidth / 2;
   const show = (i, behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') => {
     cancelAnimationFrame(rest); // it's about to move, so it isn't at rest
@@ -139,7 +166,6 @@ function upNext(list) {
     }
     at = center;
     track.scrollLeft += el.getBoundingClientRect().left - x; // the same poster stays where it was
-    turn();
   };
   const step = (dir) => {
     const lead = Math.max(-24, Math.min(24, (goal ?? at) - at + dir)); // quick presses add up, also before the first has arrived
@@ -148,36 +174,6 @@ function upNext(list) {
     show(goal);
   };
   const arrow = (dir, cls, label) => h(`button.icon-btn.ring.next-arrow${cls}`, { type: 'button', 'aria-label': label, onclick: () => step(dir) }, icon('chevron'));
-  // How far each poster is from the middle, in posters: the stylesheet turns and shades them by it, like a ring seen from outside.
-  const turn = () => {
-    const all = items.map((x) => (middle(x) - track.scrollLeft) / (items[0].el.offsetWidth || 1));
-    items.forEach(({ el }, i) => {
-      const far = Math.max(-4, Math.min(4, all[i])), near = Math.max(-1, Math.min(1, far));
-      if (el.far === far) return;
-      el.far = far;
-      el.style.setProperty('--far', far.toFixed(3));
-      el.style.setProperty('--turn', near.toFixed(3));
-      el.style.setProperty('--away', Math.abs(near).toFixed(3));
-      el.style.zIndex = 9 - Math.round(Math.abs(far) * 2);
-    });
-  };
-  let lighting;
-  /** The light behind the ring is the three posters in front, far out of focus. It follows once a swipe slows down. */
-  const light = (wait = 160) => {
-    clearTimeout(lighting);
-    lighting = setTimeout(() => {
-      const next = h('div', [at - 1, at, at + 1].map((i) => {
-        const src = items[i] && list[items[i].film].media.poster;
-        return h('span', src && h('img', { src, alt: '', decoding: 'async', onload: (e) => e.target.classList.add('lit') }));
-      }));
-      const old = [...glow.children];
-      glow.append(next);
-      next.getBoundingClientRect(); // so that it fades in
-      next.classList.add('lit');
-      for (const el of old) el.classList.remove('lit');
-      setTimeout(() => { for (const el of old) el.remove(); }, 900);
-    }, wait);
-  };
   const draw = () => {
     const { film } = items[at], e = list[film], m = e.media;
     place = { id: e.id, at: film };
@@ -189,14 +185,13 @@ function upNext(list) {
       el.setAttribute('aria-hidden', i !== at);
     });
     if (focused) items[at].el.focus({ preventScroll: true });
-    light();
     about.replaceChildren(
       h('h2.title', h('a', { href: titleHref(m) }, m.title)),
       h('p.facts', m.type === 'tv' && e.status === 'watching' ? whereYouAre(e) : metaLine(m)));
   };
   draw();
   // The middle one is in place from the first frame, and stays there when the window changes size.
-  new ResizeObserver(() => { if (track.clientWidth) { show(at, 'instant'); turn(); } }).observe(track);
+  new ResizeObserver(() => { if (track.clientWidth) show(at, 'instant'); }).observe(track);
   if (count > 1) {
     let touching = false;
     // At rest means twelve frames in one place. Not a time: a slow phone can take long over one frame. And not scrollend,
@@ -214,7 +209,6 @@ function upNext(list) {
     track.addEventListener('scroll', () => {
       const near = items.reduce((best, x, i) => (Math.abs(middle(x) - track.scrollLeft) < Math.abs(middle(items[best]) - track.scrollLeft) ? i : best), 0);
       if (near !== at) { at = near; draw(); }
-      turn();
       settle();
     }, { passive: true });
     track.addEventListener('touchstart', () => { touching = true; goal = null; cancelAnimationFrame(rest); }, { passive: true });
@@ -224,7 +218,7 @@ function upNext(list) {
       if (dir && !ev.altKey && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); step(dir); }
     });
   }
-  return h('section.next', { 'aria-label': 'Up next' }, glow,
+  return h('section.next', { 'aria-label': 'Up next' },
     h('div.next-stage', track, count > 1 && [arrow(-1, '.back', 'Previous film'), arrow(1, '.ahead', 'Next film')]),
     about);
 }
