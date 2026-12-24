@@ -40,7 +40,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; scroll-padding-top: calc(var(--topbar) + 12px); }
 body { margin: 0; background: var(--bg); color: var(--text); font: var(--t-m)/1.5 var(--font); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow-x: clip; }
-/* The poster wall: old film posters in black and white behind every page, with a sheet of frosted glass between them and the
+/* The poster wall: posters of Top rated films in black and white behind every page, with a sheet of frosted glass between them and the
    page. On a phone the glass covers the screen; on a computer it's as wide as the page, and the posters show clearly beside
    it. Both stay put while the page scrolls, so they are drawn once. Only the site has them, not the extension. */
 :root { --wall: 0.34; --frost: 58%; --blur: 4px; }
