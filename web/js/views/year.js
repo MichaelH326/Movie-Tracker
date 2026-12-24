@@ -12,7 +12,7 @@ export function yearsWatched() {
   for (const e of getEntries({ type: 'movie' })) if (e.status === 'completed' && e.finishedAt) n[e.finishedAt.slice(0, 4)] = (n[e.finishedAt.slice(0, 4)] || 0) + 1;
   return Object.keys(n).filter((y) => n[y] >= LEAST).sort().reverse();
 }
-/** The year to look back on from Home: this one in December, the last one in January. */
+/** The year to look back on from Search: this one in December, the last one in January. */
 export function yearToLookBack(now = new Date()) {
   const year = String(now.getMonth() === 11 ? now.getFullYear() : now.getMonth() === 0 ? now.getFullYear() - 1 : '');
   return yearsWatched().includes(year) ? year : '';

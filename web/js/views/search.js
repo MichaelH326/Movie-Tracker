@@ -5,6 +5,7 @@ import { h, icon, sideways, poster, titleHref, metaLine, jobName, personCard, ca
 import { search as searchApi, details, section, sectionsFor, discover, genres, top, trending, titles as catalogTitles, provider, hasServer } from '../api.js';
 import { askedFor, kindOf, kindName, pageOf, topicOf, wordsFor } from '../kinds.js';
 import { writtenOut } from '../numbers.js';
+import { yearToLookBack } from './year.js';
 import { seriesNamed, seriesRow } from './series.js';
 import { checklistNamed } from './checklists.js';
 import { fitsTitle, isNameSearch, norm } from '../match.js';
@@ -238,9 +239,10 @@ async function popularShelf() {
 /** Nothing typed yet: the ways to look around, then popular films. While the field is in use, what you searched before. */
 async function start() {
   const type = getSettings().showsEnabled ? [['#/browse?type=tv', 'Shows']] : [];
+  const year = yearToLookBack();
   const root = h('div.page.explore', h('h1.sr-only', 'Search'),
     h('nav.pills', { 'aria-label': 'Look around' }, [
-      ['#/genres', 'Genres'], ['#/top', 'Top 100'], ['#/checklists', 'Checklists'], ['#/series', 'Series'], ['#/people', 'People'], ['#/puzzle', 'Daily puzzle'], ...type,
+      ['#/tonight', 'Pick for me'], ['#/genres', 'Genres'], ['#/puzzle', 'Daily puzzle'], ...(year ? [[`#/year/${year}`, `Your ${year}`]] : []), ['#/top', 'Top 100'], ['#/checklists', 'Checklists'], ['#/series', 'Series'], ['#/people', 'People'], ...type,
       ...sectionsFor('movie').filter((s) => s.key !== 'popular').map((s) => [`#/browse?section=${s.key}`, s.title]),
       ['#/browse', 'All movies'],
     ].map(([href, label]) => h('a.pill', { href }, label))));

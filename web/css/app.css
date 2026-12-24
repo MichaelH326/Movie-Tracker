@@ -1,6 +1,6 @@
 /* Kinora — mobile-first stylesheet.
    The base rules are the phone design; tablets and desktops add to them at 600px, 900px and 1200px.
-   The page is plain, black or white, and the posters are the only color on it. One filled button per screen for the
+   The page is plain, black or white, and the posters are the only color on it (on Home, every other row has a slightly lighter ground). One filled button per screen for the
    one thing to do there; everything else is an outline, a quiet word or behind a menu. No panels, dividers only
    where rows would run together. One spacing scale (4 · 8 · 12 · 16 · 24 · 32 · 48), one family (Archivo, normal width). */
 
@@ -232,6 +232,8 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 
 /* ============================== home ============================== */
 .home { padding-top: var(--s2); }
+/* Every other row has a slightly lighter ground, from edge to edge. */
+.home .band { --ground: color-mix(in srgb, var(--surface-2) 55%, var(--bg)); padding-block: var(--s4) var(--s5); background: var(--ground); box-shadow: 0 0 0 100vmax var(--ground); clip-path: inset(0 -100vmax); }
 .film-head { display: grid; justify-items: center; gap: var(--s5); text-align: center; }
 .next { --next-w: min(58vw, 236px, 36vh); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); margin-bottom: var(--section); text-align: center; }
 .next-stage { position: relative; margin: 0 calc(-1 * var(--gutter)); }
@@ -606,8 +608,6 @@ a.col:hover .col-bar { filter: brightness(1.3); }
 /* ============================== picking, polls, series, your year ============================== */
 .none-next { margin: var(--s4) 0 var(--section); text-align: center; }
 .none-next p { margin: var(--s2) 0 0; }
-.home-actions { flex-wrap: wrap; justify-content: center; margin: calc(var(--s3) - var(--section)) 0 var(--section); }
-.home > h1 + .home-actions { margin-top: var(--s4); }
 button.pill { border: 0; cursor: pointer; }
 .pill[aria-pressed='true'] { background: var(--heading); color: var(--bg); }
 .tonight .pills { margin-block: 0 var(--s3); }
@@ -644,8 +644,6 @@ button.pill { border: 0; cursor: pointer; }
 .poll-row .bar { margin-top: var(--s1); }
 .poll-count { color: var(--heading); font-size: var(--t-xl); font-weight: 650; }
 .poll-actions { flex-wrap: wrap; }
-.home-actions { gap: clamp(6px, 2vw, 12px); }
-.home-actions > .btn-ghost { padding-inline: clamp(8px, 5vw - 6px, var(--s5)); }
 .on-this-day { display: flex; align-items: center; gap: var(--s3); max-width: 420px; margin: calc(var(--s4) - var(--section)) auto var(--section); padding: var(--s2) var(--s3); border-radius: var(--r-3); background: var(--surface-2); color: var(--heading); }
 .on-this-day .cell-title { flex: 1; }
 .on-this-day .icon { transform: rotate(-90deg); }
