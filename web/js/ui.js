@@ -410,6 +410,12 @@ export function loading() {
 export const nameOutline = () => h('div.name-outline');
 /** Under a film or a person whose head is already up: where the rows will be. */
 export const restOutline = () => h('div.rest-outline', nameOutline(), outline('rail'));
+/** Lines of text on their way: `cls` says which part of the page they stand for. */
+export const textOutline = (cls, lines = 1) => h(`div.text-outline.${cls}`, { 'aria-hidden': 'true' }, Array.from({ length: lines }, () => h('div')));
+/** A film's or a person's page when all we have is its address. */
+export const headOutline = () => h('section.film-head', { 'aria-hidden': 'true' }, h('div.film-art', h('div.poster.asking')),
+  h('div.film-copy', nameOutline(), textOutline('o-facts', 2), textOutline('o-button'), textOutline('o-story', 3)));
+export const filmOutline = () => h('div.page.film', headOutline(), restOutline());
 /** For a page or a row of posters: their outlines, so what arrives takes its place instead of pushing things around. */
 export function outline(kind = 'grid') {
   const art = Array.from({ length: kind === 'rail' ? 8 : 15 }, () => h('div.poster'));

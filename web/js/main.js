@@ -1,5 +1,5 @@
 import { subscribe, batch, getSettings, getEntries, refreshMedia, getSync, getDevice, librarySize, updateDevice, backupDue, themeNow, libraryDamaged, damagedCopy, today } from './store.js';
-import { h, icon, loading, outline, nameOutline, errorBox, emptyState, toast } from './ui.js';
+import { h, icon, loading, outline, nameOutline, filmOutline, errorBox, emptyState, toast } from './ui.js';
 import { downloadBackup, saveFile } from './backup.js';
 import { calm, flight, navLine, revealRows, watchTaps } from './motion.js';
 import './hold.js';
@@ -43,9 +43,9 @@ const routes = [
   [/^\/genre\/([^/]+)$/, genreView, 'search', genreName, 'rail'],
   [/^\/top$/, topView, 'search', 'Top 100'],
   [/^\/people$/, peopleView, 'search', 'People', 'grid'],
-  [/^\/person\/(person:[a-z0-9-]+)$/, personView, 'search'],
+  [/^\/person\/(person:[a-z0-9-]+)$/, personView, 'search', '', 'film'],
   [/^\/search$/, search, 'search', '', 'grid'],
-  [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, ''],
+  [/^\/title\/((?:movie|tv):[\w-]+)$/, detail, '', '', 'film'],
   [/^\/series$/, seriesList, 'search', 'Series'],
   [/^\/series\/(Q\d+)$/, seriesView, 'search', '', 'grid'],
   [/^\/tonight$/, tonight, 'search'],
@@ -319,11 +319,11 @@ async function render({ keepScroll = false, restore = null } = {}) {
   // painted, so with a fade the page had no "largest contentful paint" and speed tests answered with errors (NO_LCP).
   const opening = !shownPath;
   const fly = opening || keepScroll || landed || path === shownPath ? null : flight(main, shownPath, path, Boolean(restore), wayTo(shownPath, path, Boolean(restore)));
-  let arrived = false, stood = false; // stood: something was shown in the meantime
+  let arrived = false, stood = false, meanwhile; // stood: something was shown in the meantime
   const spin = setTimeout(() => {
     if (token !== renderToken || keepScroll || landed) return;
     const early = samePage ? null : view.preview?.({ params, query });
-    const meanwhile = early || (title || posters ? h('div.page', h('header.page-head', title ? h('h1', title) : nameOutline()), posters === 'rail' ? [outline('rail'), outline('rail')] : posters ? outline() : loading()) : loading());
+    meanwhile = early || (posters === 'film' ? (query.tab ? loading() : filmOutline()) : title || posters ? h('div.page', h('header.page-head', title ? h('h1', title) : nameOutline()), posters === 'rail' ? [outline('rail'), outline('rail')] : posters ? outline() : loading()) : loading());
     stood = true;
     previewed = Boolean(early) && !restore;
     const show = () => {
@@ -355,7 +355,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
       return;
     }
     // What was already up stays, and the rest joins it. A place you come back to is simply there.
-    if (previewed) node.classList.add('filled');
+    if (previewed || (stood && posters === 'film')) node.classList.add('filled', ...(meanwhile.querySelector('.o-story') ? ['story-new'] : []));
     else if (!restore) node.classList.add('view-enter');
     // Another list, or another search, on the page you're on: its heading stays and what's under it changes.
     if (path === shownPath && !restore) node.classList.add('same', ...listWay(node));

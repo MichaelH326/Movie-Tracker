@@ -127,9 +127,20 @@ button, a, select, summary, label { touch-action: manipulation; } /* quick taps 
 .outline .rail { padding-top: 52px; } /* the row's name */
 .outline .rail-track { overflow: hidden; }
 .name-outline { width: min(45%, 220px); height: 32px; border-radius: var(--r-2); background: var(--surface-2); }
-.text-outline { display: grid; align-content: start; gap: var(--s2); width: 100%; max-width: 62ch; height: 118px; }
+.text-outline { display: grid; align-content: start; gap: var(--s2); width: 100%; max-width: 62ch; }
 .text-outline div { height: 16px; border-radius: 4px; background: var(--surface-2); }
-.text-outline div:last-child { width: 60%; }
+.o-story { height: 118px; margin-top: var(--s1); }
+.o-story div { width: 100%; }
+.o-story div:last-child { width: 60%; }
+.o-watch { height: 88px; padding-top: var(--s3); }
+:is(.o-by, .o-facts) { justify-items: center; padding-block: 4px; }
+.o-by div, .o-facts div { width: 130px; }
+.o-facts div + div { width: 90px; }
+.o-watch div { width: 210px; max-width: 70%; justify-self: center; }
+.o-button { justify-items: center; margin: var(--s3) 0; }
+.o-button div { width: 170px; height: 48px; border-radius: var(--r-btn); }
+.film-copy .name-outline { width: 220px; }
+.later .outline .rail { padding-top: 0; margin: 0; }
 .rest-outline .rail { padding-top: var(--s3); }
 .spinner { display: inline-flex; gap: 4px; }
 .spinner i { width: 8px; height: 12px; border-radius: 2px; background: currentColor; animation: rise 1s ease-in-out infinite; }
@@ -774,7 +785,7 @@ button.pill { border: 0; cursor: pointer; }
 .view-enter.same > :is(.page-head, .tabs, .find) { animation: none; }
 .view-enter.same.from-right > .lib-list { animation-name: slide-in; }
 .view-enter.same.from-left > .lib-list { animation-name: slide-back; }
-.whole .film-copy > *, .filled > :not(.film-head) { animation: view-in 0.4s var(--glide) backwards; }
+.whole .film-copy > *, .filled > :not(.film-head), .story-new .entry-bar ~ * { animation: view-in 0.4s var(--glide) backwards; }
 .whole .film-copy > :nth-child(2) { animation-delay: 0.05s; }
 .whole .film-copy > :nth-child(3) { animation-delay: 0.1s; }
 .whole .film-copy > :nth-child(n + 4) { animation-delay: 0.15s; }
@@ -782,7 +793,7 @@ button.pill { border: 0; cursor: pointer; }
 
 /* on its way: a soft light passes over the outlines, and over a picture that's being fetched */
 :is(.outline .poster, .name-outline, .text-outline div, .asking) { position: relative; overflow: hidden; }
-:is(.outline .poster, .name-outline, .text-outline div, .asking)::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--heading) 9%, transparent) 50%, transparent 80%); animation: light 1.4s 0.2s ease-in-out infinite; }
+:is(.outline .poster, .name-outline, .text-outline div, .asking)::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--heading) 16%, transparent) 50%, transparent 80%); animation: light 1.4s 0.2s ease-in-out infinite; }
 
 /* rows further down, as you get to them */
 .arrive:is(.shelf, .m-section) > header { animation: view-in 0.4s var(--glide) backwards; }
@@ -886,6 +897,8 @@ html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='pre
   .next-arrow:disabled { visibility: hidden; }
   .entry-bar .actions { justify-content: flex-start; }
   .entry-log { text-align: left; }
+  .text-outline { justify-items: start; }
+  .text-outline div { justify-self: start; }
   .media-desc.clamped { -webkit-line-clamp: 4; }
   .welcome .title { font-size: 3rem; }
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s7); }
@@ -963,6 +976,8 @@ html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='pre
   :is(.film-copy, .entry-bar), .film-copy > div:has(> .media-desc) { justify-items: start; }
   .entry-bar .actions { justify-content: flex-start; }
   .entry-log { text-align: left; }
+  .text-outline { justify-items: start; }
+  .text-outline div { justify-self: start; }
 }
 
 /* ============================== touch & motion ============================== */

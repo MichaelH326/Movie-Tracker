@@ -1,7 +1,7 @@
 // Title page: what it is (cover, title, one line of facts, credits), what you want to do with it, then what it's
 // about and where to see it. Details, cast, relations and similar titles follow; sources and links close the page.
 import { getEntry, getSettings, updateSettings, saveEntry, refreshMedia, statusLabel, caughtUp, episodesOut, today } from '../store.js';
-import { h, icon, sideways, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, episodeName, allSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, byHand, formatScore, drawnBefore, restOutline, emptyState } from '../ui.js';
+import { h, icon, sideways, poster, fold, runtime, shelf, personCard, plusOne, episodesSeen, episodeName, allSeen, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, byHand, formatScore, drawnBefore, restOutline, textOutline, outline, emptyState } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
 import { isFresh } from '../motion.js';
 import { seriesOf } from '../series.js';
@@ -69,9 +69,10 @@ function head(media, directors, early = false) {
         h('h1.title', media.title),
         h('p.facts', [isTv ? yearSpan(media) : media.year, isTv ? media.seasons && `${media.seasons} season${media.seasons > 1 ? 's' : ''}` : media.runtime && runtime(media.runtime)].filter(Boolean).join(' · '),
           directors.length ? h('span.by', names(directors.slice(0, 2), media.extra?.who)) : null),
+        early && !directors.length && textOutline('o-by'),
         entryBar(media),
-        description(media.overview || media.description || '') || (early && h('div.text-outline', h('div'), h('div'), h('div'))),
-        watchLine(media)));
+        description(media.overview || media.description || '') || (early && textOutline('o-story', 3)),
+        watchLine(media) || (early && textOutline('o-watch'))));
 }
 
 const genreLink = (g, type) => `#/genre/${encodeURIComponent(g)}${type === 'tv' ? '?type=tv' : ''}`;
@@ -250,22 +251,22 @@ function body(media, staff, series) {
   return [
     isTv && (media.episodeList?.length || media.seasonList?.length) && h('a.fold-link', { href: `#/title/${media.id}?tab=episodes` }, 'Episodes', icon('chevron')),
     cast.length && section('Cast', sideways('Cast', h('div.people-grid.row-scroll', cast.map((c) => personOf(c, role(c))))), media.cast.length > 12 && `#/title/${media.id}?tab=cast`),
-    isTv && !cast.length && later(showCast(media.id).then((found) => found.length && section('Cast', sideways('Cast', h('div.people-grid.row-scroll', found.map((c) => personCard(c, role(c)))))))), // not all of them have a page here
+    isTv && !cast.length && later(showCast(media.id).then((found) => found.length && section('Cast', sideways('Cast', h('div.people-grid.row-scroll', found.map((c) => personCard(c, role(c))))))), 'Cast'), // not all of them have a page here
     own && seriesShelf(own, media.id),
     similar.length && shelf('More like this', similar),
     details,
   ].filter(Boolean);
 }
-/** A part of the page that fills in when it's there, so the rest doesn't wait for it. */
-function later(coming) {
-  const box = h('div');
+/** A part of the page that fills in when it's there, so the rest doesn't wait for it. Its name and outlines hold its place. */
+function later(coming, title) {
+  const box = h('section.shelf.rail.later', h('header.shelf-head', h('h2', title)), outline('rail'));
   coming.then((part) => (part ? box.replaceWith(part) : box.remove())).catch(() => box.remove());
   return box;
 }
 /** The rest of a film's series, in order. */
 function seriesShelf(s, id) {
   const at = s.films.indexOf(id), from = Math.max(0, Math.min(at - 2, s.films.length - 20)); // a long series starts near this film
-  return later(titles(s.films.slice(from, from + 20)).then((films) => films.length > 1 && shelf(s.name, films, `#/series/${s.id}`)));
+  return later(titles(s.films.slice(from, from + 20)).then((films) => films.length > 1 && shelf(s.name, films, `#/series/${s.id}`)), s.name);
 }
 /** Presenters play nobody: "Jeremy Clarkson as Jeremy Clarkson". */
 const partOf = (c) => (c.character === c.name ? 'Self' : c.character || '');
