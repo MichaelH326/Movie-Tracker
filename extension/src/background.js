@@ -288,7 +288,8 @@ const answers = {
     w.card = '';
   },
   async rate(tabId, w, { score }) { await kinora('rate', { id: w.media.id, score }); w.rate = ''; w.rated = score; },
-  async shut(tabId, w) { w.card = ''; },
+  /** card: the one whose time was up. If another question took its place just then, that one stays. */
+  async shut(tabId, w, { card: over }) { if (over && over !== w.card) await show(tabId, w); else w.card = ''; },
 };
 
 const fromUs = (sender) => sender.id === chrome.runtime.id && sender.url?.startsWith(chrome.runtime.getURL(''));

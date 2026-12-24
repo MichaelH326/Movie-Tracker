@@ -179,7 +179,9 @@ function open() {
   return true;
 }
 addEventListener('message', (e) => {
-  if (!frame || e.source !== frame.contentWindow || !(e.data?.kinoraCard >= 0)) return;
+  if (!frame || e.source !== frame.contentWindow) return;
+  if (e.data?.kinoraClose) { close(); return; }
+  if (!(e.data?.kinoraCard >= 0)) return;
   frame.style.setProperty('height', `${Math.min(e.data.kinoraCard, innerHeight - 32)}px`, 'important');
 });
 document.addEventListener('fullscreenchange', () => {
