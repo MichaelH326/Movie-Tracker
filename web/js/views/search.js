@@ -2,7 +2,7 @@
 // film is easy to tell apart, each with one button to add it.
 import { getSettings, updateSettings, getEntries } from '../store.js';
 import { h, icon, sideways, poster, titleHref, metaLine, jobName, personCard, card, cardGrid, addButton, emptyState, showMore } from '../ui.js';
-import { search as searchApi, details, section, sectionsFor, discover, genres, top, trending, titles as catalogTitles, provider, hasServer } from '../api.js';
+import { search as searchApi, details, section, discover, genres, top, trending, titles as catalogTitles, provider, hasServer } from '../api.js';
 import { askedFor, kindOf, kindName, pageOf, topicOf, wordsFor } from '../kinds.js';
 import { writtenOut } from '../numbers.js';
 import { yearToLookBack } from './year.js';
@@ -241,11 +241,10 @@ async function start() {
   const type = getSettings().showsEnabled ? [['#/browse?type=tv', 'Shows']] : [];
   const year = yearToLookBack();
   const root = h('div.page.explore', h('h1.sr-only', 'Search'),
-    h('nav.pills', { 'aria-label': 'Look around' }, [
-      ['#/tonight', 'Pick for me'], ['#/genres', 'Genres'], ['#/puzzle', 'Daily puzzle'], ...(year ? [[`#/year/${year}`, `Your ${year}`]] : []), ['#/top', 'Top 100'], ['#/checklists', 'Checklists'], ['#/series', 'Series'], ['#/people', 'People'], ...type,
-      ...sectionsFor('movie').filter((s) => s.key !== 'popular').map((s) => [`#/browse?section=${s.key}`, s.title]),
-      ['#/browse', 'All movies'],
-    ].map(([href, label]) => h('a.pill', { href }, label))));
+    // All in view. New releases, Coming soon and Award winners are rows on Home; Classics and All movies are under Genres.
+    h('nav.name-list', { 'aria-label': 'Look around' }, [
+      ['#/tonight', 'Pick for me'], ...(year ? [[`#/year/${year}`, `Your ${year}`]] : []), ['#/genres', 'Genres'], ['#/top', 'Top 100'], ['#/checklists', 'Checklists'], ['#/series', 'Series'], ['#/people', 'People'], ['#/puzzle', 'Daily puzzle'], ...type,
+    ].map(([href, label]) => h('a', { href }, label))));
   const past = recent();
   if (past.length) {
     const box = h('section.recent', h('header.shelf-head', h('h2', 'Recent'), h('button.btn-text', { type: 'button', onclick: () => { saveRecent([]); box.remove(); } }, 'Clear')),

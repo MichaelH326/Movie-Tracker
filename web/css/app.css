@@ -262,7 +262,7 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .name-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s5); }
 .name-list a { display: flex; align-items: center; min-height: 52px; color: var(--heading); font-weight: 500; font-size: var(--t-l); }
 .fold .name-list a { min-height: 44px; font-size: var(--t-m); color: var(--text); }
-.genres-page > .name-list { margin-bottom: var(--s6); }
+:is(.genres-page, .explore) > .name-list { margin-bottom: var(--s6); }
 .genre-page > p { margin: calc(-1 * var(--s3)) 0 var(--s5); }
 
 /* ============================== title page ============================== */
@@ -282,7 +282,8 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .media-desc.clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .read-more { justify-self: start; padding: 0; }
 .watch { display: flex; flex-wrap: wrap; gap: 0 var(--s5); }
-.watch > * { min-height: 44px; display: inline-flex; align-items: center; }
+.watch :is(.link, .muted) { min-height: 44px; display: inline-flex; align-items: center; }
+.watch-on { display: flex; flex-wrap: wrap; gap: 0 var(--s4); flex-basis: 100%; }
 .m-section { margin-bottom: var(--section); }
 .fold { border-top: 1px solid var(--line); }
 .fold h2 { font-size: inherit; }
