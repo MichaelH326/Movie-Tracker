@@ -57,6 +57,15 @@ A sync code stores a copy of the library on the Kinora server under a random 20-
 
 On PHP hosting the copies live in the table `sync_libraries`, created on first use and never touched by catalog installs. All copies together get 100 MB, and those under a sync code at most 40 of it, so made-up codes can't keep people who signed in from saving. The Node server keeps them in `data/sync.db`. Sync isn't a backup: a title you remove is removed everywhere.
 
+### Backups
+
+The host keeps no backups, so `.github/workflows/backup.yml` copies the table `sync_libraries` every day (`scripts/backup.mjs`, `web/api/backup.php`). Polls and what the extension's users recognized aren't in it. Sign-ins are kept by Firebase, not here.
+
+- **Where:** files on this repository's draft release **Library backups**, for 30 days. Keep it a draft: only people who can write to the repository see drafts. The run fails if it was published.
+- **Encrypted** with the `BACKUP_PASSWORD` secret, or with `MYSQL_PASSWORD` when that isn't set. Keep a copy of the password outside GitHub, and when you change either secret, put the old one in `BACKUP_PASSWORD` to open older backups.
+- **Checked:** each backup is downloaded again and opened. A run fails, and GitHub emails, when libraries can't be read or more than half are gone; older backups are then kept.
+- **Restore:** Actions → **Back up libraries** → Run workflow, with `latest` or a file's name under *restore*. It adds the libraries that are missing and leaves the others. After losing the whole database, also tick *lost*, which replaces libraries started since. Each device then combines the restored copy with its own; a library someone deleted before the backup stays deleted.
+
 ## Accounts
 
 Optional. Firebase Authentication does the signing in (Google, or email and password), and the library is saved in Kinora's own database, in the same table and with the same merging as sync codes. It also stays in the browser, so Kinora works offline and changes go up later.

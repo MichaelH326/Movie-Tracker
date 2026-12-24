@@ -14,6 +14,7 @@ export default async function privacy() {
     accounts && part('With an account', 'Signing in uses Google’s Firebase, which keeps your email address, and your name if you continue with Google. Your password never reaches Kinora’s own server.',
       'A copy of your library is then saved on Kinora’s server, so your other devices can show it. It’s stored under a code made from your account, without your name or email. It isn’t encrypted there, so keep anything truly secret out of your notes.'),
     part('With a sync code', 'The same copy is saved under your code instead. Anyone who has the code can open and change that library.'),
+    part('Backups', 'So a fault can’t lose them, the libraries on Kinora’s server are copied once a day. The copies are encrypted, kept privately on GitHub, and deleted after 30 days.'),
     part('Polls and links', 'Votes are anonymous: a poll shows only totals. So you can change your vote later, your device sends a random number that says nothing about you. Polls are deleted after 60 days.',
       'A film, list or taste match you share is in the link itself. Whoever has the link can see it.'),
     part('The browser extension', 'It looks up the likely title of a long video you open, in Kinora’s own search. What you watch goes into your library, as if you had added it yourself.',
@@ -22,7 +23,7 @@ export default async function privacy() {
     part('Other companies', 'Posters, photos and episode names come straight from Wikimedia and TVmaze, so they see your internet address, as any website does. A trailer comes from YouTube, and only once you press Trailer. The company that hosts Kinora sets a cookie to tell browsers from bots, and may keep ordinary visit logs.',
       accounts && 'If you save a backup to Google Drive, Kinora can only see the file it made there.'),
     h('section', h('h2', 'Deleting everything'),
-      h('p', accounts ? 'Manage account, in Settings, deletes your account and the library saved with it. ' : '', 'Clear library, under Backup in Settings, empties this browser. ', 'Before that, you can download everything as one file.'),
+      h('p', accounts ? 'Manage account, in Settings, deletes your account and the library saved with it. Backups made before that are deleted within 30 days. ' : '', 'Clear library, under Backup in Settings, empties this browser. ', 'Before that, you can download everything as one file.'),
       h('p', h('a.btn-ghost', { href: '#/settings' }, 'Open Settings'))),
     h('section', h('h2', 'Questions'), h('p', 'Write to ', h('a.link', { href: `mailto:${CONTACT}` }, CONTACT), '.')));
 }
