@@ -1,0 +1,214 @@
+import AVFoundation
+import PhotosUI
+import UIKit
+import UniformTypeIdentifiers
+import Vision
+import WebKit
+
+/// Reads what a video says: the caption, the cover and the words in the picture of a link, a screenshot or a saved video.
+/// web/js/clip.js finds the films in it. The words are read on the device.
+@MainActor
+final class Reader: NSObject, PHPickerViewControllerDelegate {
+    private static let sites = ["instagram.com", "instagr.am", "tiktok.com", "facebook.com", "fb.watch", "fb.com"]
+    private var choosing: CheckedContinuation<[PHPickerResult], Never>?
+
+    // MARK: A link
+
+    private static func allowed(_ address: String) throws -> URL {
+        guard let url = URL(string: address), ["http", "https"].contains(url.scheme), let host = url.host?.lowercased(),
+              sites.contains(where: { host == $0 || host.hasSuffix(".\($0)") }) else { throw Problem.unreadable }
+        return url
+    }
+
+    /// Links from a Share button are short, and lead to the real one.
+    private static func whole(_ link: URL) async -> URL {
+        if link.path.range(of: #"/(video|photo|reel|reels|p|tv|videos)/[\w-]+"#, options: .regularExpression) != nil, !link.path.hasPrefix("/share/") { return link }
+        return (try? await URLSession.shared.data(from: link).1.url) ?? link
+    }
+
+    /// The page of a video, as a browser gets it. readPage() in web/js/clip.js finds the caption in it.
+    func page(of link: String, agent: String) async throws -> String {
+        let data = try await Self.get(try Self.allowed(link), agent: agent).0
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// What a page points at: the words in a picture, one line each, or a text as it is.
+    func text(at address: String, agent: String) async throws -> String {
+        guard let url = URL(string: address), url.scheme == "https" else { throw Problem.failed }
+        let (data, response) = try await Self.get(url, agent: agent)
+        guard response.mimeType?.hasPrefix("image/") == true else { return String(decoding: data, as: UTF8.self) }
+        guard let image = UIImage(data: data)?.cgImage else { return "" }
+        return await Self.words(in: [image]).joined(separator: "\n")
+    }
+
+    private static func get(_ url: URL, agent: String) async throws -> (Data, HTTPURLResponse) {
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.setValue(agent, forHTTPHeaderField: "User-Agent")
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let response = response as? HTTPURLResponse, response.statusCode == 200 else { throw Problem.unreadable }
+            return (data, response)
+        } catch let error as URLError { throw error.code == .notConnectedToInternet ? Problem.offline : Problem.unreadable }
+    }
+
+    private static func image(from provider: NSItemProvider?) async -> UIImage? {
+        guard let provider, provider.canLoadObject(ofClass: UIImage.self) else { return nil }
+        return await withCheckedContinuation { answer in
+            _ = provider.loadObject(ofClass: UIImage.self) { image, _ in answer.resume(returning: image as? UIImage) }
+        }
+    }
+
+    // MARK: The video behind a link
+
+    /// Plays it out of sight in the site's own player for other pages, and reads the words that come by. Nothing is kept.
+    func watch(link address: String, in place: UIView) async throws -> [String: Any] {
+        guard let player = Self.player(for: await Self.whole(try Self.allowed(address))) else { throw Problem.unreadable }
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        configuration.defaultWebpagePreferences.preferredContentMode = .desktop // on phones TikTok only offers its app
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 712), configuration: configuration)
+        web.isUserInteractionEnabled = false
+        web.accessibilityElementsHidden = true
+        place.insertSubview(web, at: 0)
+        defer {
+            web.stopLoading()
+            web.removeFromSuperview()
+        }
+        web.load(URLRequest(url: player))
+
+        var length = 0.0
+        for _ in 0..<30 where length == 0 {
+            try await Task.sleep(nanoseconds: 500_000_000)
+            length = (try? await web.callAsyncJavaScript(Self.findVideo, contentWorld: .defaultClient) as? Double) ?? 0
+        }
+        let caption = (try? await web.evaluateJavaScript("document.body.innerText") as? String) ?? ""
+        var lines: [String] = []
+        if length > 0 {
+            let until = Date().addingTimeInterval(45), step = max(1.2, length / 60)
+            for second in stride(from: min(0.6, length / 2), to: length, by: step) where Date() < until {
+                _ = try? await web.callAsyncJavaScript(Self.seek, arguments: ["second": second], contentWorld: .defaultClient)
+                lines += await Self.words(on: web).filter { !lines.contains($0) }
+            }
+        } else {
+            lines = await Self.words(on: web) // pictures, or a page that says why not
+        }
+        if caption.isEmpty, lines.isEmpty { throw Problem.unreadable }
+        return ["caption": caption, "lines": lines]
+    }
+
+    private static func player(for url: URL) -> URL? {
+        let parts = url.path.split(separator: "/").map(String.init), host = url.host?.lowercased() ?? ""
+        let after = { (names: Set<String>) in parts.firstIndex(where: names.contains).flatMap { parts.indices.contains($0 + 1) ? parts[$0 + 1] : nil } }
+        if host.hasSuffix("tiktok.com") {
+            return after(["video", "photo"]).flatMap { URL(string: "https://www.tiktok.com/player/v1/\($0)?autoplay=1&muted=1&description=1") }
+        }
+        if host.contains("instagr") {
+            return after(["reel", "reels", "p", "tv"]).flatMap { URL(string: "https://www.instagram.com/reel/\($0)/embed/captioned/") }
+        }
+        var facebook = URLComponents(string: "https://www.facebook.com/plugins/video.php")
+        facebook?.queryItems = [URLQueryItem(name: "href", value: url.absoluteString), URLQueryItem(name: "show_text", value: "true"), URLQueryItem(name: "autoplay", value: "true"), URLQueryItem(name: "mute", value: "1")]
+        return facebook?.url
+    }
+
+    /// Fills the view with the video, once there is one. Answers how long it is, in seconds.
+    private static let findVideo = """
+    const v = document.querySelector('video');
+    if (!v) return 0;
+    v.muted = true;
+    if (v.readyState < 2) { v.play().catch(() => {}); return 0; }
+    v.pause();
+    v.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;max-width:none;max-height:none;transform:none;z-index:2147483647;object-fit:contain;background:#000';
+    return isFinite(v.duration) ? v.duration : 0;
+    """
+    private static let seek = """
+    const v = document.querySelector('video');
+    v.pause();
+    await new Promise((done) => { v.addEventListener('seeked', done, { once: true }); setTimeout(done, 2500); v.currentTime = second; });
+    return true;
+    """
+
+    private static func words(on web: WKWebView) async -> [String] {
+        guard let image = try? await web.takeSnapshot(configuration: nil).cgImage else { return [] }
+        return await words(in: [image])
+    }
+
+    // MARK: Screenshots and saved videos
+
+    /// The system's own picker, which needs no permission: the app only gets what's chosen.
+    func choose(over screen: UIViewController) async throws -> [String: Any] {
+        guard choosing == nil, screen.presentedViewController == nil else { throw Problem.failed }
+        var options = PHPickerConfiguration()
+        options.selectionLimit = 10
+        options.filter = .any(of: [.images, .videos])
+        let picker = PHPickerViewController(configuration: options)
+        picker.delegate = self
+        picker.isModalInPresentation = true // Cancel is the way out, so that there's always an answer
+        let chosen = await withCheckedContinuation { answer in
+            choosing = answer
+            screen.present(picker, animated: true)
+        }
+        guard !chosen.isEmpty else { throw Problem.cancelled }
+        var lines: [String] = []
+        for item in chosen.map(\.itemProvider) {
+            if item.hasItemConformingToTypeIdentifier(UTType.movie.identifier) {
+                if let file = await Self.file(from: item) {
+                    lines += await Self.words(inVideo: file)
+                    try? FileManager.default.removeItem(at: file)
+                }
+            } else if let image = await Self.image(from: item)?.cgImage {
+                lines += await Self.words(in: [image])
+            }
+        }
+        var seen = Set<String>()
+        return ["caption": "", "lines": lines.filter { seen.insert($0.lowercased()).inserted }]
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        choosing?.resume(returning: results)
+        choosing = nil
+    }
+
+    private static func file(from provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { answer in
+            _ = provider.loadFileRepresentation(forTypeIdentifier: UTType.movie.identifier) { url, _ in
+                // The file is gone once this returns.
+                let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(url?.pathExtension ?? "mov")
+                answer.resume(returning: url.flatMap { try? FileManager.default.copyItem(at: $0, to: copy) }.map { copy })
+            }
+        }
+    }
+
+    // MARK: Words
+
+    /// One picture a second, for up to two minutes.
+    nonisolated private static func words(inVideo file: URL) async -> [String] {
+        let video = AVURLAsset(url: file)
+        guard let length = try? await video.load(.duration).seconds, length.isFinite else { return [] }
+        let frames = AVAssetImageGenerator(asset: video)
+        frames.appliesPreferredTrackTransform = true
+        // Otherwise it answers with the nearest whole picture in the file, which can be many seconds away.
+        frames.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 3)
+        frames.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 3)
+        frames.maximumSize = CGSize(width: 1280, height: 1280)
+        var lines: [String] = []
+        for second in stride(from: 0.5, to: min(max(length, 1), 120), by: 1) {
+            guard let (image, _) = try? await frames.image(at: CMTime(seconds: second, preferredTimescale: 600)) else { continue }
+            lines += await words(in: [image]).filter { !lines.contains($0) }
+        }
+        return lines
+    }
+
+    nonisolated private static func words(in images: [CGImage]) async -> [String] {
+        await Task.detached(priority: .userInitiated) {
+            images.flatMap { image -> [String] in
+                let request = VNRecognizeTextRequest()
+                request.recognitionLevel = .accurate
+                try? VNImageRequestHandler(cgImage: image).perform([request])
+                return (request.results ?? []).compactMap { $0.topCandidates(1).first }.filter { $0.confidence > 0.4 }.map(\.string)
+            }
+        }.value
+    }
+}

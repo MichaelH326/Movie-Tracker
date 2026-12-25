@@ -5,6 +5,7 @@ import {
   turnOn, turnOff, join, lookUp, deleteCopy, syncNow, syncStatus, onSyncStatus,
   showCode, readCode, joinLink, invitation, setInvitation,
 } from '../sync.js';
+import { inApp } from '../native.js';
 import { accountsHere } from '../account.js';
 import { hasServer } from '../api.js';
 import { accountOn } from './account.js';
@@ -14,8 +15,8 @@ const PROBLEMS = {
   offline: 'Can’t reach Kinora’s server. Your changes are saved here and will sync when it’s back.',
   full: 'Kinora’s server has no room for more synced libraries right now.',
   big: 'This library is too large to sync.',
-  storage: 'This browser is out of storage space, so changes from your other devices can’t be saved here.',
-  version: 'Another device uses a newer Kinora. Reload this page to update, and sync will carry on.',
+  storage: 'This device is out of storage space, so changes from your other devices can’t be saved here.',
+  version: `Another device uses a newer Kinora. ${inApp ? 'Update this app' : 'Reload this page to update'}, and sync will carry on.`,
   signin: 'You’ve been signed out.',
   keys: 'Accounts aren’t answering right now. Your changes are saved here.',
 };

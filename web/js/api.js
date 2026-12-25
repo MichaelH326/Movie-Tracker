@@ -10,6 +10,7 @@ import { getSettings, today } from './store.js';
 import { SEED } from './seed.js';
 import { titleDoc, personDoc, searchDocs, norm as plain } from './match.js';
 import { numbered, bare, pickNumber, saysNumber, otherWording, writtenOut } from './numbers.js';
+import { inApp } from './native.js';
 import { hostFetch } from './host.js';
 import { readSaved, writeSaved, clearSaved } from './saved.js';
 
@@ -66,11 +67,11 @@ export const catalogMeta = () => meta;
 export const isLive = () => active !== 'demo';
 export const snapshotInfo = () => snap && { builtAt: snap.builtAt, counts: snap.counts, sources: Object.values(snap.licenses) };
 
-/** Address of the Kinora server, '' for the site the app came from. */
+/** Address of the Kinora server, '' for the site the app came from (the iPhone app passes those on). */
 export function serverBase() {
   const url = (getSettings().serverUrl || '').trim().replace(/\/+$/, '');
   if (url) return url;
-  return location.protocol.startsWith('http') ? '' : 'http://localhost:8787';
+  return inApp || location.protocol.startsWith('http') ? '' : 'http://localhost:8787';
 }
 
 const cache = new Map();

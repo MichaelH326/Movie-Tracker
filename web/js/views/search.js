@@ -9,6 +9,8 @@ import { yearToLookBack } from './year.js';
 import { seriesNamed, seriesRow } from './series.js';
 import { checklistNamed } from './checklists.js';
 import { fitsTitle, isNameSearch, norm } from '../match.js';
+import { videoLink } from '../clip.js';
+import { inApp } from '../native.js';
 
 const RECENT = 'kinora:recent-searches';
 const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT)) || []; } catch { return []; } };
@@ -19,6 +21,8 @@ const remember = (q) => saveRecent([q, ...recent().filter((x) => x.toLowerCase()
 /** Every list here goes on for as long as you scroll. `rest` says how: { items, totalPages, load, list, draw }. */
 export default async function search({ query }) {
   const q = (query.q || '').trim();
+  const video = inApp && videoLink(q); // pasted here, it's meant for the page that reads it
+  if (video) { location.replace(`#/clip?url=${encodeURIComponent(video)}`); return h('div.page'); }
   const found = q ? await results(q) : await start();
   const { root, rest } = found instanceof Element ? { root: found } : found;
   if (rest && rest.items.length && rest.totalPages > 1) await goOn(root, rest, q, Number(query.page));
@@ -243,7 +247,7 @@ async function start() {
   const root = h('div.page.explore', h('h1.sr-only', 'Search'),
     // All in view. New releases, Coming soon and Award winners are rows on Home; Classics and All movies are under Genres.
     h('nav.name-list', { 'aria-label': 'Look around' }, [
-      ['#/tonight', 'Pick for me'], ...(year ? [[`#/year/${year}`, `Your ${year}`]] : []), ['#/genres', 'Genres'], ['#/top', 'Top 100'], ['#/checklists', 'Checklists'], ['#/series', 'Series'], ['#/people', 'People'], ['#/puzzle', 'Daily puzzle'], ...type,
+      ...(inApp ? [['#/clip', 'From a video']] : []), ['#/tonight', 'Pick for me'], ...(year ? [[`#/year/${year}`, `Your ${year}`]] : []), ['#/genres', 'Genres'], ['#/top', 'Top 100'], ['#/checklists', 'Checklists'], ['#/series', 'Series'], ['#/people', 'People'], ['#/puzzle', 'Daily puzzle'], ...type,
     ].map(([href, label]) => h('a', { href }, label))));
   const past = recent();
   if (past.length) {

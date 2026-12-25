@@ -2,6 +2,7 @@ import { getSettings, updateSettings, SCORE_FORMATS, importData, clearAll, libra
 import { h, icon, fold, toast } from '../ui.js';
 import { testKey, provider, catalogMeta, snapshotInfo, hasServer } from '../api.js';
 import { importHistory } from '../importer.js';
+import { inApp, HERE } from '../native.js';
 import { downloadBackup } from '../backup.js';
 import { syncSection } from './sync.js';
 import { accountPanel, driveBackup } from './account.js';
@@ -44,7 +45,7 @@ export default async function settings({ query }) {
   async function runImport(files) {
     importStatus.replaceChildren(h('p.muted', 'Reading your files…'));
     try {
-      const res = await importHistory(files, (done, total) => importStatus.replaceChildren(h('p.muted', `Matching titles: ${done} of ${total}`, total > 100 ? '. You can keep using Kinora in this tab meanwhile.' : '')));
+      const res = await importHistory(files, (done, total) => importStatus.replaceChildren(h('p.muted', `Matching titles: ${done} of ${total}`, total > 100 ? '. You can keep using Kinora meanwhile.' : '')));
       const lines = [
         h('p.import-summary', h('strong', `${res.added} added`), res.updated ? `, ${res.updated} updated` : '',
           ` from ${res.total} titles.`, res.unmatched.length ? ` ${res.unmatched.length} ${res.unmatched.length === 1 ? 'isn’t' : 'aren’t'} in this catalog.` : ''),
@@ -90,7 +91,7 @@ export default async function settings({ query }) {
 
     h('a.fold-link', { href: '#/start' }, 'Add films you’ve seen', icon('chevron')),
     fold('import', 'Import from Letterboxd or IMDb',
-      h('p.muted', 'Bring in what you’ve watched, your ratings, reviews and watchlist. Your files are read here in your browser.'),
+      h('p.muted', 'Bring in what you’ve watched, your ratings, reviews and watchlist. Your files are read here, on your device.'),
       h('dl.import-steps',
         h('div', h('dt', 'From Letterboxd'), h('dd', 'On letterboxd.com, open Settings, then Data, and export your data. Choose the .zip file here as it is.')),
         h('div', h('dt', 'From IMDb'), h('dd', 'On imdb.com, open your ratings and press Export, then do the same for your watchlist. The files appear at imdb.com/exports. Choose both here.'))),
@@ -146,24 +147,24 @@ function backupPanel(fileInput, redraw) {
   const last = backupAt ? `Last backup: ${new Date(backupAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}.` : 'Not backed up yet.';
   const canSync = hasServer() || Boolean(getSync()) || accountsHere();
   return fold('backup', backupDue() ? 'Backup (due)' : 'Backup',
-    n > 0 && h('p', `${n.toLocaleString()} ${n === 1 ? 'title' : 'titles'} saved in this browser.`),
-    h('p.muted', !n && h('strong', 'Nothing saved in this browser yet.'),
-      getSync()?.account ? ' They’re also in your account, and the same wherever you sign in.' : getSync() ? ' They’re kept the same on every device you connect.' : ` ${forgetsAfterAWeek() ? 'Safari deletes your library if you don’t open Kinora for a week' : 'Clearing its site data deletes your library'}, so ${accountsHere() ? 'sign in or ' : canSync ? 'turn on sync or ' : ''}keep a backup.`),
+    n > 0 && h('p', `${n.toLocaleString()} ${n === 1 ? 'title' : 'titles'} saved ${HERE}.`),
+    h('p.muted', !n && h('strong', `Nothing saved ${HERE} yet.`),
+      getSync()?.account ? ' They’re also in your account, and the same wherever you sign in.' : getSync() ? ' They’re kept the same on every device you connect.' : ` ${forgetsAfterAWeek() ? 'Safari deletes your library if you don’t open Kinora for a week' : inApp ? 'Deleting the app deletes your library' : 'Clearing its site data deletes your library'}, so ${accountsHere() ? 'sign in or ' : canSync ? 'turn on sync or ' : ''}keep a backup.`),
     canSync && !accountsHere() && syncSection(redraw),
     h('div.library-part',
       h('h3', 'Backup file'),
       h('p.muted', 'Your whole library in one file, to keep or to open on another device. Restoring adds to what’s already there. If a title is in both, the one you changed last is kept.', n ? ` ${last}` : ''),
       h('div.row',
-        h('button.btn-ghost', { type: 'button', disabled: !n, onclick: downloadBackup }, 'Download backup'),
+        h('button.btn-ghost', { type: 'button', disabled: !n, onclick: downloadBackup }, inApp ? 'Save backup' : 'Download backup'),
         h('button.btn-ghost', { type: 'button', onclick: () => fileInput.click() }, 'Restore from backup'),
         fileInput),
       driveBackup()),
     n ? h('div.setting.clear-row',
       h('div', h('div.setting-label', 'Clear library'), h('div.muted.small', getSync()
-        ? getSync().account ? 'Signs out here, then deletes every title and all activity from this browser. Your account keeps its library.' : 'Turns off sync here, then deletes every title and all activity from this browser. Your other devices keep theirs.'
-        : 'Deletes every title and all activity from this browser.')),
+        ? getSync().account ? `Signs out here, then deletes every title and all activity from this ${inApp ? 'device' : 'browser'}. Your account keeps its library.` : `Turns off sync here, then deletes every title and all activity from this ${inApp ? 'device' : 'browser'}. Your other devices keep theirs.`
+        : `Deletes every title and all activity from this ${inApp ? 'device' : 'browser'}.`)),
       h('button.btn-ghost.danger', { type: 'button', onclick: () => {
-        if (confirm(getSync()?.account ? 'Sign out here and delete every title and all activity from this browser? Your account keeps its library.' : getSync() ? 'Turn off sync here and delete every title and all activity from this browser? Your other devices keep theirs.' : 'Delete every title and all activity? This can’t be undone.')) { turnOff(); clearAll(); toast('Library cleared'); }
+        if (confirm(getSync()?.account ? `Sign out here and delete every title and all activity from this ${inApp ? 'device' : 'browser'}? Your account keeps its library.` : getSync() ? `Turn off sync here and delete every title and all activity from this ${inApp ? 'device' : 'browser'}? Your other devices keep theirs.` : 'Delete every title and all activity? This can’t be undone.')) { turnOff(); clearAll(); toast('Library cleared'); }
       } }, 'Clear')) : null);
 }
 

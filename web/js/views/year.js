@@ -1,5 +1,6 @@
 // Your year in film: a few cards to swipe through, and one picture of it to share. Everything comes from the library on
 // this device; nothing is sent anywhere.
+import { inApp, shareFile } from '../native.js';
 import { calm } from '../motion.js';
 import { getEntries, statusLabel } from '../store.js';
 import { h, icon, poster, titleHref, runtime, toast, emptyState } from '../ui.js';
@@ -88,6 +89,7 @@ export default async function yearView({ params: [year] }) {
 }
 
 async function sharePicture(blob, year) {
+  if (inApp) { await shareFile(blob, `my-${year}-in-film.png`); return; }
   const file = new File([blob], `my-${year}-in-film.png`, { type: 'image/png' });
   if (matchMedia('(hover: none)').matches && navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return; } catch (err) { if (err.name === 'AbortError') return; }

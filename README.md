@@ -2,10 +2,11 @@
 
 A clean, local-first tracker for movies, and for TV shows if you want them. It's in the spirit of MyAnimeList, AniList and Kitsu, but for film.
 
-It ships as three things from one codebase:
+It ships as four things from one codebase:
 
 - **Website**: a static app in `web/`. It runs as it is, without a build step; the published site is bundled into one script.
 - **Installable app (PWA)**: install it from the browser; it works offline.
+- **iPhone and iPad app**: a native app that carries the same pages (`ios/`, see its [README](ios/README.md)).
 - **Browser extension** (Chrome/Edge/Brave, Manifest V3): notices the films and episodes you play on any site, asks what they are, and keeps your library's status and how far in you are up to date. Also a popup for quick adding and +1 episode, a right-click "Search Kinora", and a "Track" button on IMDb title pages.
 
 ## Movies first, shows when you want them
@@ -344,6 +345,7 @@ server/
 scripts/
   ingest/                                   wikidata.mjs, wikipedia.mjs, tvmaze.mjs, genres.mjs, http.mjs
   serve.mjs, build-extension.mjs
+ios/      the iPhone and iPad app, see ios/README.md
 tests/    run with npm test, and on every pull request (.github/workflows/tests.yml)
 ```
 
