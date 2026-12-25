@@ -20,16 +20,6 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
-    static func note(_ s: String) {
-        let f = URL(fileURLWithPath: "/tmp/clip.log")
-        if !FileManager.default.fileExists(atPath: f.path) { try? Data().write(to: f) }
-        if let h = try? FileHandle(forWritingTo: f) { h.seekToEndOfFile(); h.write(Data((s + "\n").utf8)); try? h.close() }
-    }
-    private static func log(_ what: String, _ work: () async throws -> [String: Any]) async throws -> [String: Any] {
-        let start = Date()
-        do { let r = try await work(); note("\(what) \(Int(Date().timeIntervalSince(start)))s \(String(data: (try? JSONSerialization.data(withJSONObject: r)) ?? Data(), encoding: .utf8)!)"); return r } catch { note("\(what) FAILED \(error)"); throw error }
-    }
-
     private func answer(_ what: String, _ details: [String: Any]) async throws -> Any? {
         guard let screen else { throw Problem.failed }
         let text = { (name: String) in details[name] as? String ?? "" }
@@ -57,11 +47,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             try data.write(to: file)
             return await screen.share([file])
         case "page":
-            do { let p = try await reader.page(of: text("url"), agent: screen.agent); Self.note("PAGE \(text("url")) \(p.count) og:\(p.contains("og:title")) data:\(p.contains("__UNIVERSAL_DATA"))"); return p } catch { Self.note("PAGE \(text("url")) \(error)"); throw error }
+            return try await reader.page(of: text("url"), agent: screen.agent)
         case "read":
-            do { let p = try await reader.text(at: text("url"), agent: screen.agent); Self.note("READ \(text("url").prefix(60)) \(p.prefix(1500))"); return p } catch { Self.note("READ \(text("url").prefix(60)) \(error)"); throw error }
+            return try await reader.text(at: text("url"), agent: screen.agent)
         case "watch":
-            return try await Self.log("watch " + text("url")) { try await self.reader.watch(link: text("url"), in: screen.view) }
+            return try await reader.watch(link: text("url"), in: screen.view)
         case "pick":
             return try await reader.choose(over: screen)
         case "google":

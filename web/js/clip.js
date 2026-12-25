@@ -128,8 +128,10 @@ export function judge(name, media) {
   if (name.year) return 'yes';
   if (name.sure === 2) return own || popularity >= KNOWN ? 'yes' : 'maybe';
   const bare = !lead(words.join(' ')).includes(' '); // one word, with or without "the"
-  if (many) return own && popularity >= (bare ? 80 : HEARD_OF) ? 'yes' : popularity >= KNOWN ? 'maybe' : '';
-  if (!own || popularity < KNOWN || TALK.has(words[0]) || words[0].length < 2) return '';
+  if (many) return own && popularity >= (bare ? 80 : words.length === 2 ? 60 : HEARD_OF) ? 'yes' : popularity >= (own ? HEARD_OF : KNOWN) ? 'maybe' : '';
+  if (!own || TALK.has(words[0]) || words[0].length < 3) return ''; // "If" and "X" are hardly ever the film
+  if (name.sure === 1 && words[0].length > 6 && popularity >= 60 && popularity < KNOWN) return 'maybe'; // Maharaja, alone on a poster
+  if (popularity < KNOWN) return '';
   if (/^(the|an?) /i.test(media.title)) return popularity >= 90 ? 'maybe' : ''; // "island" is seldom The Island
   return words[0].length > 5 && popularity >= 80 ? 'yes' : 'maybe'; // Inception and Prisoners, not Up and Her
 }

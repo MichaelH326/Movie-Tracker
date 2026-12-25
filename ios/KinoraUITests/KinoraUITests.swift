@@ -103,24 +103,6 @@ final class KinoraUITests: XCTestCase {
         }
     }
 
-    func testLinks() {
-        for (n, link) in ["https://www.tiktok.com/@thewatchedlist/video/7403054631699500319", "https://www.tiktok.com/@cinemacouncil/video/7563180251954597138", "https://www.facebook.com/LooperMoviesTV/videos/944834232530884/", "https://www.instagram.com/reel/Chunk8-jurw/", "https://www.instagram.com/p/aye83DjauH/"].enumerated() {
-            app.terminate()
-            app.launch()
-            if page.buttons["Continue without an account"].waitForExistence(timeout: n == 0 ? 30 : 4) { page.buttons["Continue without an account"].tap() }
-            tap(page.links["Search"], wait: 20)
-            tap(page.links["From a video"])
-            let field = page.textFields.firstMatch
-            XCTAssert(field.waitForExistence(timeout: 10))
-            field.tap()
-            field.typeText(link + "\n")
-            sleep(4)
-            _ = page.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Reading' OR label BEGINSWITH 'Looking'")).firstMatch.waitForNonExistence(timeout: 90)
-            sleep(3)
-            picture("link-\(n)")
-        }
-    }
-
     private func openLibrary() {
         tap(page.links["Library"], wait: 30)
         tap(page.descendants(matching: .any)["Watched"])
