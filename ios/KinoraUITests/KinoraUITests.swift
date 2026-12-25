@@ -55,7 +55,7 @@ final class KinoraUITests: XCTestCase {
     func testTheServerAnswers() {
         app.launch()
         if page.buttons["Continue without an account"].waitForExistence(timeout: 30) { page.buttons["Continue without an account"].tap() }
-        tap(page.links["Settings"], wait: 20)
+        tap(page.links.matching(NSPredicate(format: "label BEGINSWITH 'Settings'")).firstMatch, wait: 20) // "(backup due)" once there are a few films
         sleep(1)
         picture("5-settings")
 
@@ -120,6 +120,7 @@ final class KinoraUITests: XCTestCase {
         app.launchArguments = []
         app.open(URL(string: "je.xo.kinora://clip?url=https%3A%2F%2Fwww%2Etiktok%2Ecom%2F%40kinora%2Fvideo%2F1")!)
         XCTAssert(page.staticTexts["Films from a video"].firstMatch.waitForExistence(timeout: 30), "the page that reads videos is open")
+        sleep(6) // the video's own page is behind this one by now, and must not show
         picture("11-shared-video")
     }
 
@@ -149,11 +150,14 @@ final class KinoraUITests: XCTestCase {
 
         XCUIDevice.shared.press(.home)
         sleep(1)
-        phone.swipeDown()
-        let search = phone.textFields.firstMatch.waitForExistence(timeout: 5) ? phone.textFields.firstMatch : phone.searchFields.firstMatch
-        XCTAssert(search.waitForExistence(timeout: 5), "the phone's search is open")
-        search.typeText("beyond the spider")
-        let found = phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Plan to watch'")).firstMatch
+        tap(phone.descendants(matching: .any)["spotlight-pill"])
+        let search = XCUIApplication(bundleIdentifier: "com.apple.Spotlight")
+        let words = search.descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@", [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.searchField.rawValue])).firstMatch
+        let open = words.waitForExistence(timeout: 10)
+        if !open { picture("14-phone-search-missing") }
+        XCTAssert(open, "the phone's search is open")
+        words.typeText("beyond the spider")
+        let found = search.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Plan to watch'")).firstMatch
         let there = found.waitForExistence(timeout: 20)
         picture("14-phone-search")
         XCTAssert(there, "the phone finds the film")
