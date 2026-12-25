@@ -35,7 +35,7 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let screen = WebScreen(page: options.shortcutItem?.type ?? options.notificationResponse?.page ?? options.urlContexts.first?.url.page
-            ?? options.userActivities.lazy.compactMap(\.page).first ?? session.stateRestorationActivity?.page)
+            ?? options.userActivities.lazy.compactMap(\.page).first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = screen
         window.makeKeyAndVisible()
@@ -57,14 +57,6 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
     /// From the phone's own search.
     func scene(_ scene: UIScene, continue activity: NSUserActivity) {
         if let page = activity.page { go(to: page) }
-    }
-
-    /// iOS closes apps it needs the memory of. Opened again soon after, this one is where it was.
-    func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? {
-        guard let page = screen?.page else { return nil }
-        let activity = NSUserActivity(activityType: NSUserActivity.left)
-        activity.addUserInfoEntries(from: ["page": page, "time": Date()])
-        return activity
     }
 
     func go(to page: String) {
@@ -92,11 +84,8 @@ private extension URL {
 }
 
 private extension NSUserActivity {
-    static let left = "je.xo.kinora.left"
-
     var page: String? {
-        if activityType == CSSearchableItemActionType { return (userInfo?[CSSearchableItemActivityIdentifier] as? String).map { "title/\($0)" } }
-        guard activityType == Self.left, let time = userInfo?["time"] as? Date, Date().timeIntervalSince(time) < 4 * 60 * 60 else { return nil }
-        return userInfo?["page"] as? String
+        guard activityType == CSSearchableItemActionType else { return nil }
+        return (userInfo?[CSSearchableItemActivityIdentifier] as? String).map { "title/\($0)" }
     }
 }

@@ -18,7 +18,6 @@
 			<key>CFBundleURLSchemes</key><array><string>je.xo.kinora</string></array>
 		</dict>
 	</array>
-	<key>NSUserActivityTypes</key><array><string>je.xo.kinora.left</string></array>
 	<key>ITSAppUsesNonExemptEncryption</key><false/>
 	<key>LSRequiresIPhoneOS</key><true/>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>So you can save the picture of your year in film.</string>

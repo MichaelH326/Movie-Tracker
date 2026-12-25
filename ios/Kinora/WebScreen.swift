@@ -71,12 +71,6 @@ final class WebScreen: UIViewController {
     }
     #endif
 
-    /// The page that's open, or nil before the first one.
-    var page: String? {
-        guard ready, let place = web.url?.fragment(percentEncoded: true) else { return nil }
-        return String(place.drop { $0 == "/" })
-    }
-
     /// Opens a page, once the pages have started.
     func go(to page: String) {
         guard ready else { waiting = page; return }
