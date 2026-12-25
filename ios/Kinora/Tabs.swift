@@ -77,7 +77,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate {
     private func showPages(in place: UIViewController? = nil) {
         guard let place = place ?? selectedViewController, web.superview !== place.view else { return }
         // A web view that moves is empty for a moment, so a picture of it stands in.
-        let picture = web.superview == nil ? nil : web.snapshotView(afterScreenUpdates: false)
+        let picture = web.window == nil ? nil : UIImageView(image: UIGraphicsImageRenderer(bounds: web.bounds).image { _ in web.drawHierarchy(in: web.bounds, afterScreenUpdates: false) })
         picture?.frame = web.frame
         web.translatesAutoresizingMaskIntoConstraints = false
         place.view.addSubview(web)
@@ -89,9 +89,8 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate {
         ])
         place.setContentScrollView(web.scrollView, for: .bottom)
         guard let picture else { return }
-        picture.isUserInteractionEnabled = false
         place.view.addSubview(picture)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { picture.removeFromSuperview() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { picture.removeFromSuperview() }
     }
 
     /// The system fades from one tab to the next. Both have the same pages, which would go dark for a moment.
