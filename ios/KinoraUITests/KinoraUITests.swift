@@ -31,7 +31,7 @@ final class KinoraUITests: XCTestCase {
         XCTAssert(page.buttons["Watched"].waitForExistence(timeout: 20))
         sleep(2)
         picture("9-film")
-        tap(page.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for'")).firstMatch)
+        tap(page.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'More for'")).firstMatch)
         XCTAssert(app.buttons["Add to favorites"].waitForExistence(timeout: 5), "the system's menu is open")
         sleep(1)
         picture("10-menu")

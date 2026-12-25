@@ -74,8 +74,8 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate {
     }
 
     /// Puts the web view into the chosen tab, from under the status bar to the bottom of the screen, behind the glass.
-    private func showPages() {
-        guard let place = selectedViewController, web.superview !== place.view else { return }
+    private func showPages(in place: UIViewController? = nil) {
+        guard let place = place ?? selectedViewController, web.superview !== place.view else { return }
         web.translatesAutoresizingMaskIntoConstraints = false
         place.view.addSubview(web)
         NSLayoutConstraint.activate([
@@ -87,10 +87,35 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate {
         place.setContentScrollView(web.scrollView, for: .bottom)
     }
 
+    /// The system fades from one tab to the next. Both have the same pages, which would go dark for a moment.
+    func tabBarController(_ tabBarController: UITabBarController, animationControllerForTransitionFrom from: UIViewController, to: UIViewController) -> UIViewControllerAnimatedTransitioning? {
+        AtOnce { [weak self] in self?.showPages(in: to) }
+    }
+
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
         showPages()
         // The page's own link knows the rest: the tab you're on goes back to its start, or to the top.
         web.evaluateJavaScript("document.querySelector('.tabbar [data-key=\"\(keys[selectedIndex])\"]')?.click()")
+    }
+}
+
+private final class AtOnce: NSObject, UIViewControllerAnimatedTransitioning {
+    private let move: () -> Void
+
+    init(move: @escaping () -> Void) {
+        self.move = move
+    }
+
+    func transitionDuration(using context: UIViewControllerContextTransitioning?) -> TimeInterval { 0 }
+
+    func animateTransition(using context: UIViewControllerContextTransitioning) {
+        if let to = context.viewController(forKey: .to) {
+            to.view.frame = context.finalFrame(for: to)
+            context.containerView.addSubview(to.view)
+            move()
+            to.view.layoutIfNeeded()
+        }
+        context.completeTransition(true)
     }
 }
 
