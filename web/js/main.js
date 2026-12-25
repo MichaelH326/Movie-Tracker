@@ -7,6 +7,7 @@ import './install.js';
 import { findByImdb, provider, titles, init as initCatalog } from './api.js';
 import { arriveOnHttps, leaveHttp } from './move.js';
 import { inApp, call } from './native.js';
+import { showBars } from './bars.js';
 import { startSync, readCode, setInvitation, syncStatus, onSyncStatus } from './sync.js';
 import { initial } from './views/account.js';
 import home from './views/home.js';
@@ -309,6 +310,7 @@ async function render({ keepScroll = false, restore = null } = {}) {
   const mark = (a, on) => { a.classList.toggle('active', on); a.toggleAttribute('aria-current', on); if (on) a.setAttribute('aria-current', 'page'); };
   for (const [k, el] of Object.entries(navEls)) mark(el, k === navKey);
   document.querySelectorAll('.tabbar a').forEach((a) => mark(a, a.dataset.key === navKey));
+  showBars();
   placeLine();
   // Never rewrite the box while someone is typing in it: live search renders with the trimmed query, and
   // writing that back would eat a space the moment it's typed.

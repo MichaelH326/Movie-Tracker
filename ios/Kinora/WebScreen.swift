@@ -2,11 +2,12 @@ import SafariServices
 import UIKit
 import WebKit
 
-/// The app's one screen: Kinora's pages, which are part of the app (Pages.swift), below the status bar.
+/// The app's one screen: Kinora's pages, which are part of the app (Pages.swift), below the status bar and the tab bar's glass (Tabs.swift).
 final class WebScreen: UIViewController {
     private let start: URL
     private let site = Site()
     private var web: WKWebView!
+    private var tabs: Tabs!
     private var dark = true
     var agent: String { site.agent }
 
@@ -42,14 +43,12 @@ final class WebScreen: UIViewController {
         if #available(iOS 16.4, *) { web.isInspectable = true }
         #endif
 
-        web.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(web)
-        NSLayoutConstraint.activate([
-            web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            web.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
-            web.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
+        tabs = Tabs(web: web)
+        addChild(tabs)
+        tabs.view.frame = view.bounds
+        tabs.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(tabs.view)
+        tabs.didMove(toParent: self)
         #if DEBUG
         // For the tests: as if iOS had cleared the pages' storage.
         if CommandLine.arguments.contains("-emptyStorage") {
@@ -68,7 +67,16 @@ final class WebScreen: UIViewController {
     func show(color: UIColor, dark: Bool) {
         self.dark = dark
         view.backgroundColor = color
+        view.window?.overrideUserInterfaceStyle = dark ? .dark : .light // the bars, the menus and what opens over the pages
         setNeedsStatusBarAppearanceUpdate()
+    }
+
+    func showBars(tab: String, tabs shown: Bool, back: Bool, dot: Bool) {
+        tabs.show(tab: tab, tabs: shown, back: back, dot: dot)
+    }
+
+    func menu(_ groups: [[Menu.Item]], title: String, at place: CGRect) async -> Int? {
+        await Menu.choose(from: groups, title: title, at: place, on: web, over: self)
     }
 
     func keepCopy() {

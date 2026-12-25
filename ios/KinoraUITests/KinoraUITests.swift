@@ -18,7 +18,7 @@ final class KinoraUITests: XCTestCase {
         sleep(4) // the posters
         picture("1-home")
 
-        tap(page.links["Search"])
+        tap(app.tabBars.buttons["Search"])
         let field = page.searchFields.firstMatch
         XCTAssert(field.waitForExistence(timeout: 10))
         field.tap()
@@ -28,7 +28,25 @@ final class KinoraUITests: XCTestCase {
         sleep(2)
         picture("2-search")
         film.tap()
-        tap(page.buttons["Watched"], wait: 20)
+        XCTAssert(page.buttons["Watched"].waitForExistence(timeout: 20))
+        sleep(2)
+        picture("9-film")
+        tap(page.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for'")).firstMatch)
+        XCTAssert(app.buttons["Add to favorites"].waitForExistence(timeout: 5), "the system's menu is open")
+        sleep(1)
+        picture("10-menu")
+        tap(app.buttons["Rating, dates & notes…"])
+        sleep(2)
+        picture("11-editor")
+        tap(page.buttons["Close"])
+        sleep(1)
+        app.swipeUp() // the tab bar gets small
+        sleep(1)
+        picture("12-scrolled")
+        app.swipeDown()
+        app.swipeDown()
+        sleep(1)
+        tap(page.buttons["Watched"])
         let nine = page.descendants(matching: .any)["9 out of 10"].firstMatch
         XCTAssert(nine.waitForExistence(timeout: 10), "it asks for a rating")
         sleep(2)
@@ -55,7 +73,7 @@ final class KinoraUITests: XCTestCase {
     func testTheServerAnswers() {
         app.launch()
         if page.buttons["Continue without an account"].waitForExistence(timeout: 30) { page.buttons["Continue without an account"].tap() }
-        tap(page.links["Settings"], wait: 20)
+        tap(app.tabBars.buttons["Settings"], wait: 20)
         sleep(1)
         picture("5-settings")
 
@@ -85,7 +103,7 @@ final class KinoraUITests: XCTestCase {
     func testFilmsFromAVideo() {
         app.launch()
         if page.buttons["Continue without an account"].waitForExistence(timeout: 30) { page.buttons["Continue without an account"].tap() }
-        tap(page.links["Search"], wait: 20)
+        tap(app.tabBars.buttons["Search"], wait: 20)
         tap(page.links["From a video"])
         tap(page.buttons["Use a screenshot or saved video"])
         let video = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Video'")).firstMatch
@@ -104,7 +122,7 @@ final class KinoraUITests: XCTestCase {
     }
 
     private func openLibrary() {
-        tap(page.links["Library"], wait: 30)
+        tap(app.tabBars.buttons["Library"], wait: 30)
         tap(page.descendants(matching: .any)["Watched"])
         XCTAssert(page.links.matching(NSPredicate(format: "label BEGINSWITH 'Inception'")).firstMatch.waitForExistence(timeout: 10), "the film is in the library")
         sleep(1)

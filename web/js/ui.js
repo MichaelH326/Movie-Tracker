@@ -7,6 +7,8 @@ import {
 import { attachCover } from './covers.js';
 import { pullToClose } from './pull.js';
 import { calm, leave, justChanged, isFresh } from './motion.js';
+import { inApp, tick } from './native.js';
+import { systemMenu } from './bars.js';
 
 /** h('div.card#id', {onclick}, ...children) */
 export function h(tag, attrs, ...children) {
@@ -475,6 +477,7 @@ export function toast(msg, { action, onAction, about = '', stay = action ? 6000 
 /** Every one-tap change to a title goes through here: make it, say what happened, and offer to take it back. */
 export function change(media, make, message) {
   const undo = undoable(media.id, make);
+  if (inApp) tick();
   justChanged(media.id);
   toast(message, { action: 'Undo', onAction: undo, about: media.id });
 }
@@ -670,22 +673,35 @@ function remove(media) {
 
 // ---------- status picker & quick rating ----------
 
+const STATUS_SYMBOLS = { watching: 'play', planning: 'bookmark', completed: 'checkmark.circle', paused: 'pause', dropped: 'xmark' };
 let openPicker = null;
 /** Small floating menu of list statuses, anchored to a button. Works for cards and title pages alike. */
 export function statusPicker(media, anchor, { onDone, onShare } = {}) {
   openPicker?.remove();
   const entry = getEntry(media.id);
   const choose = (status) => {
-    close();
     if (status === 'completed' && entry?.status !== 'completed') { markWatched(media); return; }
     if (status === entry?.status) return;
     change(media, () => saveEntry(media, { status }), `${media.title}: ${statusLabel(status, media.type)}`);
   };
+  if (inApp) {
+    systemMenu(media.title, [
+      STATUS_ORDER.filter((s) => media.type === 'tv' || s !== 'paused').map((s) => ({ label: statusLabel(s, media.type), symbol: STATUS_SYMBOLS[s], on: entry?.status === s, act: () => choose(s) })),
+      [
+        { label: entry?.favorite ? 'Remove from favorites' : 'Add to favorites', symbol: entry?.favorite ? 'heart.slash' : 'heart', act: () => { const on = !entry?.favorite; change(media, () => saveEntry(media, { favorite: on }), on ? 'Added to favorites' : 'Removed from favorites'); } },
+        entry?.status === 'completed' && media.type === 'movie' && { label: 'Watched it again', symbol: 'arrow.counterclockwise', act: () => watchedAgain(media) },
+        { label: 'Rating, dates & notes…', symbol: 'square.and.pencil', act: () => openEditor(media) },
+        onShare && { label: 'Share', symbol: 'square.and.arrow.up', act: onShare },
+      ].filter(Boolean),
+      entry ? [{ label: 'Remove from library', symbol: 'trash', danger: true, act: () => remove(media) }] : [],
+    ].filter((group) => group.length), anchor).catch(() => {}).then(() => onDone?.());
+    return;
+  }
   const menu = h('div.picker', { role: 'menu', 'aria-label': `List status for ${media.title}` },
     h('div.picker-title', entry ? 'Move to' : 'Add to'),
     STATUS_ORDER.filter((s) => media.type === 'tv' || s !== 'paused').map((s) => h(`button.picker-item${entry?.status === s ? '.on' : ''}`, {
       type: 'button', role: 'menuitemradio', 'aria-checked': String(entry?.status === s),
-      onclick: (e) => { e.preventDefault(); e.stopPropagation(); choose(s); },
+      onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); choose(s); },
     }, statusLabel(s, media.type), entry?.status === s ? icon('check') : null)),
     h('hr'),
     h('button.picker-item.plain', { type: 'button', role: 'menuitemcheckbox', 'aria-checked': String(Boolean(entry?.favorite)), onclick: (e) => { e.preventDefault(); e.stopPropagation(); close(); const on = !entry?.favorite; change(media, () => saveEntry(media, { favorite: on }), on ? 'Added to favorites' : 'Removed from favorites'); } }, icon('heart'), entry?.favorite ? 'Remove from favorites' : 'Add to favorites'),
@@ -752,6 +768,7 @@ export function rate(media, score) {
 /** Mark as watched, then offer the rating while it's fresh. */
 export function markWatched(media) {
   const restore = undoable(media.id, () => saveEntry(media, { status: 'completed' }));
+  if (inApp) tick();
   justChanged(media.id);
   const entry = getEntry(media.id);
   const undo = () => { restore(); toast('Undone'); };

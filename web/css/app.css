@@ -985,6 +985,27 @@ html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='pre
   .text-outline div { justify-self: start; }
 }
 
+/* ============================== the iPhone app ============================== */
+/* The tab bar, the way back and the menus are Apple's (js/bars.js). The tab bar is part of the safe area at the bottom, and
+   the page goes on behind its glass. What the page itself lays over the content looks like it. */
+@media (max-width: 899.98px) {
+  html[data-bars] { --tabbar: 0px; --glass: color-mix(in srgb, var(--overlay) 62%, transparent); }
+  html[data-bars] .tabbar, html[data-bars] body.deep:not(.searching) .topbar { display: none; }
+  html[data-bars] .stick { background: none; }
+  html[data-bars] :is(.toast, .rate-prompt, .modal) { border: 0.5px solid color-mix(in srgb, var(--heading) 16%, transparent); background: var(--glass); -webkit-backdrop-filter: blur(28px) saturate(1.7); backdrop-filter: blur(28px) saturate(1.7); }
+  html[data-bars] .toast { border-radius: 24px; }
+  html[data-bars] .rate-prompt { bottom: calc(12px + env(safe-area-inset-bottom)); border-radius: 30px; }
+  html[data-bars] .toasts { bottom: calc(14px + env(safe-area-inset-bottom)); }
+  html[data-bars] body:has(.rate-prompt:not(.leaving)) .toasts { bottom: auto; }
+  html[data-bars] .modal { width: calc(100vw - 16px); margin: auto 8px 8px; padding-bottom: var(--s5); border-radius: 36px; --glass: color-mix(in srgb, var(--surface) 78%, transparent); }
+  html[data-bars] .modal.leaving { inset: auto 0 0; }
+  html[data-bars] .modal::backdrop { background: rgb(0 0 0 / 0.3); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-bars] :is(.toast, .rate-prompt) { background: var(--overlay); }
+  html[data-bars] .modal { background: var(--surface); }
+}
+
 /* ============================== touch & motion ============================== */
 @media (hover: none) {
   .rail-btn { display: none !important; }
