@@ -30,18 +30,18 @@ enum Phone {
         }
         center.removePendingNotificationRequests(withIdentifiers: old.map(\.identifier))
         for film in coming.sorted(by: { $0["date"] ?? "" < $1["date"] ?? "" }).prefix(most) {
-            guard let id = film["id"], let title = film["title"], let trigger = trigger(on: film["date"] ?? "") else { continue }
+            guard let id = film["id"], let title = film["title"], let trigger = moment(on: film["date"] ?? "") else { continue }
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = "Out today. It’s in your Plan to watch."
             content.sound = .default
             content.userInfo = ["page": "title/\(id)"]
-            center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+            try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
         }
     }
 
     /// Ten in the morning of a day written as 2026-12-18.
-    private static func trigger(on date: String) -> UNNotificationTrigger? {
+    private static func moment(on date: String) -> UNNotificationTrigger? {
         #if DEBUG
         if CommandLine.arguments.contains("-remindSoon") { return UNTimeIntervalNotificationTrigger(timeInterval: 12, repeats: false) }
         #endif
