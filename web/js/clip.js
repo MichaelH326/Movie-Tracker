@@ -1,5 +1,5 @@
-// The films someone names in a Reel, a TikTok or a Facebook video. The app reads the caption and the words in the picture
-// (ios/Kinora/Reader.swift); here the likely names are picked out of them, and the catalog says which are films.
+// The films someone names in a Reel, a TikTok or a Facebook video. The app fetches the video's page and reads the words in
+// the picture (ios/Kinora/Reader.swift); here the likely names are picked out of them, and the catalog says which are films.
 // A name that is only an everyday word ("Up", "Her", "Home") counts when it's written like a title: in a list, in quotes,
 // after "Movie:" or with a year. Otherwise it's offered as a maybe.
 import { norm, lead } from './match.js';
@@ -21,6 +21,29 @@ const TALK = new Set(`action adventure amazing animation anime best cinema class
   series share shows show summer suspense team the thriller tiktok time today tonight top trailer true tv viral watch watched watching watchlist weekend wife winter
   women world year years you young christmas halloween holiday man woman night day free hulu disney disney+ hbo apple foryou foryoupage explore edit fyi wow sci fi scifi
   war history music dance food book books story stories question comment comments bio credit dm he she they him his i me my we our us it and or of in on for to with from`.split(/\s+/));
+
+const ENTITIES = { quot: '"', amp: '&', lt: '<', gt: '>', apos: "'", nbsp: ' ' };
+const plain = (s) => s.replace(/&(?:#x([\da-f]+)|#(\d+)|(\w+));/gi, (all, hex, code, name) => (name ? ENTITIES[name.toLowerCase()] ?? all : String.fromCodePoint(parseInt(hex || code, hex ? 16 : 10) || 32)));
+
+/** What a video's page says: { caption, lines (names typed onto a TikTok), cover, speech (the address of its subtitles) }. */
+export function readPage(html) {
+  const tiktok = html.match(/<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
+  if (tiktok) {
+    try {
+      const item = Object.values(JSON.parse(tiktok[1]).__DEFAULT_SCOPE__).map((part) => part?.itemInfo?.itemStruct).find(Boolean);
+      const spoken = item.video?.subtitleInfos?.filter((s) => s.Format === 'webvtt') || [];
+      return { caption: item.desc || '', lines: (item.stickersOnItem || []).flatMap((s) => s.stickerText || []).flatMap((t) => t.split('\n')),
+        cover: item.video?.cover || '', speech: (spoken.find((s) => s.Source === 'ASR') || spoken[0])?.Url || '' };
+    } catch { /* the page has changed, or the video is gone */ }
+  }
+  const meta = (name) => plain((html.match(new RegExp(`<meta[^>]*property="${name}"[^>]*>`))?.[0].match(/content="([^"]*)"/) || [])[1] || '');
+  const title = meta('og:title');
+  // On Instagram the title has the whole caption, and the description the same one behind the number of likes.
+  return { caption: / on Instagram: /.test(title) ? title : meta('og:description') || title, lines: [], cover: meta('og:image'), speech: '' };
+}
+
+/** The words of a subtitle file, without its times. */
+export const spokenIn = (vtt) => [...new Set(vtt.split(/\r?\n/).filter((l) => l.trim() && !/-->|^(WEBVTT|NOTE)\b|^\d+$/.test(l)))].join(' ').replace(/<[^>]*>/g, '');
 
 /** What Instagram and Facebook put around a caption in a page's title. */
 function unwrap(text) {
@@ -106,7 +129,7 @@ export function judge(name, media) {
   if (name.sure === 2) return own || popularity >= KNOWN ? 'yes' : 'maybe';
   const bare = !lead(words.join(' ')).includes(' '); // one word, with or without "the"
   if (many) return own && popularity >= (bare ? 80 : HEARD_OF) ? 'yes' : popularity >= KNOWN ? 'maybe' : '';
-  if (!own || popularity < KNOWN || TALK.has(words[0])) return '';
+  if (!own || popularity < KNOWN || TALK.has(words[0]) || words[0].length < 2) return '';
   if (/^(the|an?) /i.test(media.title)) return popularity >= 90 ? 'maybe' : ''; // "island" is seldom The Island
   return words[0].length > 5 && popularity >= 80 ? 'yes' : 'maybe'; // Inception and Prisoners, not Up and Her
 }

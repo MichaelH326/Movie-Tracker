@@ -3,18 +3,26 @@
 import { getEntry, getSettings, saveEntry, batch, undoable } from '../store.js';
 import { h, loading, toast } from '../ui.js';
 import { call } from '../native.js';
-import { filmsIn, videoLink } from '../clip.js';
+import { filmsIn, readPage, spokenIn, videoLink } from '../clip.js';
 import { pickCard } from './poll.js';
 
 const PROBLEMS = {
   offline: 'You’re offline. Try again once you’re connected.',
   unreadable: 'That link couldn’t be read. The post may be private or deleted. Try a screenshot of it instead.',
 };
-const NOTHING = 'No film names found in the caption or in the picture. Names that are only said out loud can’t be read.';
+const NOTHING = 'No film names found in the caption or in the picture. If they’re only said out loud, Kinora may not catch them.';
 
 // Kept outside the view: adding films redraws the page.
 let typed = '', found = null, picked = new Map(), message = '', reading = '', unwatched = '', turn = 0;
 let read = { caption: '', lines: [] }; // everything read so far from this link or these pictures
+
+/** Everything the video's page says: its caption, the words on the cover, and what's spoken when TikTok has subtitles. */
+async function page(url) {
+  const { caption, lines, cover, speech } = readPage(await call('page', { url }));
+  const [seen, said] = await Promise.all([cover, speech].map((from) => (from ? call('read', { url: from }).catch(() => '') : '')));
+  if (!caption && !lines.length && !seen && !said) throw new Error('unreadable');
+  return { caption: [caption, spokenIn(said)].filter(Boolean).join('\n'), lines: [...lines, ...seen.split('\n')] };
+}
 
 export default async function clip({ query }) {
   const root = h('div.page.start.clip');
@@ -56,7 +64,7 @@ export default async function clip({ query }) {
     fresh();
     say('Reading the caption');
     let problem;
-    await look(() => call('clip', { url })).catch((err) => { if (/offline|The catalog/.test(String(err?.message || err))) throw err; problem = err; });
+    await look(() => page(url)).catch((err) => { if (/offline|The catalog/.test(String(err?.message || err))) throw err; problem = err; });
     if (!current()) return;
     if (found?.sure.length) unwatched = url;
     else await watch(url).catch((err) => { if (problem || !found) throw problem || err; }); // the caption was read, at least
@@ -73,7 +81,7 @@ export default async function clip({ query }) {
     const field = h('input', { type: 'text', inputMode: 'url', value: typed, placeholder: 'Instagram, TikTok or Facebook link', 'aria-label': 'Link to a video', autocomplete: 'off', autocapitalize: 'none', spellcheck: false,
       oninput: () => { typed = field.value; },
       onpaste: () => setTimeout(() => { const url = videoLink(field.value); if (url) { field.blur(); readLink(url); } }) });
-    const films = found ? [...found.sure, ...found.maybe] : [];
+    const films = found && (!reading || found.sure.length) ? [...found.sure, ...found.maybe] : [];
     const button = h('button.btn', { type: 'button', onclick: save });
     const label = () => { const n = picked.size; button.textContent = n ? `Plan to watch ${n} ${n === 1 ? 'film' : 'films'}` : 'Tap the films to add'; button.disabled = !n; };
     label();
@@ -91,7 +99,7 @@ export default async function clip({ query }) {
           : h('button.btn-text', { type: 'button', onclick: choose }, 'Use a screenshot or saved video')),
       h('p', { 'aria-live': 'polite', hidden: !message }, message),
       found?.sure.length > 0 && grid(found.sure),
-      found?.maybe.length > 0 && h('section.shelf', h('h2.section-title', 'Maybe'), grid(found.maybe)),
+      films.length > 0 && found.maybe.length > 0 && h('section.shelf', h('h2.section-title', 'Maybe'), grid(found.maybe)),
       films.length > 0 && h('div.stick', button),
     ].filter(Boolean));
   }

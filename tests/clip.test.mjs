@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.window = { addEventListener() {} };
 globalThis.location = { protocol: 'https:', origin: 'https://x', href: 'https://x/' };
-const { namesIn, judge, videoLink } = await import('../web/js/clip.js');
+const { namesIn, judge, videoLink, readPage, spokenIn } = await import('../web/js/clip.js');
 const { norm, lead } = await import('../web/js/match.js');
 
 const FILMS = { 'Shutter Island': 90, Inception: 94, Prisoners: 86, 'Gone Girl': 87, Up: 88, Her: 85, Home: 76, Love: 72, 'The Island': 79, Interstellar: 96,
@@ -49,4 +49,22 @@ test('everyday words aren’t films', () => {
 
 test('words read off a picture, also over two lines', () => {
   assert.deepEqual(films('', ['TOP 3 FILMS', '1. OLDBOY', 'THE DARK', 'KNIGHT RISES', '2:45']).yes, ['Oldboy', 'The Dark Knight Rises']);
+});
+
+test('what the three sites’ pages say', () => {
+  const item = { desc: 'My top 3 #movies', stickersOnItem: [{ stickerText: ['1. Up (2009)', '2. Her\n3. Oldboy'] }], video: { cover: 'https://c.example/a', subtitleInfos: [{ Format: 'webvtt', Source: 'ASR', Url: 'https://c.example/b' }] } };
+  const tiktok = `<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">${JSON.stringify({ __DEFAULT_SCOPE__: { 'webapp.app-context': {}, 'webapp.video-detail': { itemInfo: { itemStruct: item } } } })}</script>`;
+  assert.deepEqual(readPage(tiktok), { caption: 'My top 3 #movies', lines: ['1. Up (2009)', '2. Her', '3. Oldboy'], cover: 'https://c.example/a', speech: 'https://c.example/b' });
+
+  const instagram = readPage('<meta property="og:title" content="A on Instagram: &quot;Movie: Up&#x1f388;&quot;" /><meta property="og:description" content="9 likes" /><meta property="og:image" content="https://c.example/a?b=1&amp;c=2" />');
+  assert.deepEqual(films(instagram.caption).yes, ['Up']);
+  assert.equal(instagram.cover, 'https://c.example/a?b=1&c=2');
+
+  const facebook = readPage('<meta property="og:title" content="312K views | Shutter Island explained | Looper" /><meta property="og:description" content="Shutter Island explained" />');
+  assert.deepEqual(films(facebook.caption).yes, ['Shutter Island']);
+  assert.deepEqual(readPage('<title>Instagram</title>'), { caption: '', lines: [], cover: '', speech: '' });
+});
+
+test('subtitles without their times', () => {
+  assert.equal(spokenIn('WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nNumber one is\n\n2\n00:00:02.000 --> 00:00:04.000\nShutter Island.\n'), 'Number one is Shutter Island.');
 });

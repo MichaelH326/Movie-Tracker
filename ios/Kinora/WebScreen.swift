@@ -8,6 +8,7 @@ final class WebScreen: UIViewController {
     private let site = Site()
     private var web: WKWebView!
     private var dark = true
+    var agent: String { site.agent }
 
     init(page: String?) {
         start = URL(string: "\(Pages.home)#/\(page ?? "")")!

@@ -56,8 +56,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let file = folder.appendingPathComponent((text("name") as NSString).lastPathComponent)
             try data.write(to: file)
             return await screen.share([file])
-        case "clip":
-            return try await Self.log("clip " + text("url")) { try await self.reader.read(link: text("url")) }
+        case "page":
+            do { let p = try await reader.page(of: text("url"), agent: screen.agent); Self.note("PAGE \(text("url")) \(p.count) og:\(p.contains("og:title")) data:\(p.contains("__UNIVERSAL_DATA"))"); return p } catch { Self.note("PAGE \(text("url")) \(error)"); throw error }
+        case "read":
+            do { let p = try await reader.text(at: text("url"), agent: screen.agent); Self.note("READ \(text("url").prefix(60)) \(p.prefix(1500))"); return p } catch { Self.note("READ \(text("url").prefix(60)) \(error)"); throw error }
         case "watch":
             return try await Self.log("watch " + text("url")) { try await self.reader.watch(link: text("url"), in: screen.view) }
         case "pick":

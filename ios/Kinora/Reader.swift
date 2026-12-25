@@ -1,5 +1,4 @@
 import AVFoundation
-import LinkPresentation
 import PhotosUI
 import UIKit
 import UniformTypeIdentifiers
@@ -15,56 +14,41 @@ final class Reader: NSObject, PHPickerViewControllerDelegate {
 
     // MARK: A link
 
-    private static func allowed(_ address: String) throws -> (URL, host: String) {
+    private static func allowed(_ address: String) throws -> URL {
         guard let url = URL(string: address), ["http", "https"].contains(url.scheme), let host = url.host?.lowercased(),
               sites.contains(where: { host == $0 || host.hasSuffix(".\($0)") }) else { throw Problem.unreadable }
-        return (url, host)
+        return url
     }
 
     /// Links from a Share button are short, and lead to the real one.
-    private static func whole(_ link: URL) async throws -> URL {
+    private static func whole(_ link: URL) async -> URL {
         if link.path.range(of: #"/(video|photo|reel|reels|p|tv|videos)/[\w-]+"#, options: .regularExpression) != nil, !link.path.hasPrefix("/share/") { return link }
-        do { return try await URLSession.shared.data(from: link).1.url ?? link } catch let error as URLError where error.code == .notConnectedToInternet { throw Problem.offline } catch { return link }
+        return (try? await URLSession.shared.data(from: link).1.url) ?? link
     }
 
-    /// The caption and the words on the cover.
-    func read(link address: String) async throws -> [String: Any] {
-        let (url, host) = try Self.allowed(address)
-        if host.hasSuffix("tiktok.com"), let video = try await tiktok(await Self.whole(url)) { return video }
-        return try await preview(url)
+    /// The page of a video, as a browser gets it. readPage() in web/js/clip.js finds the caption in it.
+    func page(of link: String, agent: String) async throws -> String {
+        let data = try await Self.get(try Self.allowed(link), agent: agent).0
+        return String(decoding: data, as: UTF8.self)
     }
 
-    /// TikTok gives the caption and cover of a public video to anyone who wants to embed it (developers.tiktok.com/doc/embed-videos).
-    private func tiktok(_ url: URL) async throws -> [String: Any]? {
-        var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        parts?.query = nil
-        var ask = URLComponents(string: "https://www.tiktok.com/oembed")!
-        ask.queryItems = [URLQueryItem(name: "url", value: parts?.string ?? url.absoluteString)]
-        guard let (data, _) = try? await URLSession.shared.data(from: ask.url!), let all = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let caption = all["title"] as? String else { return nil }
-        var lines: [String] = []
-        if let cover = (all["thumbnail_url"] as? String).flatMap(URL.init(string:)), let (picture, _) = try? await URLSession.shared.data(from: cover), let image = UIImage(data: picture)?.cgImage {
-            lines = await Self.words(in: [image])
-        }
-        return ["caption": caption, "lines": lines]
+    /// What a page points at: the words in a picture, one line each, or a text as it is.
+    func text(at address: String, agent: String) async throws -> String {
+        guard let url = URL(string: address), url.scheme == "https" else { throw Problem.failed }
+        let (data, response) = try await Self.get(url, agent: agent)
+        guard response.mimeType?.hasPrefix("image/") == true else { return String(decoding: data, as: UTF8.self) }
+        guard let image = UIImage(data: data)?.cgImage else { return "" }
+        return await Self.words(in: [image]).joined(separator: "\n")
     }
 
-    /// The title and picture that a link shows in Messages. On Instagram and Facebook the title holds the caption.
-    private func preview(_ url: URL) async throws -> [String: Any] {
-        let provider = LPMetadataProvider()
-        provider.timeout = 20
-        let data: LPLinkMetadata
-        do { data = try await provider.startFetchingMetadata(for: url) } catch {
-            let cause = ((error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError)?.code
-            Bridge.note("preview error \(error)")
-            throw cause == NSURLErrorNotConnectedToInternet ? Problem.offline : Problem.unreadable
-        }
-        var lines: [String] = []
-        if let image = await Self.image(from: data.imageProvider)?.cgImage { lines = await Self.words(in: [image]) }
-        let caption = data.title ?? ""
-        // A private or deleted post answers with the site's own name.
-        if lines.isEmpty, ["", "instagram", "facebook", "tiktok", "login • instagram", "log in to facebook"].contains(caption.lowercased()) { throw Problem.unreadable }
-        return ["caption": caption, "lines": lines]
+    private static func get(_ url: URL, agent: String) async throws -> (Data, HTTPURLResponse) {
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.setValue(agent, forHTTPHeaderField: "User-Agent")
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let response = response as? HTTPURLResponse, response.statusCode == 200 else { throw Problem.unreadable }
+            return (data, response)
+        } catch let error as URLError { throw error.code == .notConnectedToInternet ? Problem.offline : Problem.unreadable }
     }
 
     private static func image(from provider: NSItemProvider?) async -> UIImage? {
@@ -78,11 +62,12 @@ final class Reader: NSObject, PHPickerViewControllerDelegate {
 
     /// Plays it out of sight in the site's own player for other pages, and reads the words that come by. Nothing is kept.
     func watch(link address: String, in place: UIView) async throws -> [String: Any] {
-        guard let player = Self.player(for: try await Self.whole(try Self.allowed(address).0)) else { throw Problem.unreadable }
+        guard let player = Self.player(for: await Self.whole(try Self.allowed(address))) else { throw Problem.unreadable }
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
+        configuration.defaultWebpagePreferences.preferredContentMode = .desktop // on phones TikTok only offers its app
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 712), configuration: configuration)
         web.isUserInteractionEnabled = false
         web.accessibilityElementsHidden = true
@@ -206,6 +191,9 @@ final class Reader: NSObject, PHPickerViewControllerDelegate {
         guard let length = try? await video.load(.duration).seconds, length.isFinite else { return [] }
         let frames = AVAssetImageGenerator(asset: video)
         frames.appliesPreferredTrackTransform = true
+        // Otherwise it answers with the nearest whole picture in the file, which can be many seconds away.
+        frames.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 3)
+        frames.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 3)
         frames.maximumSize = CGSize(width: 1280, height: 1280)
         var lines: [String] = []
         for second in stride(from: 0.5, to: min(max(length, 1), 120), by: 1) {
