@@ -40,8 +40,10 @@ jobs:
           xcrun simctl boot "$phone" || true
           xcrun simctl bootstatus "$phone" > /dev/null
           xcrun simctl addmedia "$phone" TestMedia/screenshot.png TestMedia/video.mp4
+          mkdir -p build/out/pictures
+          xcrun simctl io "$phone" recordVideo --codec h264 build/out/pictures/app.mp4 > /dev/null 2>&1 &
+          trap "kill -INT $! ; wait $! || true" EXIT
           xcodebuild -project Kinora.xcodeproj -scheme Kinora -destination "id=$phone" -derivedDataPath build/simulator \
-            -only-testing:KinoraUITests/KinoraUITests/testAFilmStaysInTheLibrary \
             -resultBundlePath build/result.xcresult test > build/test.log 2>&1 || { grep -E "error:|Failing|^\s+t = .*(Tap|Wait)" build/test.log; exit 1; }
       # The app and the pictures go to the draft release "iPhone app", which only people who can write to the repository see.
       # Actions' own storage is small and shared with the account's other repositories.

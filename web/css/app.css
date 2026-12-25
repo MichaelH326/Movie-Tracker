@@ -999,6 +999,7 @@ html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='pre
   html[data-bars] .toasts { bottom: calc(14px + env(safe-area-inset-bottom)); }
   html[data-bars] body:has(.rate-prompt:not(.leaving)) .toasts { bottom: auto; }
   html[data-bars] .modal { width: calc(100vw - 16px); margin: auto 8px 8px; padding-bottom: var(--s5); border-radius: 36px; --glass: color-mix(in srgb, var(--surface) 78%, transparent); }
+  html[data-bars] .modal-head .icon-btn:focus-visible { outline: none; } /* after a menu of the system's, WebKit takes it for the keyboard's */
   html[data-bars] .modal.leaving { inset: auto 0 0; }
   html[data-bars] .modal::backdrop { background: rgb(0 0 0 / 0.3); }
 }

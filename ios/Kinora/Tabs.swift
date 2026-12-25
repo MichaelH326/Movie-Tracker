@@ -151,6 +151,7 @@ final class Menu: UIButton {
                     UIAction(title: item.label, image: UIImage(systemName: item.symbol), attributes: item.danger ? .destructive : [], state: item.on ? .on : .off) { [weak button] _ in button?.finish(item.id) }
                 })
             })
+            button.preferredMenuElementOrder = .fixed // the same order when it opens upwards
             button.showsMenuAsPrimaryAction = true
             button.performPrimaryAction()
         }
