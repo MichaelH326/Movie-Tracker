@@ -1,5 +1,5 @@
 /* Kinora — mobile-first stylesheet.
-   The base rules are the phone design; tablets and desktops add to them at 600px, 900px and 1200px.
+   The base rules are the phone design; tablets and desktops add to them at 600px, 900px, 1200px and 1440px.
    The page is plain, black or white, and the posters are the only color on it (on Home, every other row has a slightly lighter ground). One filled button per screen for the
    one thing to do there; everything else is an outline, a quiet word or behind a menu. No panels, dividers only
    where rows would run together. One spacing scale (4 · 8 · 12 · 16 · 24 · 32 · 48), one family (Archivo, normal width). */
@@ -22,7 +22,7 @@
   --font: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
 
   --notch: max(env(safe-area-inset-left), env(safe-area-inset-right)); /* a phone held sideways */
-  --gutter: max(20px, var(--notch)); --page: 1240px; --topbar: 52px; --tabbar: 56px; --section: 40px;
+  --gutter: max(20px, var(--notch)); --page: 1920px; --topbar: 52px; --tabbar: 56px; --section: 40px;
   --card-w: 116px; --rail-gap: 12px;
   --shadow: 0 12px 40px rgb(0 0 0 / 0.5);
   --glide: cubic-bezier(0.2, 0.8, 0.2, 1); --spring: cubic-bezier(0.3, 1.35, 0.5, 1); /* how things move: arriving, and a small answer to a tap */
@@ -918,11 +918,19 @@ html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='pre
   .rail-btn[hidden] { display: none; }
   .people-grid.row-scroll ~ .rail-btn, .rail-btn:has(+ .row-scroll) { top: 0; height: 139px; } /* as tall as a face */
   .pills { flex-wrap: wrap; }
+  .stats { max-width: 1240px; } /* charts read better when they aren't stretched */
 }
 
 /* ============================== wide: 1200px and up ============================== */
 @media (min-width: 1200px) {
   .grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
+  .top-page .rank-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); column-gap: var(--s7); max-width: none; }
+}
+@media (min-width: 1440px) {
+  :root { --card-w: 172px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); }
+  .people-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .credit-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 /* ============================== motion with a mouse ============================== */
