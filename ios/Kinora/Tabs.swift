@@ -76,6 +76,9 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate {
     /// Puts the web view into the chosen tab, from under the status bar to the bottom of the screen, behind the glass.
     private func showPages(in place: UIViewController? = nil) {
         guard let place = place ?? selectedViewController, web.superview !== place.view else { return }
+        // A web view that moves is empty for a moment, so a picture of it stands in.
+        let picture = web.superview == nil ? nil : web.snapshotView(afterScreenUpdates: false)
+        picture?.frame = web.frame
         web.translatesAutoresizingMaskIntoConstraints = false
         place.view.addSubview(web)
         NSLayoutConstraint.activate([
@@ -85,6 +88,10 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate {
             web.bottomAnchor.constraint(equalTo: place.view.bottomAnchor),
         ])
         place.setContentScrollView(web.scrollView, for: .bottom)
+        guard let picture else { return }
+        picture.isUserInteractionEnabled = false
+        place.view.addSubview(picture)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { picture.removeFromSuperview() }
     }
 
     /// The system fades from one tab to the next. Both have the same pages, which would go dark for a moment.
