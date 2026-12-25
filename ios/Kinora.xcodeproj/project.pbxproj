@@ -393,7 +393,7 @@
 		4B494E4F000000000000002C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = NO;
+				APPLICATION_EXTENSION_API_ONLY = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = KinoraShare/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -410,7 +410,7 @@
 		4B494E4F000000000000002D /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = NO;
+				APPLICATION_EXTENSION_API_ONLY = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = KinoraShare/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
