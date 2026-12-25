@@ -3,12 +3,15 @@ import { h, icon, fold, toast } from '../ui.js';
 import { testKey, provider, catalogMeta, snapshotInfo, hasServer } from '../api.js';
 import { importHistory } from '../importer.js';
 import { inApp, HERE } from '../native.js';
+import { remindersOn, setReminders } from '../phone.js';
 import { downloadBackup } from '../backup.js';
 import { syncSection } from './sync.js';
 import { accountPanel, driveBackup } from './account.js';
 import { turnOff } from '../sync.js';
 import { accountsHere } from '../account.js';
 import { canInstall, install, fromShareMenu, forgetsAfterAWeek } from '../install.js';
+
+const redrawPage = () => window.dispatchEvent(new Event('kinora:redraw'));
 
 function toggle(label, desc, checked, onChange) {
   const input = h('input', { type: 'checkbox', role: 'switch', checked, onchange: (e) => onChange(e.target.checked) });
@@ -82,6 +85,7 @@ export default async function settings({ query }) {
     h('section.prefs',
       h('h2.sr-only', 'Preferences'),
       toggle('TV shows', 'Track shows as well as movies', s.showsEnabled, (v) => { updateSettings({ showsEnabled: v }); toast(v ? 'Shows turned on' : 'Shows turned off. Your show entries are kept.'); }),
+      inApp && toggle('Reminders', 'On the day something you plan to watch comes out', remindersOn(), async (v) => { if (await setReminders(v) !== v) redrawPage(); }),
       h('label.setting', h('span.setting-label', 'Rating scale'),
         h('select.quiet', { onchange: (e) => updateSettings({ scoreFormat: e.target.value }) },
           Object.entries(SCORE_FORMATS).map(([k, f]) => h('option', { value: k, selected: k === s.scoreFormat }, f.label)))),

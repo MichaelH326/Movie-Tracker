@@ -103,6 +103,64 @@ final class KinoraUITests: XCTestCase {
         }
     }
 
+    /// Kinora in another app's share sheet: KinoraShare opens the app at what was shared.
+    func testSharedFromAnotherApp() {
+        app.launchArguments = ["-share", "https://www.imdb.com/title/tt1375666/"]
+        app.launch()
+        let kinora = app.cells["Kinora"].firstMatch
+        if !kinora.waitForExistence(timeout: 20) { picture("9-share-missing") }
+        sleep(2)
+        picture("9-share")
+        tap(kinora)
+        XCTAssert(page.staticTexts["Christopher Nolan"].firstMatch.waitForExistence(timeout: 30) || page.links["Christopher Nolan"].firstMatch.exists, "the film's page is open")
+        picture("10-shared-film")
+
+        // A video, with the app closed. Nobody has this one, so only the page matters.
+        app.terminate()
+        app.launchArguments = []
+        app.open(URL(string: "je.xo.kinora://clip?url=https%3A%2F%2Fwww%2Etiktok%2Ecom%2F%40kinora%2Fvideo%2F1")!)
+        XCTAssert(page.staticTexts["Films from a video"].firstMatch.waitForExistence(timeout: 30), "the page that reads videos is open")
+        picture("11-shared-video")
+    }
+
+    func testAReminderAndThePhonesSearch() {
+        let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard"), name = "Spider-Man: Beyond the Spider-Verse"
+        app.launchArguments = ["-remindSoon"] // in a few seconds instead of on the day
+        app.launch()
+        if page.buttons["Continue without an account"].waitForExistence(timeout: 30) { page.buttons["Continue without an account"].tap() }
+        tap(page.links["Search"], wait: 20)
+        let field = page.searchFields.firstMatch
+        XCTAssert(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("beyond the spider-verse\n")
+        tap(page.links.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch, wait: 20)
+        tap(page.buttons["Plan to watch"], wait: 20)
+        tap(page.buttons["Remind me"])
+        tap(phone.buttons["Allow"])
+        XCTAssert(page.staticTexts.matching(NSPredicate(format: "label CONTAINS 'get a reminder on'")).firstMatch.waitForExistence(timeout: 10), "it says when")
+        picture("12-reminder-on")
+
+        XCUIDevice.shared.press(.home)
+        let reminder = phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Out today'")).firstMatch
+        XCTAssert(reminder.waitForExistence(timeout: 30), "the reminder came")
+        picture("13-reminder")
+        reminder.tap()
+        XCTAssert(page.staticTexts[name].firstMatch.waitForExistence(timeout: 20), "the reminder opens its film")
+
+        XCUIDevice.shared.press(.home)
+        sleep(1)
+        phone.swipeDown()
+        let search = phone.textFields.firstMatch.waitForExistence(timeout: 5) ? phone.textFields.firstMatch : phone.searchFields.firstMatch
+        XCTAssert(search.waitForExistence(timeout: 5), "the phone's search is open")
+        search.typeText("beyond the spider")
+        let found = phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Plan to watch'")).firstMatch
+        let there = found.waitForExistence(timeout: 20)
+        picture("14-phone-search")
+        XCTAssert(there, "the phone finds the film")
+        found.tap()
+        XCTAssert(page.staticTexts[name].firstMatch.waitForExistence(timeout: 20), "and opens it")
+    }
+
     private func openLibrary() {
         tap(page.links["Library"], wait: 30)
         tap(page.descendants(matching: .any)["Watched"])

@@ -8,6 +8,8 @@ final class WebScreen: UIViewController {
     private let site = Site()
     private var web: WKWebView!
     private var dark = true
+    private var ready = false
+    private var waiting: String?
     var agent: String { site.agent }
 
     init(page: String?) {
@@ -60,15 +62,38 @@ final class WebScreen: UIViewController {
         web.load(URLRequest(url: start))
     }
 
-    func go(to page: String) {
-        web.evaluateJavaScript("location.hash = '#/\(page)'")
+    #if DEBUG
+    /// For the tests: the share sheet as another app would open it.
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard let link = UserDefaults.standard.string(forKey: "share").flatMap(URL.init), !ready else { return }
+        Task { _ = await share([link], without: []) }
+    }
+    #endif
+
+    /// The page that's open, or nil before the first one.
+    var page: String? {
+        guard ready, let place = web.url?.fragment(percentEncoded: true) else { return nil }
+        return String(place.drop { $0 == "/" })
     }
 
-    /// The pages' own theme, for what's around them.
+    /// Opens a page, once the pages have started.
+    func go(to page: String) {
+        guard ready else { waiting = page; return }
+        if presentedViewController is SFSafariViewController { dismiss(animated: true) }
+        web.callAsyncJavaScript("location.hash = '#/' + page", arguments: ["page": page], in: nil, in: .page)
+    }
+
+    /// The pages' own theme, for what's around them. They send it as soon as they start.
     func show(color: UIColor, dark: Bool) {
         self.dark = dark
         view.backgroundColor = color
         setNeedsStatusBarAppearanceUpdate()
+        ready = true
+        if let page = waiting {
+            waiting = nil
+            go(to: page)
+        }
     }
 
     func keepCopy() {
@@ -97,11 +122,12 @@ final class WebScreen: UIViewController {
     }
 
     /// The share sheet. Answers whether something was done with it.
-    func share(_ items: [Any]) async -> Bool {
+    func share(_ items: [Any], without excluded: [String] = ["\(Bundle.main.bundleIdentifier ?? "").share"]) async -> Bool {
         guard presentedViewController == nil else { return false }
         return await withCheckedContinuation { (answer: CheckedContinuation<Bool, Never>) in
             var waiting: CheckedContinuation<Bool, Never>? = answer // it may report more than once
             let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+            sheet.excludedActivityTypes = excluded.map { UIActivity.ActivityType($0) }
             sheet.completionWithItemsHandler = { _, completed, _, _ in
                 waiting?.resume(returning: completed)
                 waiting = nil

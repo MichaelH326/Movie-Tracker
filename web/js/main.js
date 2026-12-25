@@ -7,6 +7,7 @@ import './install.js';
 import { findByImdb, provider, titles, init as initCatalog } from './api.js';
 import { arriveOnHttps, leaveHttp } from './move.js';
 import { inApp, call } from './native.js';
+import { keepPhoneInformed } from './phone.js';
 import { startSync, readCode, setInvitation, syncStatus, onSyncStatus } from './sync.js';
 import { initial } from './views/account.js';
 import home from './views/home.js';
@@ -466,6 +467,7 @@ subscribe(debounce(async () => {
 }, 30));
 render();
 startSync();
+if (inApp) keepPhoneInformed();
 setTimeout(catchUp, 4000); // the page they came for goes first
 
 /** Once a day, what's still to watch gets the catalog's news: a poster, another date, new episodes. So does what's saved without a poster. */
