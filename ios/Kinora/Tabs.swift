@@ -54,6 +54,7 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate {
     /// What the pages say is on the screen.
     func show(tab: String, tabs: Bool, back: Bool, dot: Bool) {
         if let index = keys.firstIndex(of: tab), index != selectedIndex {
+            cover()
             UIView.performWithoutAnimation {
                 selectedIndex = index
                 showPages()
@@ -76,9 +77,6 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate {
     /// Puts the web view into the chosen tab, from under the status bar to the bottom of the screen, behind the glass.
     private func showPages(in place: UIViewController? = nil) {
         guard let place = place ?? selectedViewController, web.superview !== place.view else { return }
-        // A web view that moves is empty for a moment, so a picture of it stands in.
-        let picture = web.window == nil ? nil : UIImageView(image: UIGraphicsImageRenderer(bounds: web.bounds).image { _ in web.drawHierarchy(in: web.bounds, afterScreenUpdates: false) })
-        picture?.frame = web.frame
         web.translatesAutoresizingMaskIntoConstraints = false
         place.view.addSubview(web)
         NSLayoutConstraint.activate([
@@ -88,9 +86,27 @@ final class Tabs: UITabBarController, UITabBarControllerDelegate {
             web.bottomAnchor.constraint(equalTo: place.view.bottomAnchor),
         ])
         place.setContentScrollView(web.scrollView, for: .bottom)
-        guard let picture else { return }
-        place.view.addSubview(picture)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { picture.removeFromSuperview() }
+    }
+
+    /// A web view that moves is empty for a moment, and so is the tab it moves to. A picture of the page stands in, above both
+    /// tabs and behind the glass.
+    private func cover() {
+        guard web.window != nil, web.bounds.height > 0 else { return }
+        let picture = UIImageView(image: UIGraphicsImageRenderer(bounds: web.bounds).image { _ in
+            web.drawHierarchy(in: web.bounds, afterScreenUpdates: false)
+        })
+        picture.frame = view.convert(web.bounds, from: web)
+        if let bar = view.subviews.first(where: { tabBar.isDescendant(of: $0) }) {
+            view.insertSubview(picture, belowSubview: bar)
+        } else {
+            view.insertSubview(picture, belowSubview: back)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { picture.removeFromSuperview() }
+    }
+
+    func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
+        if viewController !== selectedViewController { cover() }
+        return true
     }
 
     /// The system fades from one tab to the next. Both have the same pages, which would go dark for a moment.
