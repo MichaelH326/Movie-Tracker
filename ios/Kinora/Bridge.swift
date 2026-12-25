@@ -31,14 +31,6 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let color = UIColor(hex: text("color")) else { throw Problem.failed }
             screen.show(color: color, dark: details["dark"] as? Bool ?? true)
             return true
-        case "bars":
-            let on = { (name: String) in details[name] as? Bool ?? false }
-            screen.showBars(tab: text("tab"), tabs: on("tabs"), back: on("back"), dot: on("dot"))
-            return true
-        case "menu":
-            let number = { (name: String) in details[name] as? Double ?? 0 }
-            let groups = (details["groups"] as? [[[String: Any]]] ?? []).map { $0.compactMap(Menu.Item.init) }
-            return await screen.menu(groups, title: text("title"), at: CGRect(x: number("x"), y: number("y"), width: number("width"), height: number("height"))) ?? -1
         case "open":
             guard let url = URL(string: text("url")) else { throw Problem.failed }
             screen.openOutside(url)
