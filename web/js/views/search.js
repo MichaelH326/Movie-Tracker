@@ -1,7 +1,7 @@
 // Search, and the way to everything there is to look through. Results are rows (poster, year, director), so the right
 // film is easy to tell apart, each with one button to add it.
 import { getSettings, updateSettings, getEntries } from '../store.js';
-import { h, icon, sideways, poster, titleHref, metaLine, jobName, personCard, card, cardGrid, addButton, emptyState, showMore } from '../ui.js';
+import { h, icon, sideways, poster, titleHref, jobName, personCard, card, cardGrid, addButton, emptyState, showMore, openDialog, outline } from '../ui.js';
 import { search as searchApi, details, section, discover, genres, top, trending, titles as catalogTitles, provider, hasServer } from '../api.js';
 import { askedFor, kindOf, kindName, pageOf, topicOf, wordsFor } from '../kinds.js';
 import { writtenOut } from '../numbers.js';
@@ -204,10 +204,9 @@ function mine(q, err) {
 const whichOne = (p, people) => (p.born && people.some((o) => o.id !== p.id && o.name === p.name) ? `${jobName(p.department)} ⋅ born ${p.born.slice(0, 4)}` : undefined);
 
 function resultRow(m, q) {
-  const by = m.director?.split(', ').slice(0, 2).join(', ');
   return h('div.result',
     h('a.result-link', { href: titleHref(m), onclick: () => remember(q) }, poster(m, 'sm'),
-      h('span.cell-title', h('span.t', m.title), h('span.muted.small', metaLine(m)), by && h('span.muted.small', by))),
+      h('span.cell-title', h('span.t', m.title), h('span.muted.small.cut', [m.year, m.type === 'tv' ? 'TV show' : m.director?.split(', ')[0]].filter(Boolean).join(' ⋅ ')))),
     addButton(m, { onAdd: () => remember(q) }));
 }
 
@@ -240,15 +239,18 @@ async function popularShelf() {
   return h('section.shelf', h('header.shelf-head', h('h2', 'Popular')), cardGrid(popular.items.slice(0, 18)));
 }
 
-/** Nothing typed yet: the ways to look around, then popular films. While the field is in use, what you searched before. */
+/** The page before it has its films: without words, their outlines lie as the films will. */
+search.preview = ({ query }) => ((query.q || '').trim() ? null : h('div.page.explore', outline('roomy')));
+
+/** Nothing typed yet: the few ways to look around used most, the rest behind More, then popular films. While the field is in use, what you searched before. */
 async function start() {
-  const type = getSettings().showsEnabled ? [['#/browse?type=tv', 'Shows']] : [];
   const year = yearToLookBack();
+  const more = [...(inApp ? [['#/clip', 'From a video']] : []), ['#/people', 'People'], ['#/series', 'Series'], ['#/checklists', 'Checklists'], ['#/puzzle', 'Daily puzzle'],
+    ...(year ? [[`#/year/${year}`, `Your ${year}`]] : []), ...(getSettings().showsEnabled ? [['#/browse?type=tv', 'Shows']] : [])];
   const root = h('div.page.explore', h('h1.sr-only', 'Search'),
-    // All in view. New releases, Coming soon and Award winners are rows on Home; Classics and All movies are under Genres.
-    h('nav.name-list', { 'aria-label': 'Look around' }, [
-      ...(inApp ? [['#/clip', 'From a video']] : []), ['#/tonight', 'Pick for me'], ...(year ? [[`#/year/${year}`, `Your ${year}`]] : []), ['#/genres', 'Genres'], ['#/top', 'Top 100'], ['#/checklists', 'Checklists'], ['#/series', 'Series'], ['#/people', 'People'], ['#/puzzle', 'Daily puzzle'], ...type,
-    ].map(([href, label]) => h('a', { href }, label))));
+    // New releases, Coming soon and Award winners are rows on Home; Classics and All movies are under Genres.
+    h('nav.name-list', { 'aria-label': 'Look around' }, [['#/genres', 'Genres'], ['#/top', 'Top 100'], ['#/tonight', 'Pick for me']].map(([href, label]) => h('a', { href }, label)),
+      h('button.btn-text', { type: 'button', 'aria-haspopup': 'dialog', onclick: () => openDialog({ label: 'Look around' }, h('nav.look-around', { 'aria-label': 'More to look around' }, more.map(([href, label]) => h('a.fold-link', { href }, label, icon('chevron'))))) }, 'More')));
   const past = recent();
   if (past.length) {
     const box = h('section.recent', h('header.shelf-head', h('h2', 'Recent'), h('button.btn-text', { type: 'button', onclick: () => { saveRecent([]); box.remove(); } }, 'Clear')),
@@ -258,7 +260,7 @@ async function start() {
   const load = (page) => section('movie', 'popular', page);
   const popular = await load(1).catch(() => null);
   if (!popular?.items?.length) return root;
-  const list = cardGrid(popular.items);
+  const list = h('div.grid.roomy', popular.items.map((m) => card(m)));
   root.append(h('section.shelf', h('header.shelf-head', h('h2', 'Popular')), list));
   return { root, rest: { ...popular, load, list, draw: (m) => card(m) } };
 }

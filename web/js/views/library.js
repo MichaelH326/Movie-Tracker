@@ -1,7 +1,8 @@
 // Library: your films as posters, in two lists, what to watch and what you've watched, each in the order you like. Finding
-// is behind the first button at the top; the order, filters, the other lists, the row view and sharing are behind the second.
-import { getEntries, getSettings, updateSettings, getDevice, updateDevice, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore, caughtUp, episodesOut, seenDay } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, timeLeft, card, scoreBucket, longList, rowsTall, gridTall, emptyState, emptyLibrary, openDialog } from '../ui.js';
+// is behind the first button at the top; the order, filters, the other lists, the row view, Stats and sharing are behind the second.
+// The people you follow have a list of their own beside them.
+import { getFollows, getEntries, getSettings, updateSettings, getDevice, updateDevice, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore, caughtUp, episodesOut, seenDay } from '../store.js';
+import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, timeLeft, card, personCard, scoreBucket, longList, rowsTall, gridTall, rowCols, gridCols, inRows, emptyState, emptyLibrary, openDialog } from '../ui.js';
 import { shareList } from '../share.js';
 import { norm } from '../match.js';
 
@@ -47,7 +48,10 @@ export default async function library({ query }) {
   const favOnly = query.fav === '1', unrated = query.unrated === '1';
   const all = getEntries({ type: type || undefined });
   const labelType = settings.showsEnabled && type !== 'movie' ? 'tv' : 'movie'; // generic labels when mixing movies and shows
-  if (!librarySize()) return h('div.page', h('header.page-head', h('h1', 'Library')), emptyLibrary('Every movie you plan or watch is kept here.'));
+  const follows = getFollows();
+  if (query.status === 'following') return following(follows, query, all, labelType);
+  if (!librarySize()) return h('div.page', h('header.page-head', h('h1', 'Library')), emptyLibrary('Every movie you plan or watch is kept here.'),
+    follows.length ? h('section.shelf', h('header.shelf-head', h('h2', 'Following')), h('div.people-grid', follows.map((p) => personCard(p, '')))) : null);
 
   // Opened from the tab bar, the library starts with what's left to watch. A link that narrows it looks at everything.
   const narrowed = genre || decade || score || month || favOnly || unrated;
@@ -107,29 +111,23 @@ export default async function library({ query }) {
       const at = { before, name: g.title };
       before += g.items.length;
       return h('section.list-group', g.title && h('h2.group-title', g.title),
-        view === 'rows' ? longList('div.table', g.items, (e) => row(e, status === 'all'), rowsTall, at)
-          : longList(`div.grid${captioned ? '.captioned' : ''}`, g.items, (e) => card(e.media, { caption: captioned ? yourScore(e) || seenSoFar(e) : null, ticked: status === 'all' }), (n) => gridTall(n, captioned), at));
+        view === 'rows' ? longList('div.table', g.items, (e) => row(e, status === 'all'), rowsTall, { ...at, batch: inRows(rowCols()) })
+          : longList(`div.grid.roomy${captioned ? '.captioned' : ''}`, g.items, (e) => card(e.media, { caption: captioned ? yourScore(e) || seenSoFar(e) : null, ticked: status === 'all' }), (n) => gridTall(n, captioned), { ...at, batch: inRows(gridCols()) }));
     }));
   }
 
-  const findBar = h('div.find', { hidden: !(finding || query.q) }, filterInput);
   /** What you typed goes in the address too, so it's still there after opening a title and coming back. */
   function keepAddress() {
     history.replaceState(history.state, '', href({}));
     for (const a of root.querySelectorAll('.active-filters a')) a.href = href({ [a.dataset.filter]: '' });
-    for (const a of root.querySelectorAll('.tabs a')) a.href = tabHref(a.dataset.list);
+    for (const a of root.querySelectorAll('.tabs a')) if (a.dataset.list !== 'following') a.href = tabHref(a.dataset.list);
   }
   filterInput.addEventListener('input', () => {
     draw();
     query.q = filterInput.value.trim();
     keepAddress();
   });
-  const find = h('button.icon-btn', { type: 'button', 'aria-label': 'Find in library', 'aria-expanded': String(!findBar.hidden), onclick: () => {
-    finding = findBar.hidden;
-    findBar.hidden = !finding;
-    find.setAttribute('aria-expanded', String(finding));
-    if (finding) filterInput.focus(); else if (filterInput.value) { filterInput.value = ''; filterInput.dispatchEvent(new Event('input')); }
-  } }, icon('search'));
+  const { find, findBar } = finder(filterInput, 'Find in library');
 
   // What narrows the list. Most arrive from the filters or from a chart on Stats.
   const chips = [
@@ -141,21 +139,59 @@ export default async function library({ query }) {
     month && ['month', `Watched in ${monthName(month)}`],
   ].filter(Boolean);
 
-  // Two lists, what you're in the middle of if there is any, and whichever other one you're looking at.
-  const lists = ['planning', ...(all.some((e) => e.status === 'watching') ? ['watching'] : []), 'completed'];
-  const tabs = lists.includes(status) ? lists : [...lists, status];
   const shareName = () => (chips.length === 1 && !genre ? chips[0][1] : genre ? `${genre} films` : status === 'planning' ? 'Films to watch' : status === 'completed' ? 'Films I’ve watched' : 'My films');
   const rateThem = unrated && pool.length > 1 && h('div.row.rate-them', h('a.btn-ghost', { href: '#/rate' }, 'Rate them one by one'));
   const root = h('div.page.library',
-    h('header.page-head', h('h1', 'Library'), h('a.btn-text', { href: '#/stats' }, 'Stats'), find,
+    h('header.page-head', h('h1', 'Library'), find,
       h('button.icon-btn', { type: 'button', 'aria-haspopup': 'dialog', 'aria-label': 'Order and filter', onclick: () => openFilters({ share: () => shareList(shareName(), shown), all, status, sort, view, genre, query, settings, labelType, href }) }, icon('filter'))),
-    h('nav.tabs', { 'aria-label': 'Lists' }, tabs.map((s) =>
-      h(`a${status === s ? '.on' : ''}`, { href: tabHref(s), dataset: { list: s }, 'aria-current': status === s ? 'page' : null }, s === 'all' ? 'Everything' : statusLabel(s, labelType)))),
+    listTabs(all, status, labelType, tabHref),
     findBar,
     chips.length ? h('div.active-filters', chips.map(([k, label]) => h('a.filter-chip', { href: href({ [k]: '' }), title: 'Remove filter', dataset: { filter: k } }, label, icon('x')))) : null,
     rateThem, listHost);
   draw();
   return root;
+}
+
+/** Two lists, what you're in the middle of if there is any, the people you follow if there are any, and whichever other one you're looking at. */
+function listTabs(all, status, labelType, tabHref) {
+  const lists = ['planning', ...(all.some((e) => e.status === 'watching') ? ['watching'] : []), 'completed', ...(getFollows().length ? ['following'] : [])];
+  const tabs = lists.includes(status) ? lists : [...lists, status];
+  return h('nav.tabs', { 'aria-label': 'Lists' }, tabs.map((s) =>
+    h(`a${status === s ? '.on' : ''}`, { href: s === 'following' ? '#/list?status=following' : tabHref(s), dataset: { list: s }, 'aria-current': status === s ? 'page' : null },
+      s === 'all' ? 'Everything' : s === 'following' ? 'Following' : statusLabel(s, labelType))));
+}
+
+/** The find field and the button that shows it. */
+function finder(input, label) {
+  const findBar = h('div.find', { hidden: !(finding || input.value) }, input);
+  const find = h('button.icon-btn', { type: 'button', 'aria-label': label, 'aria-expanded': String(!findBar.hidden), onclick: () => {
+    finding = findBar.hidden;
+    findBar.hidden = !finding;
+    find.setAttribute('aria-expanded', String(finding));
+    if (finding) input.focus(); else if (input.value) { input.value = ''; input.dispatchEvent(new Event('input')); }
+  } }, icon('search'));
+  return { find, findBar };
+}
+
+/** The people you follow, the latest first. */
+function following(people, query, all, labelType) {
+  const input = h('input', { type: 'search', placeholder: 'Find someone you follow', 'aria-label': 'Find someone you follow', value: query.q || '', dataset: { focusKey: 'find' } });
+  const { find, findBar } = finder(input, 'Find someone you follow');
+  const listHost = h('div.lib-list');
+  function draw() {
+    const q = norm(input.value), found = people.filter((p) => !q || norm(p.name).includes(q));
+    listHost.replaceChildren(found.length ? h('div.people-grid', found.map((p) => personCard(p, '')))
+      : q ? emptyState(`You don’t follow anyone called “${input.value.trim()}”.`, h('a.btn-ghost', { href: `#/search?q=${encodeURIComponent(input.value.trim())}` }, 'Search for them'))
+        : emptyState('You don’t follow anyone yet. Follow actors and directors from their page.', h('a.btn', { href: '#/people' }, 'Find people')));
+  }
+  input.addEventListener('input', () => {
+    draw();
+    query.q = input.value.trim();
+    history.replaceState(history.state, '', `#/list?${new URLSearchParams({ status: 'following', ...(query.q ? { q: query.q } : {}) })}`);
+  });
+  draw();
+  return h('div.page.library', h('header.page-head', h('h1', 'Library'), people.length ? find : null),
+    listTabs(all, 'following', labelType, (s) => `#/list?status=${s}`), people.length ? findBar : null, listHost);
 }
 
 /** Everything that changes what the list shows, on one sheet. Nothing moves until Show is pressed. */
@@ -191,7 +227,7 @@ function openFilters({ share, all, status, sort, view, genre, query, settings, l
       if (viewSel.value !== view) updateSettings({ libraryView: viewSel.value });
       location.hash = to;
     } }, sortField, listField, onlyField, settings.showsEnabled && typeField, genreField, viewField,
-    h('button.btn', { type: 'submit' }, 'Show'), h('div.row.sheet-links', h('button.btn-text', { type: 'button', onclick: () => { close(); share(); } }, 'Share this list'))));
+    h('button.btn', { type: 'submit' }, 'Show'), h('div.row.sheet-links', h('a.btn-text', { href: '#/stats' }, 'Stats'), h('button.btn-text', { type: 'button', onclick: () => { close(); share(); } }, 'Share this list'))));
 }
 
 /** "3 of 62", under a show you're partway through. */

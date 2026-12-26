@@ -335,12 +335,18 @@ export function longList(cls, items, draw, tall, { before = 0, name = '', batch 
   return parts.length > 1 ? h('div.long-list', parts) : parts[0];
 }
 const ROW = 88; // a library row
-export const rowsTall = (n) => n * ROW;
-/** As the .grid rules in app.css lay cards out. */
+/** How wide a page is inside its margins, without the scrollbar. */
+const pageWide = () => Math.min(document.documentElement.clientWidth, 1920) - (window.innerWidth < 600 ? 40 : window.innerWidth < 900 ? 56 : 80);
+/** How many rows go side by side, and posters in a .grid.roomy, as app.css lays them out. */
+export const rowCols = () => (window.innerWidth < 1200 ? 1 : 2);
+export const gridCols = () => (window.innerWidth < 600 ? 2 : Math.floor((pageWide() + 24) / ((window.innerWidth < 900 ? 168 : window.innerWidth < 1440 ? 196 : 240) + 24)));
+/** A batch of a long list, in full rows: a part that ends halfway a row leaves a hole. */
+export const inRows = (cols) => Math.ceil(48 / cols) * cols;
+export const rowsTall = (n) => Math.ceil(n / rowCols()) * ROW;
+/** As the .grid.roomy rules in app.css lay cards out. */
 export function gridTall(n, captioned) {
-  const wide = Math.min(window.innerWidth, 1240), side = window.innerWidth < 600 ? 40 : window.innerWidth < 900 ? 56 : 80;
-  const [cols, gap] = window.innerWidth < 600 ? [3, 12] : [Math.floor((wide - side + 16) / ((window.innerWidth < 1200 ? 128 : 148) + 16)), 16];
-  return Math.ceil(n / cols) * (((wide - side - gap * (cols - 1)) / cols) * 1.5 + gap + (captioned ? 28 : 0));
+  const cols = gridCols(), gap = window.innerWidth < 600 ? 16 : 24;
+  return Math.ceil(n / cols) * (((pageWide() - gap * (cols - 1)) / cols) * 1.5 + gap + (captioned ? 24 : 0));
 }
 
 export function cardGrid(items, empty = 'Nothing here yet.') {
@@ -434,8 +440,8 @@ export const headOutline = () => h('section.film-head', { 'aria-hidden': 'true' 
 export const filmOutline = () => h('div.page.film', headOutline(), restOutline());
 /** For a page or a row of posters: their outlines, so what arrives takes its place instead of pushing things around. */
 export function outline(kind = 'grid') {
-  const art = Array.from({ length: kind === 'rail' ? 8 : 15 }, () => h('div.poster'));
-  const box = kind === 'rail' ? h('section.shelf.rail', h('div.rail-body', h('div.rail-track', art))) : h('div.grid', art);
+  const art = Array.from({ length: kind === 'rail' ? 12 : 20 }, () => h('div.poster'));
+  const box = kind === 'rail' ? h('section.shelf.rail', h('div.rail-body', h('div.rail-track', art))) : h(kind === 'roomy' ? 'div.grid.roomy' : 'div.grid', art);
   return h('div.outline', { role: 'status' }, h('span.sr-only', 'Loading'), box);
 }
 
