@@ -336,7 +336,7 @@ export function longList(cls, items, draw, tall, { before = 0, name = '', batch 
 }
 const ROW = 88; // a library row
 /** How wide a page is inside its margins, without the scrollbar. */
-const pageWide = () => Math.min(document.documentElement.clientWidth, 1920) - (window.innerWidth < 600 ? 40 : window.innerWidth < 900 ? 56 : 80);
+const pageWide = () => Math.min(document.documentElement.clientWidth, 1400) - (window.innerWidth < 600 ? 40 : window.innerWidth < 900 ? 56 : 80);
 /** How many rows go side by side, and posters in a .grid.roomy, as app.css lays them out. */
 export const rowCols = () => (window.innerWidth < 1200 ? 1 : 2);
 export const gridCols = () => (window.innerWidth < 600 ? 2 : Math.floor((pageWide() + 24) / ((window.innerWidth < 900 ? 168 : window.innerWidth < 1440 ? 196 : 240) + 24)));
