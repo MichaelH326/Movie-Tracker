@@ -232,6 +232,9 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .grid.captioned { row-gap: var(--s4); }
 .long-list > .grid + .grid { margin-top: var(--s3); }
 .long-list > .grid.captioned + .grid { margin-top: var(--s4); }
+/* Library and Search, where the posters go on and on: fewer at a time, larger and further apart (gridCols in js/ui.js counts them too) */
+.grid.roomy, .grid.roomy.captioned { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
+.long-list > .grid.roomy + .grid.roomy { margin-top: var(--s4); }
 .card { display: block; min-width: 0; }
 /* Holding a poster opens Kinora's menu (js/hold.js), so the phone's own menu for links stays away. */
 @media (hover: none) { #main a[href^="#/title/"] { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } }
@@ -297,7 +300,9 @@ body.searching:has(.search input:is(:focus, :not(:placeholder-shown))) .search-c
 .genres-page > .name-list { margin-bottom: var(--s6); }
 /* Search's shortcuts: two short rows, so the films start high on the screen */
 .explore > .name-list { grid-template-columns: repeat(4, auto); justify-content: space-between; column-gap: 6px; margin-bottom: var(--s4); }
-.explore > .name-list a { min-height: 44px; font-size: var(--t-s); white-space: nowrap; }
+.explore > .name-list :is(a, button) { min-height: 44px; font-size: var(--t-m); font-weight: 500; white-space: nowrap; }
+.explore > .name-list button { padding: 0; }
+.look-around .fold-link:first-child { border-top: 0; }
 .genre-page > p { margin: calc(-1 * var(--s3)) 0 var(--s5); }
 
 /* ============================== title page ============================== */
@@ -848,6 +853,8 @@ html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='pre
 @media (min-width: 600px) {
   :root { --gutter: max(28px, var(--notch)); --card-w: 132px; --t-3xl: 2rem; --section: 48px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: var(--s4); }
+  .grid.roomy, .grid.roomy.captioned { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--s5); }
+  .long-list > .grid.roomy + .grid.roomy { margin-top: var(--s5); }
   .people-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   .name-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .explore > .name-list { justify-content: start; column-gap: var(--s7); }
@@ -918,6 +925,7 @@ html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='pre
   .rail-btn[hidden] { display: none; }
   .people-grid.row-scroll ~ .rail-btn, .rail-btn:has(+ .row-scroll) { top: 0; height: 139px; } /* as tall as a face */
   .pills { flex-wrap: wrap; }
+  .grid.roomy, .grid.roomy.captioned { grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); }
   .stats { max-width: 1240px; } /* charts read better when they aren't stretched */
   .part:has(.season) { max-width: 1080px; } /* an episode's date stays near its name */
   .series .bar { max-width: 760px; }
@@ -927,14 +935,16 @@ html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='pre
 /* ============================== wide: 1200px and up ============================== */
 @media (min-width: 1200px) {
   .grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
-  /* rows go side by side, as many as fit (rowCols in js/ui.js counts them too) */
-  :is(.rank-list, .result-list, .library .table, .series-list .list-group, .link-rows) { display: grid; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); column-gap: var(--s7); }
+  /* rows go two side by side (rowCols in js/ui.js counts them too) */
+  :is(.rank-list, .result-list, .library .table, .series-list .list-group, .link-rows) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s7); }
+  .page:has(.result-list) { max-width: 1240px; }
   .series-list .list-group > :is(.group-title, .link-rows, .long-list, .empty-state) { grid-column: 1 / -1; }
   :is(.result-list, .of-kind, .rank-list, .library .table, .series-list > :is(div, section):not(.find)) { max-width: none; }
 }
 @media (min-width: 1440px) {
   :root { --card-w: 172px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); }
+  .grid.roomy, .grid.roomy.captioned { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
   .people-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   .credit-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .name-list { grid-template-columns: repeat(6, minmax(0, 1fr)); }

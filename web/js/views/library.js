@@ -1,5 +1,5 @@
 // Library: your films as posters, in two lists, what to watch and what you've watched, each in the order you like. Finding
-// is behind the first button at the top; the order, filters, the other lists, the row view and sharing are behind the second.
+// is behind the first button at the top; the order, filters, the other lists, the row view, Stats and sharing are behind the second.
 // The people you follow have a list of their own beside them.
 import { getFollows, getEntries, getSettings, updateSettings, getDevice, updateDevice, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore, caughtUp, episodesOut, seenDay } from '../store.js';
 import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, timeLeft, card, personCard, scoreBucket, longList, rowsTall, gridTall, rowCols, gridCols, inRows, emptyState, emptyLibrary, openDialog } from '../ui.js';
@@ -112,7 +112,7 @@ export default async function library({ query }) {
       before += g.items.length;
       return h('section.list-group', g.title && h('h2.group-title', g.title),
         view === 'rows' ? longList('div.table', g.items, (e) => row(e, status === 'all'), rowsTall, { ...at, batch: inRows(rowCols()) })
-          : longList(`div.grid${captioned ? '.captioned' : ''}`, g.items, (e) => card(e.media, { caption: captioned ? yourScore(e) || seenSoFar(e) : null, ticked: status === 'all' }), (n) => gridTall(n, captioned), { ...at, batch: inRows(gridCols()) }));
+          : longList(`div.grid.roomy${captioned ? '.captioned' : ''}`, g.items, (e) => card(e.media, { caption: captioned ? yourScore(e) || seenSoFar(e) : null, ticked: status === 'all' }), (n) => gridTall(n, captioned), { ...at, batch: inRows(gridCols()) }));
     }));
   }
 
@@ -142,7 +142,7 @@ export default async function library({ query }) {
   const shareName = () => (chips.length === 1 && !genre ? chips[0][1] : genre ? `${genre} films` : status === 'planning' ? 'Films to watch' : status === 'completed' ? 'Films I’ve watched' : 'My films');
   const rateThem = unrated && pool.length > 1 && h('div.row.rate-them', h('a.btn-ghost', { href: '#/rate' }, 'Rate them one by one'));
   const root = h('div.page.library',
-    h('header.page-head', h('h1', 'Library'), h('a.btn-text', { href: '#/stats' }, 'Stats'), find,
+    h('header.page-head', h('h1', 'Library'), find,
       h('button.icon-btn', { type: 'button', 'aria-haspopup': 'dialog', 'aria-label': 'Order and filter', onclick: () => openFilters({ share: () => shareList(shareName(), shown), all, status, sort, view, genre, query, settings, labelType, href }) }, icon('filter'))),
     listTabs(all, status, labelType, tabHref),
     findBar,
@@ -190,7 +190,7 @@ function following(people, query, all, labelType) {
     history.replaceState(history.state, '', `#/list?${new URLSearchParams({ status: 'following', ...(query.q ? { q: query.q } : {}) })}`);
   });
   draw();
-  return h('div.page.library', h('header.page-head', h('h1', 'Library'), h('a.btn-text', { href: '#/stats' }, 'Stats'), people.length ? find : null),
+  return h('div.page.library', h('header.page-head', h('h1', 'Library'), people.length ? find : null),
     listTabs(all, 'following', labelType, (s) => `#/list?status=${s}`), people.length ? findBar : null, listHost);
 }
 
@@ -227,7 +227,7 @@ function openFilters({ share, all, status, sort, view, genre, query, settings, l
       if (viewSel.value !== view) updateSettings({ libraryView: viewSel.value });
       location.hash = to;
     } }, sortField, listField, onlyField, settings.showsEnabled && typeField, genreField, viewField,
-    h('button.btn', { type: 'submit' }, 'Show'), h('div.row.sheet-links', h('button.btn-text', { type: 'button', onclick: () => { close(); share(); } }, 'Share this list'))));
+    h('button.btn', { type: 'submit' }, 'Show'), h('div.row.sheet-links', h('a.btn-text', { href: '#/stats' }, 'Stats'), h('button.btn-text', { type: 'button', onclick: () => { close(); share(); } }, 'Share this list'))));
 }
 
 /** "3 of 62", under a show you're partway through. */
