@@ -1,6 +1,6 @@
 // Film series: one of them in order, with how far you are, and the page that lists them all.
 import { getEntry, getEntries, saveEntry, batch, undoable, today } from '../store.js';
-import { h, icon, card, emptyState, longList, toast } from '../ui.js';
+import { h, icon, card, emptyState, longList, rowCols, inRows, toast } from '../ui.js';
 import { titles } from '../api.js';
 import { allSeries, seriesById } from '../series.js';
 import { norm } from '../match.js';
@@ -52,7 +52,7 @@ export async function seriesList({ query }) {
     const looking = field.value.trim(), found = named(all, looking);
     lists.replaceChildren(...(!norm(looking) ? [
       started.length > 0 && h('section.list-group', h('h2.group-title', 'You’ve started'), started.map(row)),
-      h('section.list-group', started.length > 0 && h('h2.group-title', 'All series'), longList('div', rest, row, (n) => n * 68, { name: 'series' })),
+      h('section.list-group', started.length > 0 && h('h2.group-title', 'All series'), longList('div.link-rows', rest, row, (n) => Math.ceil(n / rowCols()) * 68, { name: 'series', batch: inRows(rowCols()) })),
     ] : [found.length ? h('section.list-group', found.map(row)) : emptyState(`No series called “${looking}”.`)]).filter(Boolean));
   };
   const field = h('input', { type: 'search', placeholder: 'Find a series', 'aria-label': 'Find a series', value: query.q || '', oninput: () => {

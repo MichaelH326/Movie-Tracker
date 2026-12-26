@@ -919,19 +919,34 @@ html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='pre
   .people-grid.row-scroll ~ .rail-btn, .rail-btn:has(+ .row-scroll) { top: 0; height: 139px; } /* as tall as a face */
   .pills { flex-wrap: wrap; }
   .stats { max-width: 1240px; } /* charts read better when they aren't stretched */
+  .part:has(.season) { max-width: 1080px; } /* an episode's date stays near its name */
+  .series .bar { max-width: 760px; }
+  .explore > .name-list { display: flex; flex-wrap: wrap; column-gap: var(--s6); }
 }
 
 /* ============================== wide: 1200px and up ============================== */
 @media (min-width: 1200px) {
   .grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
-  .top-page .rank-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); column-gap: var(--s7); max-width: none; }
+  /* rows go side by side, as many as fit (rowCols in js/ui.js counts them too) */
+  :is(.rank-list, .result-list, .library .table, .series-list .list-group, .link-rows) { display: grid; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); column-gap: var(--s7); }
+  .series-list .list-group > :is(.group-title, .link-rows, .long-list, .empty-state) { grid-column: 1 / -1; }
+  :is(.result-list, .of-kind, .rank-list, .library .table, .series-list > :is(div, section):not(.find)) { max-width: none; }
 }
 @media (min-width: 1440px) {
   :root { --card-w: 172px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); }
   .people-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   .credit-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .name-list { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .people-grid.row-scroll { grid-auto-columns: 132px; }
+  .people-grid.row-scroll ~ .rail-btn, .rail-btn:has(+ .row-scroll) { height: 176px; }
+  .film-head { grid-template-columns: 300px minmax(0, 1fr); }
+  :is(.film-art, .person .film-art) { width: 300px; }
+  .film-copy .media-desc { max-width: 72ch; font-size: var(--t-l); }
 }
+/* Rows run on to the edge of the screen. Where the page ends before that, they end with it. */
+@media (min-width: 1921px) { .rail-track:not(.y-track), .people-grid.row-scroll { margin-inline: 0; padding-inline: 0; scroll-padding-inline: 0; } }
+@media (min-width: 1280px) { .stats .rail-track { margin-inline: 0; padding-inline: 0; scroll-padding-inline: 0; } }
 
 /* ============================== motion with a mouse ============================== */
 .nav-line { display: none; }

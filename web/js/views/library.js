@@ -2,7 +2,7 @@
 // is behind the first button at the top; the order, filters, the other lists, the row view and sharing are behind the second.
 // The people you follow have a list of their own beside them.
 import { getFollows, getEntries, getSettings, updateSettings, getDevice, updateDevice, librarySize, STATUS_ORDER, STATUSES, statusLabel, toDisplayScore, caughtUp, episodesOut, seenDay } from '../store.js';
-import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, timeLeft, card, personCard, scoreBucket, longList, rowsTall, gridTall, emptyState, emptyLibrary, openDialog } from '../ui.js';
+import { h, icon, poster, titleHref, metaLine, formatScore, episodesSeen, timeLeft, card, personCard, scoreBucket, longList, rowsTall, gridTall, rowCols, gridCols, inRows, emptyState, emptyLibrary, openDialog } from '../ui.js';
 import { shareList } from '../share.js';
 import { norm } from '../match.js';
 
@@ -111,8 +111,8 @@ export default async function library({ query }) {
       const at = { before, name: g.title };
       before += g.items.length;
       return h('section.list-group', g.title && h('h2.group-title', g.title),
-        view === 'rows' ? longList('div.table', g.items, (e) => row(e, status === 'all'), rowsTall, at)
-          : longList(`div.grid${captioned ? '.captioned' : ''}`, g.items, (e) => card(e.media, { caption: captioned ? yourScore(e) || seenSoFar(e) : null, ticked: status === 'all' }), (n) => gridTall(n, captioned), at));
+        view === 'rows' ? longList('div.table', g.items, (e) => row(e, status === 'all'), rowsTall, { ...at, batch: inRows(rowCols()) })
+          : longList(`div.grid${captioned ? '.captioned' : ''}`, g.items, (e) => card(e.media, { caption: captioned ? yourScore(e) || seenSoFar(e) : null, ticked: status === 'all' }), (n) => gridTall(n, captioned), { ...at, batch: inRows(gridCols()) }));
     }));
   }
 
