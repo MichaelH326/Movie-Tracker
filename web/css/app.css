@@ -22,7 +22,7 @@
   --font: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
 
   --notch: max(env(safe-area-inset-left), env(safe-area-inset-right)); /* a phone held sideways */
-  --gutter: max(20px, var(--notch)); --page: 1400px; --topbar: 52px; --tabbar: 56px; --section: 40px;
+  --gutter: max(20px, var(--notch)); --page: 2560px; --topbar: 52px; --tabbar: 56px; --section: 40px;
   --card-w: 116px; --rail-gap: 12px;
   --shadow: 0 12px 40px rgb(0 0 0 / 0.5);
   --glide: cubic-bezier(0.2, 0.8, 0.2, 1); --spring: cubic-bezier(0.3, 1.35, 0.5, 1); /* how things move: arriving, and a small answer to a tap */
@@ -880,7 +880,8 @@ html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='pre
 
 /* ============================== desktop: 900px and up ============================== */
 @media (min-width: 900px) {
-  :root { --gutter: max(40px, var(--notch)); --topbar: 76px; --card-w: 152px; --rail-gap: 16px; --t-xl: 1.25rem; --t-2xl: 2.375rem; --t-3xl: 2.125rem; --section: 64px; }
+  /* pages fill the screen, with room at the sides that grows with it (pageWide in js/ui.js counts it too) */
+  :root { --gutter: max(clamp(40px, 6vw, 160px), var(--notch)); --topbar: 76px; --card-w: 152px; --rail-gap: 16px; --t-xl: 1.25rem; --t-2xl: 2.375rem; --t-3xl: 2.125rem; --section: 64px; }
   #app { padding-bottom: 0; }
   .footer .container { grid-template-columns: 1fr auto; align-items: center; }
   .footer .container::before, .footer-credit { grid-column: 1 / -1; }
@@ -926,6 +927,7 @@ html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='pre
   .people-grid.row-scroll ~ .rail-btn, .rail-btn:has(+ .row-scroll) { top: 0; height: 139px; } /* as tall as a face */
   .pills { flex-wrap: wrap; }
   .grid.roomy, .grid.roomy.captioned { grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); }
+  :is(.settings, .prose, .puzzle, .part:has(.season)) { --gutter: 40px; } /* narrow on purpose, in the middle */
   .part:has(.season) { max-width: 1080px; } /* an episode's date stays near its name */
   .series .bar { max-width: 760px; }
   .explore > .name-list { display: flex; flex-wrap: wrap; column-gap: var(--s6); }
@@ -940,20 +942,20 @@ html:is([data-way='ahead'], [data-way='next'], [data-way='back'], [data-way='pre
   :is(.result-list, .of-kind, .rank-list, .library .table, .series-list > :is(div, section):not(.find)) { max-width: none; }
 }
 @media (min-width: 1440px) {
-  :root { --card-w: 160px; } /* the row ends halfway a poster, so you see it goes on */
+  :root { --card-w: 172px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); }
-  .grid.roomy, .grid.roomy.captioned { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+  .grid.roomy, .grid.roomy.captioned { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
   .people-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   .credit-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .name-list { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .people-grid.row-scroll { grid-auto-columns: 124px; }
-  .people-grid.row-scroll ~ .rail-btn, .rail-btn:has(+ .row-scroll) { height: 165px; }
+  .people-grid.row-scroll { grid-auto-columns: 132px; }
+  .people-grid.row-scroll ~ .rail-btn, .rail-btn:has(+ .row-scroll) { height: 176px; }
   .film-head { grid-template-columns: 300px minmax(0, 1fr); }
   :is(.film-art, .person .film-art) { width: 300px; }
   .film-copy .media-desc { max-width: 72ch; font-size: var(--t-l); }
 }
 /* Rows run on to the edge of the screen. Where the page ends before that, they end with it. */
-@media (min-width: 1401px) { .rail-track:not(.y-track), .people-grid.row-scroll { margin-inline: 0; padding-inline: 0; scroll-padding-inline: 0; } }
+@media (min-width: 2561px) { .rail-track:not(.y-track), .people-grid.row-scroll { margin-inline: 0; padding-inline: 0; scroll-padding-inline: 0; } }
 
 /* ============================== motion with a mouse ============================== */
 .nav-line { display: none; }
