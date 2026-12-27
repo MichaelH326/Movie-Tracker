@@ -40,6 +40,7 @@ const DEFAULT_DEVICE = {
   httpCopy: null,     // the library that came from the http address, as merge.js's baseOf() describes it (move.js)
   syncEnded: false,   // the synced copy was deleted from another device ('account': with its account), and Settings should say so
   lastAccount: '',    // the account this library was last synced with (account.js)
+  reminders: false,   // the iPhone app reminds of planned films on the day they come out (phone.js)
   caughtUp: '',       // the day the catalog's news about this library was last fetched (main.js)
   loginSeen: false,   // the sign-in page has been shown to this new visitor
   tryAccounts: false, // opened with ?accounts=on, before accounts are open to everyone

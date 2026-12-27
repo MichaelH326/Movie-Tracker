@@ -72,9 +72,15 @@ final class Reader: NSObject, PHPickerViewControllerDelegate {
         web.isUserInteractionEnabled = false
         web.accessibilityElementsHidden = true
         place.insertSubview(web, at: 0)
+        // The pages leave the status bar free, where the player would show.
+        let cover = UIView(frame: place.bounds)
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        cover.backgroundColor = place.backgroundColor
+        place.insertSubview(cover, aboveSubview: web)
         defer {
             web.stopLoading()
             web.removeFromSuperview()
+            cover.removeFromSuperview()
         }
         web.load(URLRequest(url: player))
 

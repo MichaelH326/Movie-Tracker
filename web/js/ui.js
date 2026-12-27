@@ -65,6 +65,7 @@ export const icon = (name) => {
     chevron: 'M6 9l6 6 6-6',
     share: 'M12 15V4M8 8l4-4 4 4M5 12v8h14v-8',
     info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16v-5M12 8h.01',
+    bell: 'M6 17v-6a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21.5h4',
     calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M12 13v4M10 15h4',
     filter: 'M4 7h16M7 12h10M10 17h4',
     trophy: 'M8 4h8v5a4 4 0 0 1-8 0V4zM5 5h3v3a3 3 0 0 1-3-3zM19 5h-3v3a3 3 0 0 0 3-3zM12 13v4M8 20h8',

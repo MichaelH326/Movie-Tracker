@@ -4,6 +4,7 @@ import { getEntry, getSettings, updateSettings, saveEntry, refreshMedia, statusL
 import { h, icon, sideways, poster, pictureCredit, fold, runtime, shelf, personCard, plusOne, episodesSeen, episodeName, allSeen, timeLeft, goOn, change, statusPicker, markWatched, ratePrompt, openEditor, openDialog, byHand, formatScore, drawnBefore, restOutline, textOutline, outline, emptyState } from '../ui.js';
 import { shareLink, filmLink, shareable } from '../share.js';
 import { inApp, call, publicOrigin } from '../native.js';
+import { comes, remindersOn, setReminders } from '../phone.js';
 import { isFresh } from '../motion.js';
 import { seriesOf } from '../series.js';
 import { storyOf } from '../story.js';
@@ -118,7 +119,7 @@ function entryBar(media) {
   const start = (cls) => button(cls, 'play', cls === 'btn' ? 'Start watching' : 'Start', set('watching'));
   let steps;
   if (!entry) steps = [button('btn', 'plus', statusLabel('planning', media.type), set('planning')), !unreleased(media) && (isTv ? start('btn-ghost') : watched('btn-ghost'))];
-  else if (entry.status === 'planning') steps = [unreleased(media) ? calendarLink(media) || planned(media) : isTv ? start('btn') : watched('btn')];
+  else if (entry.status === 'planning') steps = [unreleased(media) ? (inApp ? remindMe(media) : calendarLink(media)) || planned(media) : isTv ? start('btn') : watched('btn')];
   else if (entry.status === 'paused' && goOn(entry)) steps = [goOn(entry, 'btn', set('watching'))];
   else if (entry.status === 'paused' || (isTv && entry.status === 'completed' && episodesOut(media) > entry.progress)) steps = [button('btn', 'play', 'Carry on watching', set('watching'))]; // finished, and then a new season came
   else if (entry.status === 'completed' || caughtUp(entry)) steps = [entry.score ? h('button.btn-ghost.rated', { type: 'button', 'aria-label': `Your rating: ${formatScore(entry.score)}. Change it`, onclick: () => ratePrompt(media) }, icon('star'), formatScore(entry.score))
@@ -133,10 +134,14 @@ function entryBar(media) {
   return h(`div.entry-bar${isFresh(media.id) ? '.fresh' : ''}`,
     h('div.actions', steps,
       h('button.icon-btn.ring', { type: 'button', dataset: { focusKey: 'entry-more' }, 'aria-haspopup': 'menu', 'aria-label': `More for ${media.title}`, onclick: (e) => statusPicker(media, e.currentTarget, { onShare: shareable(media.id) && (() => shareLink(media.title, filmLink(media.id))) }) }, icon('dots'))),
+    entry?.status === 'planning' && remindersOn() && comes(media) && h('p.muted.small', `You’ll get a reminder on ${new Date(`${media.date}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}.`),
     entry && isTv && entry.status !== 'planning' && h('a.muted.small', { href: `#/title/${media.id}?tab=episodes` }, episodesSeen(entry)),
     entry && logLine(media, entry));
 }
 const planned = (media) => h('button.btn-ghost', { type: 'button', 'aria-haspopup': 'menu', onclick: (e) => statusPicker(media, e.currentTarget) }, statusLabel(getEntry(media.id).status, media.type));
+
+/** In the app, instead of a calendar. It turns reminders on for everything planned, so it's only there while they're off. */
+const remindMe = (media) => comes(media) && !remindersOn() && h('button.btn-ghost', { type: 'button', onclick: () => setReminders(true) }, icon('bell'), 'Remind me');
 
 /** Google Calendar's own "new event" page, filled in. Nothing is connected: the person saves the event there. */
 function calendarLink(m) {

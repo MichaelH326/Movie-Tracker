@@ -13,6 +13,8 @@ globalThis.webkit = { messageHandlers: { kinora: { postMessage: (m) => { calls.p
 const { shareFile, publicOrigin, SITE } = await import('../web/js/native.js');
 const { serverBase } = await import('../web/js/api.js');
 const { joinLink } = await import('../web/js/sync.js');
+const { saveEntry, updateDevice, today } = await import('../web/js/store.js');
+const { forPhone } = await import('../web/js/phone.js');
 const { accountsHere, googleHere } = await import('../web/js/account.js');
 const { googleAppClient, accountsOpen } = await import('../web/js/firebase-config.js');
 
@@ -33,6 +35,21 @@ test('a file reaches the app whole, and its answer comes back', async () => {
   assert.equal(await shareFile(new Blob(['Amélie ✓']), 'kinora.json'), false);
   const { what, name, data } = calls.at(-1);
   assert.deepEqual([what, name, Buffer.from(data, 'base64').toString()], ['file', 'kinora.json', 'Amélie ✓']);
+});
+
+test('the phone learns the library, and only planned films with a day to come get a reminder', () => {
+  const later = `${Number(today().slice(0, 4)) + 1}-05-04`;
+  const film = (id, title, more) => ({ id: `movie:${id}`, type: 'movie', title, ...more });
+  saveEntry(film('Q1', 'Out already', { year: 1999 }), { status: 'planning' });
+  saveEntry(film('Q2', 'Still to come', { year: Number(later.slice(0, 4)), date: later }), { status: 'planning' });
+  saveEntry(film('Q3', 'Some day', { year: Number(later.slice(0, 4)), date: later.slice(0, 7) }), { status: 'planning' });
+  saveEntry(film('Q4', 'Not for me', { date: later }), { status: 'dropped' });
+  assert.deepEqual(forPhone().coming, []); // until they ask for it
+  updateDevice({ reminders: true });
+  const { films, coming } = forPhone();
+  assert.deepEqual(coming, [{ id: 'movie:Q2', title: 'Still to come', date: later }]);
+  assert.equal(films.length, 4);
+  assert.deepEqual(films.find((f) => f.id === 'movie:Q1'), { id: 'movie:Q1', title: 'Out already', about: '1999 · Plan to watch' });
 });
 
 test('the app and the pages agree on names', () => {

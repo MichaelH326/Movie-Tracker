@@ -46,6 +46,13 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let file = folder.appendingPathComponent((text("name") as NSString).lastPathComponent)
             try data.write(to: file)
             return await screen.share([file])
+        case "notify":
+            return await Phone.mayNotify()
+        case "library":
+            return await Phone.keep(films: details["films"] as? [[String: String]] ?? [], coming: details["coming"] as? [[String: String]] ?? [], on: details["on"] as? Bool ?? false)
+        case "settings":
+            if let url = URL(string: UIApplication.openNotificationSettingsURLString) { _ = await UIApplication.shared.open(url) }
+            return true
         case "page":
             return try await reader.page(of: text("url"), agent: screen.agent)
         case "read":
